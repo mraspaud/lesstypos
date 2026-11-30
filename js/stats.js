@@ -175,7 +175,23 @@
     return selected;
   }
 
-  FT.stats = { lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, normCdf: normCdf, vjTrim: vjTrim,
+  // The difference of two means with a percentile bootstrap interval at
+  // `confidence` (Efron & Tibshirani 1993), each group resampled on its own.
+  var RESAMPLES = 2000;
+  function bootstrapDifference(a, b, rng, confidence) {
+    var diffs = [];
+    var resampledMean = function (xs) {
+      var sum = 0;
+      for (var i = 0; i < xs.length; i++) sum += xs[Math.floor(rng() * xs.length)];
+      return sum / xs.length;
+    };
+    for (var r = 0; r < RESAMPLES; r++) diffs.push(resampledMean(a) - resampledMean(b));
+    diffs.sort(function (x, y) { return x - y; });
+    var tail = (1 - confidence) / 2;
+    return { difference: mean(a) - mean(b), low: diffs[Math.floor(tail * RESAMPLES)], high: diffs[Math.ceil((1 - tail) * RESAMPLES) - 1] };
+  }
+
+  FT.stats = { bootstrapDifference: bootstrapDifference, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, normCdf: normCdf, vjTrim: vjTrim,
     vjCriterion: vjCriterion, recencyWeight: recencyWeight, meanSd: meanSd, median: median, mean: mean, meanLog: meanLog, logOf: logOf,
     posteriorFdrSet: posteriorFdrSet };
 })(globalThis.FT);

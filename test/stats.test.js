@@ -67,3 +67,13 @@ test('the posterior FDR set takes the most probable, as many as keep the mean fa
 test('equally probable hypotheses are selected together or not at all', () => {
   assert.deepEqual(plain(FT.stats.posteriorFdrSet([0.99, 0.9, 0.99, 0.9], 0.05)), [true, false, true, false]);   // 0.04 with one 0.9, 0.055 with both
 });
+
+// Functionality: the difference of two means with a percentile bootstrap
+// interval (Efron & Tibshirani 1993), reproducible from its seed.
+test('a bootstrap difference of means lies inside its interval, the same for the same seed', () => {
+  const a = [5, 6, 7, 8, 9, 6, 8], b = [1, 2, 3, 2, 1, 3, 2];
+  const d = plain(FT.stats.bootstrapDifference(a, b, FT.rng(3), 0.95));
+  near(d.difference, 7 - 2, 1e-9);
+  assert.ok(d.low < d.difference && d.difference < d.high, JSON.stringify(d));
+  assert.deepEqual(plain(FT.stats.bootstrapDifference(a, b, FT.rng(3), 0.95)), d);
+});

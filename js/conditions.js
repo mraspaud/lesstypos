@@ -5,7 +5,7 @@
   'use strict';
   var SITTING_GAP_MS = 3600e3;   // design choice: an hour without typing starts a new sitting
   var MIN_EACH = 5;              // design choice: exercises needed on each side of a comparison
-  var RESAMPLES = 2000, CONFIDENCE = 0.95;
+  var CONFIDENCE = 0.95;
 
   var TAG = /^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u;
   function isTag(t) { return typeof t === 'string' && TAG.test(t) && t === t.toLowerCase(); }
@@ -61,20 +61,6 @@
     return hour < AFTERNOON_FROM ? 'morning' : hour < EVENING_FROM ? 'afternoon' : 'evening';
   }
 
-  function mean(xs) { return xs.reduce(function (a, b) { return a + b; }, 0) / xs.length; }
-  // Difference of means with a CONFIDENCE percentile bootstrap interval
-  // (Efron & Tibshirani 1993), resampling each group independently.
-  function difference(a, b, rng) {
-    var diffs = [];
-    for (var r = 0; r < RESAMPLES; r++) {
-      var ra = a.map(function () { return a[Math.floor(rng() * a.length)]; });
-      var rb = b.map(function () { return b[Math.floor(rng() * b.length)]; });
-      diffs.push(mean(ra) - mean(rb));
-    }
-    diffs.sort(function (x, y) { return x - y; });
-    var tail = (1 - CONFIDENCE) / 2;
-    return { difference: mean(a) - mean(b), low: diffs[Math.floor(tail * RESAMPLES)], high: diffs[Math.ceil((1 - tail) * RESAMPLES) - 1] };
-  }
   // Each tag (and time of day) against the relaxed exercises without it.
   // Keyed 'tag:<name>' and 'time:<time of day>', so a tag may share a name
   // with a time of day.
@@ -96,9 +82,11 @@
       if (withIt.length < MIN_EACH || without.length < MIN_EACH) return null;
       var rng = FT.rng(key.length * 7919 + withIt.length);   // seeded, so the page shows the same interval each time
       var pick = function (list, field) { return list.map(function (h) { return h[field]; }); };
+      // The difference of means with its bootstrap interval (FT.stats).
+      var difference = function (a, b) { return FT.stats.bootstrapDifference(a, b, rng, CONFIDENCE); };
       return { key: condition.key, tag: condition.tag, automatic: condition.automatic, with: { n: withIt.length }, without: { n: without.length },
-        wpm: difference(pick(withIt, 'wpm'), pick(without, 'wpm'), rng),
-        accuracy: difference(pick(withIt, 'firstAttemptAccuracy'), pick(without, 'firstAttemptAccuracy'), rng) };
+        wpm: difference(pick(withIt, 'wpm'), pick(without, 'wpm')),
+        accuracy: difference(pick(withIt, 'firstAttemptAccuracy'), pick(without, 'firstAttemptAccuracy')) };
     }).filter(Boolean);
   }
 
