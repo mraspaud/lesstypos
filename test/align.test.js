@@ -334,6 +334,22 @@ test('a letter typed early and another wrong letter two on are no swap: two erro
   assert.deepEqual(plain(r.events.filter((e) => e.type === 'sub').map((e) => [e.pos, e.actual, e.premature])), [[0, 'v', true], [2, 'x', false]]);
 });
 
+// The letter between is a press: a declared multi-letter key between the
+// swapped letters is one, and letters of one such key are never swapped
+// around each other.
+test('with the th key declared, letters swapped around a th press are one transposition, erased or not', () => {
+  const erased = AP('other ', 'e[th]o<<<<other ');
+  assert.equal(total(erased), 1);
+  assert.deepEqual(swapEvents(erased), [[0, 'o', 'e', true, 1], [3, 'e', 'o', true, 1]]);
+  const left = AP('other ', 'e[th]or ');
+  assert.equal(total(left), 1);
+  assert.deepEqual(swapEvents(left), [[0, 'o', 'e', false, 1], [3, 'e', 'o', false, 1]]);
+});
+
+test('with the th key declared, a letter of the th key is not swapped around the other', () => {
+  assert.deepEqual(swapEvents(AP('the ', 'eht ')), []);
+});
+
 test('adjacent swapped letters are still a transposition without a gap', () => {
   assert.deepEqual(swapEvents(A('form ', 'from ')), [[1, 'o', 'r', false, 0], [2, 'r', 'o', false, 0]]);
   assert.deepEqual(swapEvents(A('people ', 'poe<<eople ')), [[1, 'e', 'o', true, 0], [2, 'o', 'e', true, 0]]);
