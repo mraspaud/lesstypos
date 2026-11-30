@@ -26,3 +26,35 @@ test('a sequence and a slip pair have keys of their own', () => {
   assert.notEqual(FT.effect.itemKey.sequence('tn'), FT.effect.itemKey.pair('t', 'n'));
   assert.notEqual(FT.effect.itemKey.pair('t', 'n'), FT.effect.itemKey.pair('n', 't'));
 });
+
+// ---------- what an exercise shows of each item ----------
+// Words as an exercise typed them: [target, source] each, typed by script.
+const { typedWords } = require('./helpers/typing');
+function exercise(words, script) {
+  const typed = typedWords(FT, words.map(([word, source]) => ({ word, source })), script);
+  const analyses = FT.align.analyzeWords(typed, {});
+  return FT.effect.observe({ words: typed, analyses, records: FT.timing.extract(typed, analyses).records, options: {} });
+}
+
+test('an exercise is measured on the words the trainer did not choose: prose, the random sample and frontier words', () => {
+  const seen = exercise([['cat', 'random'], ['cat', 'target'], ['cat', 'prose'], ['cat', 'maintenance'], ['cat', 'frontier']],
+    'cs<at ' + 'cs<at ' + 'cs<at ' + 'cs<at ' + 'cat ');
+  assert.equal(seen.sequences.ca[0], 3);          // keystrokes of a after c
+  assert.equal(seen.sequences.ca[1], 2);          // their errors
+  assert.equal(seen.presses.a, 3);
+  assert.equal(seen.slips[FT.effect.itemKey.pair('a', 's')], 2);
+});
+
+test('a sequence that reaches back into a chosen word is not measured, its shorter part is', () => {
+  const seen = exercise([['tin', 'target'], ['at', 'random']], 'tin at ');
+  assert.equal(seen.sequences[' a'], undefined);  // the space ends the chosen word
+  assert.equal(seen.sequences.at[0], 1);
+  assert.equal(seen.sequences.a[0], 1);
+});
+
+test('the time of a measured keystroke is its clean interval against the exercise’s typical one, on the log scale', () => {
+  const seen = exercise([['tat', 'random'], ['tat', 'random'], ['tat', 'random']], 'tat tat tat ');
+  const [, , timed, logSum] = seen.sequences.at;
+  assert.equal(timed, 3);
+  assert.ok(Math.abs(logSum) < 1e-9);             // every interval alike: the typical one
+});
