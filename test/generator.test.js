@@ -98,33 +98,32 @@ test('with several targets, consecutive target words carry different sequences (
 });
 
 // Functionality: errors before slowness (user decision). The sequences with
-// more errors (FT.stages' targets marked errors) get FT.generator.ERRORS_OF_TARGETS
-// of the target words when slower ones are trained too, whatever their
-// priorities; within each kind, the priority decides.
-const errorsAndSlow = [{ key: 'nd', priority: 1, stage: 'weak', errors: true }, { key: 'old', priority: 1, stage: 'weak', errors: true },
-  { key: 'str', priority: 4, stage: 'weak', errors: false }, { key: 'th', priority: 4, stage: 'weak', errors: false }];
+// more errors (FT.stages' targets marked errors) get two thirds of the
+// target words when slower ones are trained too, whatever their priorities,
+// as far as interleaving allows; within each kind, the priority decides.
+const sequence = (key, errors, priority) => ({ key, priority, stage: 'weak', errors });
+const ND = sequence('nd', true, 1), OLD = sequence('old', true, 1);
+const STR = sequence('str', false, 4), TH = sequence('th', false, 4), AND = sequence('and', false, 4);
 const targetWords = (targets, seed) => FT.generator.create({ corpus: corpus(), seed, shares: { random: 0, target: 1, maintenance: 0 } })
   .next(1200, { frontier: 100, targets }).filter((w) => w.source === 'target');
+const shareOf = (words, keys) => words.filter((w) => keys.includes(w.target)).length / words.length;
 
 test('the sequences with more errors get most target words, even against slower ones of higher priority', () => {
-  const words = targetWords(errorsAndSlow, 9);
-  const share = words.filter((w) => w.target === 'nd' || w.target === 'old').length / words.length;
+  const share = shareOf(targetWords([ND, OLD, STR, TH], 9), ['nd', 'old']);
   assert.ok(Math.abs(share - FT.generator.ERRORS_OF_TARGETS) < 0.05, String(share));
 });
 
-const shareOf = (words, keys) => words.filter((w) => keys.includes(w.target)).length / words.length;
-
 test('a single sequence with more errors gets every other target word beside several slower ones', () => {
-  const words = targetWords([errorsAndSlow[0], errorsAndSlow[2], errorsAndSlow[3], { ...errorsAndSlow[3], key: 'and' }], 11);
-  assert.ok(Math.abs(shareOf(words, ['nd']) - 1 / 2) < 0.03, String(shareOf(words, ['nd'])));
+  const share = shareOf(targetWords([ND, STR, TH, AND], 11), ['nd']);
+  assert.ok(Math.abs(share - 1 / 2) < 0.03, String(share));
 });
 
 test('a single slower sequence gets its third of the target words beside two with more errors', () => {
-  const words = targetWords([errorsAndSlow[0], errorsAndSlow[1], errorsAndSlow[2]], 12);
-  assert.ok(Math.abs(shareOf(words, ['str']) - 1 / 3) < 0.03, String(shareOf(words, ['str'])));
+  const share = shareOf(targetWords([ND, OLD, STR], 12), ['str']);
+  assert.ok(Math.abs(share - 1 / 3) < 0.03, String(share));
 });
 
 test('with sequences of both kinds, consecutive target words still carry different sequences', () => {
-  const words = targetWords([errorsAndSlow[0], errorsAndSlow[2], errorsAndSlow[3]], 10);
+  const words = targetWords([ND, STR, TH], 10);
   for (let i = 1; i < words.length; i++) assert.notEqual(words[i].target, words[i - 1].target, 'at ' + i);
 });
