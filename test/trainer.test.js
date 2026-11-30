@@ -192,6 +192,20 @@ test('a confirmed slip pair is not enrolled until the waiting list includes slip
   assert.equal(items[itemOf.pair('o', 'u')].day, FT.days.number(Date.UTC(2026, 0, 2)));
 });
 
+test('a sequence’s days before are what the evidence measured of it in the two weeks up to and with its confirmation', () => {
+  const tr = FT.trainer.create({ seed: 2 });
+  let checked = 0;
+  for (let i = 0; i < 6; i++) {
+    const t0 = Date.UTC(2026, 0, 1 + i), day = FT.days.number(t0);
+    simulate(tr, 150, t0, { err: true, slipsAfter: ['an'] }).summary.stageChanges.filter((c) => !c.from).forEach((c) => {
+      const measured = plain(tr.model.measuredWithin(c.key, day - FT.effect.WAITING_DAYS, day));
+      plain(tr.profile().effect.items[itemOf.sequence(c.key)].before).forEach((x, k) => near(x, measured[k], 1e-4));
+      checked++;
+    });
+  }
+  assert.ok(checked > 0);
+});
+
 // The same exercise again, later, with every word from `source`.
 function againFrom(raw, source, hours) {
   const again = JSON.parse(JSON.stringify(raw));
