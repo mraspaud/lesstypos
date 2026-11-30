@@ -85,18 +85,17 @@
       sessions: function (why) { return why.latencySessions; }, matters: function (why) { return why.latency.pSlowerMatters; } },
   ];
   function confirmation(why, against) {
-    var flagged = MEASURES.filter(function (m) { return why.flagged[m.name]; }).map(function (m) {
-      return m.worse + against + ' in ' + m.sessions(why) + ' separate sessions.';
-    });
+    var worseIn = function (m) { return m.worse + against + ' in ' + m.sessions(why); };
+    var flagged = MEASURES.filter(function (m) { return why.flagged[m.name]; }).map(function (m) { return worseIn(m) + ' separate sessions.'; });
     var pending = MEASURES.filter(function (m) { return why.unconfirmed[m.name]; }).map(function (m) {
-      var n = m.sessions(why);
       return why.unconfirmed[m.name] === 'sessions'
-        ? m.worse + against + ' in ' + n + ' session' + (n === 1 ? '' : 's') + ' so far; it needs ' + why.minSessions + ' separate sessions before it is trained, so one unusual session cannot fill the training list.'
-        : m.worse + against + ' in ' + n + ' separate sessions, but ' + m.notClearly + ' (probability ' + pct(m.matters(why), 0) + ').';
+        ? worseIn(m) + (m.sessions(why) === 1 ? ' session' : ' sessions') + ' so far; it needs ' + why.minSessions + ' separate sessions before it is trained, so one unusual session cannot fill the training list.'
+        : worseIn(m) + ' separate sessions, but ' + m.notClearly + ' (probability ' + pct(m.matters(why), 0) + ').';
     });
     var leftOut = MEASURES.some(function (m) { return why.unconfirmed[m.name] === 'set'; });
-    return flagged.concat(pending, leftOut ? ['Among the many sequences judged at once, a few look worse by chance, so only the clearest are trained.'] : []).join(' ');
+    return flagged.concat(pending, leftOut ? [LEFT_OUT] : []).join(' ');
   }
+  var LEFT_OUT = 'Among the many sequences judged at once, a few look worse by chance, so only the clearest are trained.';
 
   // A change on an effect measure (FT.effect): errors and slips in points,
   // time (a change of mean log ratio) in per cent.
