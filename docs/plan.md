@@ -124,8 +124,8 @@ This is a greenfield build. The user asked that methods be grounded in existing 
 3. **Consolidation and maintenance** (in the spirit of spaced repetition, adapted to motor skills **[design choice]**). Each flagged context moves through these stages:
    - *weak*: high exposure.
    - *improving*: once the posterior is no longer credibly worse than its parent, it keeps moderate exposure in **varied** words. The generator caps reuse of the same carrier word.
-   - *consolidating*: exposure intervals (counted in sessions and days) grow geometrically after each successful review.
-   - *mastered*: a rare retention check.
+   - *consolidating*: exposure intervals (counted in local calendar days; several sessions on one day are one day of spacing) grow geometrically after each successful review.
+   - *mastered*: a rare retention check, once successful reviews fall on at least 2 separate days, the last at least a week after the first **[design choice]**.
    - *regressed*: a failed check sends it back to *improving*.
    - "Successful review" = no credible deficit across at least *k* observations in at least *m* distinct words.
 4. **Fluency index.**
