@@ -110,7 +110,7 @@ const shareOf = (words, keys) => words.filter((w) => keys.includes(w.target)).le
 
 test('the sequences with more errors get most target words, even against slower ones of higher priority', () => {
   const share = shareOf(targetWords([ND, OLD, STR, TH], 9), ['nd', 'old']);
-  assert.ok(Math.abs(share - FT.generator.ERRORS_OF_TARGETS) < 0.05, String(share));
+  assert.ok(Math.abs(share - 2 / 3) < 0.03, String(share));
 });
 
 test('a single sequence with more errors gets every other target word beside several slower ones', () => {
