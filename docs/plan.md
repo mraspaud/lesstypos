@@ -127,7 +127,7 @@ This is a greenfield build. The user asked that methods be grounded in existing 
    - *consolidating*: exposure intervals (counted in local calendar days; several sessions on one day are one day of spacing) grow geometrically after each successful review.
    - *mastered*: a rare retention check, once successful reviews fall on at least 2 separate days, the last at least a week after the first **[design choice]**.
    - *regressed*: a failed check sends it back to *improving*.
-   - "Successful review" = no credible deficit across at least *k* observations in at least *m* distinct words.
+   - "Successful review" = at least *k* observations in at least *m* distinct words with no suspected deficit (a probability over 0.8 of a deficit at least half the one that flags a sequence) **[design choice]**; a suspected deficit fails the check.
 4. **Fluency index.**
    - Labelled experimental. Its prediction is logged before each benchmark and compared with the result, so its error is visible.
    - The primary metric stays measured relaxed WPM and accuracy (and later the benchmark).

@@ -7,8 +7,13 @@
 // that serves retention best grows with how long it must last (Cepeda et al.
 // 2006, a meta-analysis of distributed practice; Cepeda et al. 2008), so for
 // retention over weeks it is a day or more, and many sessions within one day
-// give no such gap. Both studied verbal learning, not typing, so carrying
-// them over is a design choice.
+// give no such gap. Both studied verbal learning (the 2008 study, trivia
+// facts), not typing, and both varied a single gap between two study
+// sessions, so they say nothing for an expanding schedule such as doubling;
+// the evidence on expanding against equal spacing is mixed (Karpicke &
+// Roediger 2007). Practice spread over days also served typists learning a
+// keyboard (Baddeley & Longman 1978, see FT.programme). The schedule itself
+// is a design choice.
 // A newly confirmed context drawn for the waiting list (FT.effect) is first
 // waiting: no practice for FT.effect.WAITING_DAYS calendar days, then it
 // joins training (weak, or improving if no longer flagged) (user decision: a
@@ -60,9 +65,10 @@
   // A context that passed its check on day: due again after twice the days
   // since its last check (or since consolidation started), at least twice
   // the planned interval, so a check passed after a long absence waits long
-  // too (user decision, as in SM-2 and Anki, which count the real gap; a
-  // design choice here). A due day is always a later day, so each pass is on
-  // a day of its own.
+  // too (user decision; in the spirit of Anki, which credits a late review
+  // with part of its delay, whereas SM-2 does not; counting the whole gap is
+  // a design choice). A due day is always a later day, so each pass is on a
+  // day of its own.
   function passedCheck(stage, day, c) {
     var lastChecked = stage.due - stage.interval;
     var interval = 2 * Math.max(stage.interval, day - lastChecked), firstPassed = FT.valueOr(stage.firstPassed, day);
