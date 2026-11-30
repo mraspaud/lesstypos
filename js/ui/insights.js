@@ -138,10 +138,12 @@
   // ---------- errors ----------
   function viewErrors() { U.screen('insights/errors', { render: renderErrors }); }
   function renderErrors() {
-    var rows = app.trainer.substitutions({ minOpp: 30 }).filter(function (r) { return r.count >= 2; }).slice(0, 40);
+    var rows = app.trainer.substitutions().filter(function (r) { return r.count >= 2; }).slice(0, 40);
     var html = '<section class="stack">' + U.sectionHead('insights') + '<h2>Recurring substitutions</h2>' +
       '<p class="muted">Which key comes out when another was intended. Rates are per press of the intended key (a multi-letter key is a key of its own) and include errors you corrected. ' +
-      'The list is ordered by a rate shrunk toward your overall rate, so a one-off does not top it. Confirmed: credibly above your overall rate, by ' + pct(FT.subs.MIN_EXCESS) + ' of presses or more, in ' + FT.subs.MIN_SESSIONS + ' sessions or more.</p></section>';
+      'Chance for two keys is how often the first would come out as the second if its slips went to each key in that key\u2019s share of all your slips. ' +
+      'The list is ordered by a rate shrunk toward chance, so a one-off does not top it. Confirmed: more often than chance for these two keys, credibly and by ' +
+      pct(FT.subs.MIN_EXCESS) + ' of presses and ' + FT.subs.MIN_RATIO + '\u00d7 or more, with ' + FT.subs.MIN_SLIPS + ' slips or more in ' + FT.subs.MIN_SESSIONS + ' sessions or more (speed bursts not counted).</p></section>';
     var layout = app.layout;
     if (layout) html += '<section class="stack"><h3>Errors by key</h3><p class="muted">All your exercises, on your layout.</p><div class="heatmap" id="hmall"></div></section>';
     if (layout) {
@@ -166,11 +168,11 @@
       html += H.table(['Intended', 'Typed'].concat(layout ? ['Kind'] : [], ['Rate per press', 'Times', 'Recent examples']), rows.map(function (r, i) {
         var rel = layout && FT.layout.relation(layout, r.expected, r.actual);
         return H.row([H.cell('<button type="button" class="rowbtn" data-row>' + seq(r.expected) + '</button>'),
-          H.cell(seq(r.actual) + (r.confirmed ? ' <span class="pill confirmed" title="Credibly above your overall rate, seen in ' + r.sessions + ' sessions">confirmed</span>' : ''))].concat(
+          H.cell(seq(r.actual) + (r.confirmed ? ' <span class="pill confirmed" title="More often than chance for these two keys, seen in ' + r.evidence.sessions + ' sessions">confirmed</span>' : ''))].concat(
           layout ? [H.cell(esc(rel ? rel.label : ''))] : [], slipRate(r), [H.cell(esc(recentContexts(r)), 'ex')]), ' class="clickable" data-i="' + i + '"' + U.action(function () { showExamples(r); }));
       }), { id: 'slips' }) + '<section id="subex"></section>';
     }
-    var early = app.trainer.prematureSlips({ minOpp: 30 }).filter(function (r) { return r.count >= 2; }).slice(0, 20);
+    var early = app.trainer.prematureSlips().filter(function (r) { return r.count >= 2; }).slice(0, 20);
     if (early.length) {
       html += H.disclosure('Letters typed early <span class="muted">· ' + early.length + ' pairs</span>', '<p class="muted">A letter that comes later in the word, typed too soon: a slip in the order of the letters rather than of the fingers, so it is kept out of the list above.</p>' +
         H.table(['Intended', 'Typed', 'Rate per press', 'Times', 'Recent examples'], early.map(function (r) {

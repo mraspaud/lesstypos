@@ -52,3 +52,18 @@ test('the probability that one beta proportion exceeds a multiple of another, wi
   near(above(1501, 1, 11, 741, 3), 1, 1e-4); // all errors in the first
   near(above(11, 1491, 751, 1, 2), 0, 1e-4); // all errors in the second
 });
+
+// Functionality: posterior FDR set selection (Newton et al. 2004; Müller,
+// Parmigiani & Rice 2006): the most probable discoveries, as many as keep the
+// mean posterior probability of a false one at most q.
+test('the posterior FDR set takes the most probable, as many as keep the mean false probability at most q', () => {
+  const select = (ps, q) => plain(FT.stats.posteriorFdrSet(ps, q));
+  assert.deepEqual(select([0.99, 0.6, 0.999, 0.97], 0.05), [true, false, true, true]);   // 0.031 with 0.97; 0.11 with 0.6
+  assert.deepEqual(select([0.9], 0.05), [false]);
+  assert.deepEqual(select([0.999, 0.999, 0.999, 0.86], 0.05), [true, true, true, true]); // 0.036: carried by the others
+  assert.deepEqual(select([], 0.05), []);
+});
+
+test('equally probable hypotheses are selected together or not at all', () => {
+  assert.deepEqual(plain(FT.stats.posteriorFdrSet([0.99, 0.9, 0.99, 0.9], 0.05)), [true, false, true, false]);   // 0.04 with one 0.9, 0.055 with both
+});

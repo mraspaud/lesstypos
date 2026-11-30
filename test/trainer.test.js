@@ -104,22 +104,33 @@ test('substitutions are recorded with context', () => {
   assert.equal(top.actual, 'n');
 });
 
+// An exercise typed by script: e typed as i in 10 of 100 "eat", and o as u
+// in 10 of 100 "dog", among 12 other words each slipped once.
+function typeRecurringSlips(tr, type, t0) {
+  const times = (n, word, typed) => Array.from({ length: n }, () => [word, typed]);
+  const others = [['sun', 'sum'], ['top', 'tip'], ['wed', 'wad'], ['fig', 'fog'], ['lid', 'lad'], ['hut', 'hit'], ['cab', 'cob'], ['jam', 'jar'], ['kit', 'kip'], ['van', 'ban'], ['yes', 'yet'], ['row', 'raw']];
+  const pairs = [].concat(times(10, 'eat', 'iat'), times(90, 'eat', 'eat'), times(10, 'dog', 'dug'), times(90, 'dog', 'dog'), others,
+    ...Array.from({ length: 40 }, () => others.map(([w]) => [w, w])));
+  const words = typedWords(FT, pairs.map(([w]) => w), pairs.map(([, typed]) => typed + ' ').join(''), { at: t0 + 120 });
+  return tr.finish({ type, startedAt: t0, durationMs: words[words.length - 1].tEnd - t0, words, keys: [] });
+}
+
 test('the trainer confirms a slip pair once it recurs in a second session', () => {
   const tr = FT.trainer.create({ seed: 4 });
   const confirmed = () => plain(tr.confirmedPairs().map((r) => r.expected + r.actual));
-  simulate(tr, 150, Date.UTC(2026, 0, 1), { err: true });
+  typeRecurringSlips(tr, 'relaxed', Date.UTC(2026, 0, 1));
   assert.deepEqual(confirmed(), []);
-  simulate(tr, 150, Date.UTC(2026, 0, 2), { err: true });
-  assert.deepEqual(confirmed(), ['hn']);
+  typeRecurringSlips(tr, 'relaxed', Date.UTC(2026, 0, 2));
+  assert.deepEqual(confirmed(), ['ei', 'ou']);
 });
 
 test('slips typed in speed bursts are counted, but confirm no slip pair', () => {
   const tr = FT.trainer.create({ seed: 4 });
   for (const day of [1, 2]) {   // a relaxed exercise starts each session
     simulate(tr, 50, Date.UTC(2026, 0, day));
-    simulate(tr, 150, Date.UTC(2026, 0, day, 1), { err: true, type: 'bursts' });
+    typeRecurringSlips(tr, 'bursts', Date.UTC(2026, 0, day, 1));
   }
-  assert.ok(tr.substitutions({ minOpp: 1 }).find((r) => r.expected + r.actual === 'hn').count > 0);
+  assert.equal(tr.substitutions().find((r) => r.expected + r.actual === 'ei').count, 20);
   assert.deepEqual(plain(tr.confirmedPairs()), []);
 });
 

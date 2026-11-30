@@ -156,6 +156,26 @@
     return overBeta(a2, b2, function (y) { return betaAbove(r * y, a1, b1, support); });
   }
 
+  // Posterior FDR set selection (Newton et al. 2004; Müller, Parmigiani &
+  // Rice 2006): of hypotheses with posterior probabilities p of being real,
+  // select the most probable, as many as keep the posterior expected false
+  // discovery rate, the mean of (1 - p) over the selection, at most q.
+  // Equal probabilities are selected together or not at all. Returns whether
+  // each is selected.
+  function posteriorFdrSet(probabilities, q) {
+    var order = probabilities.map(function (p, i) { return i; }).sort(function (a, b) { return probabilities[b] - probabilities[a]; });
+    var selected = probabilities.map(function () { return false; }), falseSum = 0, threshold = Infinity;
+    for (var k = 0; k < order.length; k++) {
+      var p = probabilities[order[k]];
+      falseSum += 1 - p;
+      var tieEnds = k + 1 === order.length || probabilities[order[k + 1]] !== p;
+      if (tieEnds && falseSum / (k + 1) <= q) threshold = p;
+    }
+    order.forEach(function (i) { selected[i] = probabilities[i] >= threshold; });
+    return selected;
+  }
+
   FT.stats = { lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, normCdf: normCdf, vjTrim: vjTrim,
-    vjCriterion: vjCriterion, recencyWeight: recencyWeight, meanSd: meanSd, median: median, mean: mean, meanLog: meanLog, logOf: logOf };
+    vjCriterion: vjCriterion, recencyWeight: recencyWeight, meanSd: meanSd, median: median, mean: mean, meanLog: meanLog, logOf: logOf,
+    posteriorFdrSet: posteriorFdrSet };
 })(globalThis.FT);

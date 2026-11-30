@@ -134,13 +134,6 @@ test('a separator typed for a letter is a separator slip, not a letter typed ear
   assert.equal(s.matrix({ minOpp: 1 }).length, 0);
 });
 
-test('slips classed apart are never confirmed', () => {
-  const s = FT.subs.create();
-  feedSessions(s, [typedTimes(10, 'Sun', 'sun'), typedTimes(10, 'Sun', 'sun')]);
-  assert.equal(s.apart({ minOpp: 1 })[0].count, 20);
-  assert.equal(s.confirmedPairs().length, 0);
-});
-
 // Functionality: a letter typed early (premature: it comes later in the word)
 // is a sequencing error, reported apart from the finger confusions.
 test('premature slips are reported apart from finger confusions', () => {
@@ -165,56 +158,131 @@ test('a pair slipped only prematurely is not a finger confusion', () => {
   assert.equal(pair(s, 's', 'n'), undefined);
 });
 
-// Functionality: a slip pair is confirmed like a sequence: credibly above the
-// base substitution rate (P > 0.95 under its beta posterior) and seen in 2
-// separate sessions (user decision: replication).
+// Functionality: a slip pair is confirmed like a sequence: credibly more often
+// than chance for its two keys (the intended key's slip rate times the typed
+// key's share of slips), by enough to matter, with 3 whole slips in 2
+// separate sessions (user decision: replication), and only as a set whose
+// posterior expected share of false confirmations is at most 5%.
 const typedTimes = (n, target, typed) => Array.from({ length: n }, () => [target, typed]);
 function feedSessions(subs, perSession) {
   perSession.forEach((pairs, i) => feed(subs, pairs, { session: i + 1 }));
 }
-const oneSessionOfEat = () => typedTimes(5, 'eat', 'iat').concat(typedTimes(45, 'eat', 'eat'));
+const confirmed = (subs) => plain(subs.confirmedPairs().map((r) => r.expected + r.actual));
+// Typing with one slip of each of 12 pairs, each typed key a different one.
+const slippedOnce = [['sun', 'sum'], ['top', 'tip'], ['wed', 'wad'], ['fig', 'fog'], ['lid', 'lad'], ['hut', 'hit'], ['cab', 'cob'], ['jam', 'jar'], ['kit', 'kip'], ['van', 'ban'], ['yes', 'yet'], ['row', 'raw']];
+const background = () => slippedOnce.concat(typedTimes(40, slippedOnce.map(([w]) => w).join(' '), slippedOnce.map(([w]) => w).join(' ')));
+// e typed as i, and o as u, 10 times in 100.
+const recurringSlips = () => typedTimes(10, 'eat', 'iat').concat(typedTimes(90, 'eat', 'eat'), typedTimes(10, 'dog', 'dug'), typedTimes(90, 'dog', 'dog'), background());
+// z typed as x `slips` times in n.
+const zap = (slips, n) => typedTimes(slips, 'zap', 'xap').concat(typedTimes(n - slips, 'zap', 'zap'));
 
-test('a credible slip pair seen in 2 sessions is confirmed', () => {
+test('slip pairs credibly more often than chance for their two keys, in 2 sessions, are confirmed', () => {
   const s = FT.subs.create();
-  feedSessions(s, [oneSessionOfEat(), oneSessionOfEat()]);
-  assert.equal(pair(s, 'e', 'i').confirmed, true);
-  assert.deepEqual(plain(s.confirmedPairs().map((r) => r.expected + r.actual)), ['ei']);
+  feedSessions(s, [recurringSlips(), recurringSlips()]);
+  assert.deepEqual(confirmed(s), ['ei', 'ou']);
+  const row = pair(s, 'e', 'i');
+  assert.equal(row.confirmed, true);
+  assert.ok(row.evidence.rate > 2 * row.evidence.chance);
 });
 
 test('a credible slip pair seen in one session only is not confirmed yet', () => {
   const s = FT.subs.create();
-  feedSessions(s, [oneSessionOfEat().concat(oneSessionOfEat())]);
-  assert.equal(pair(s, 'e', 'i').confirmed, false);
-  assert.equal(s.confirmedPairs().length, 0);
+  feedSessions(s, [recurringSlips().concat(recurringSlips())]);
+  assert.ok(pair(s, 'e', 'i').evidence.pAbove > 0.95);
+  assert.deepEqual(confirmed(s), []);
 });
 
-test('a slip pair seen in 2 sessions but not credibly above the base rate is not confirmed', () => {
+test('slip pairs no more often than chance for their two keys are not confirmed', () => {
   const s = FT.subs.create();
-  const session = () => [['e', 'i']].concat(typedTimes(999, 'e', 'e'), typedTimes(29, 'a', 'b'));
+  // e and a each slip to i and o alike
+  const session = () => [].concat(...['he', 'ha'].map((w) => typedTimes(5, w, 'hi').concat(typedTimes(5, w, 'ho'), typedTimes(90, w, w))));
   feedSessions(s, [session(), session()]);
-  assert.equal(pair(s, 'e', 'i').confirmed, false);
-  assert.equal(pair(s, 'a', 'b').confirmed, true);
+  assert.equal(s.matrix().length, 4);
+  assert.deepEqual(confirmed(s), []);
 });
 
-test('a slip pair credibly above the base rate by less than it takes to matter is not confirmed', () => {
+test('a pair with fewer than 3 whole slips is not confirmed', () => {
   const s = FT.subs.create();
-  const session = () => typedTimes(15, 'e', 'i').concat(typedTimes(4985, 'e', 'e'));   // 0.3%, against a base of 0.005%
+  const session = () => zap(1, 15).concat(recurringSlips());
+  feedSessions(s, [session(), session()]);
+  const row = pair(s, 'z', 'x');
+  assert.ok(row.evidence.pAbove > 0.95);
+  assert.equal(row.evidence.sessions, 2);
+  assert.equal(row.confirmed, false);
+  feed(s, [['zap', 'xap']], { session: 3 });
+  assert.equal(pair(s, 'z', 'x').confirmed, true);
+});
+
+test('a session counts for a pair once it holds a whole slip of it', () => {
+  const confirmedWith = (secondSession) => {
+    const s = FT.subs.create();
+    feedSessions(s, [typedTimes(6, 'ab', 'ac').concat(typedTimes(40, 'ab', 'ab'), background()), [secondSession].concat(typedTimes(40, 'ab', 'ab'), background())]);
+    return pair(s, 'b', 'c').confirmed;
+  };
+  assert.equal(confirmedWith(['ab', 'bc']), false);   // half a slip: b typed as c in one of two alignments
+  assert.equal(confirmedWith(['ab', 'ac']), true);
+});
+
+test('the page and the confirmed pairs share one minimum of opportunities', () => {
+  const confirmedOf = (n) => {
+    const s = FT.subs.create();
+    feedSessions(s, [zap(2, n).concat(background()), zap(2, n).concat(background())]);
+    return confirmed(s);
+  };
+  assert.deepEqual(confirmedOf(14), []);   // 28 presses of z
+  assert.deepEqual(confirmedOf(15), ['zx']);
+});
+
+test('a slip pair credibly above chance by fewer points than it takes to matter is not confirmed', () => {
+  const s = FT.subs.create();
+  const session = () => typedTimes(15, 'e', 'i').concat(typedTimes(4985, 'e', 'e'), background());   // 0.3%, against chance at 0.2%
   feedSessions(s, [session(), session()]);
   const row = pair(s, 'e', 'i');
-  assert.ok(row.pAbove > 0.95);
+  assert.ok(row.evidence.pAbove > 0.95);
+  assert.ok(row.evidence.rate < row.evidence.chance + FT.subs.MIN_EXCESS);
   assert.equal(row.confirmed, false);
+});
+
+test('a slip pair credibly above chance by less than 1.25 times it is not confirmed', () => {
+  const s = FT.subs.create();
+  const session = () => typedTimes(240, 'eat', 'iat').concat(typedTimes(760, 'eat', 'eat'), typedTimes(48, 'sun', 'sum'), typedTimes(200, 'sun', 'sun'));
+  feedSessions(s, [session(), session()]);
+  const row = pair(s, 'e', 'i');   // 24%, against chance at 20%
+  assert.ok(row.evidence.pAbove > 0.95);
+  assert.ok(row.evidence.rate >= row.evidence.chance + FT.subs.MIN_EXCESS);
+  assert.ok(row.evidence.rate < FT.subs.MIN_RATIO * row.evidence.chance);
+  assert.equal(row.confirmed, false);
+  assert.deepEqual(confirmed(s), ['nm']);
+});
+
+test('confirmed pairs are a set whose mean probability of not mattering is at most 5%', () => {
+  const s = FT.subs.create();
+  const session = () => zap(1, 15).concat(background());
+  feedSessions(s, [session(), session(), session()]);
+  const rows = s.matrix({ minOpp: 1 });
+  const confirmedRows = rows.filter((r) => r.confirmed);
+  assert.ok(rows.filter((r) => r.evidence.credible && !r.confirmed).length >= 5);   // each credible on its own
+  assert.ok(confirmedRows.length >= 1);
+  assert.ok(confirmedRows.reduce((sum, r) => sum + 1 - r.evidence.pMatters, 0) / confirmedRows.length <= 0.05);
+});
+
+test('slips classed apart are never confirmed', () => {
+  const s = FT.subs.create();
+  feedSessions(s, [typedTimes(10, 'Sun', 'sun'), typedTimes(10, 'Sun', 'sun')]);
+  assert.equal(s.apart({ minOpp: 1 })[0].count, 20);
+  assert.deepEqual(confirmed(s), []);
 });
 
 // Functionality: slips in speed bursts are counted, but confirm nothing
 // (user decision).
 test('slips typed in speed bursts are counted but confirm nothing', () => {
   const s = FT.subs.create();
-  [1, 2].forEach((session) => feed(s, oneSessionOfEat(), { session, confirms: false }));
+  [1, 2].forEach((session) => feed(s, recurringSlips(), { session, confirms: false }));
   const row = pair(s, 'e', 'i');
-  assert.equal(row.count, 10);
-  assert.equal(row.opportunities, 100);
+  assert.equal(row.count, 20);
+  assert.equal(row.opportunities, 364);
   assert.equal(row.confirmed, false);
-  [3, 4].forEach((session) => feed(s, oneSessionOfEat(), { session }));
+  [3, 4].forEach((session) => feed(s, recurringSlips(), { session }));
   assert.equal(pair(s, 'e', 'i').confirmed, true);
 });
 

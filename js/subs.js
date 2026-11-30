@@ -9,25 +9,28 @@
 // that can be confirmed. Letters typed early (premature, FT.align) are
 // sequencing errors; slips of capitals, of punctuation and other non-letters,
 // and of the separators are kept apart too, and confirm nothing.
-// Rate P(y | x) = count(x->y) / opportunities(x), shrunk toward a global base
-// rate per pair: (count + a*m) / (opp + a), m = total subs / (total opps * K),
-// with a = SHRINKAGE and K = BASE_SPREAD (design choices). Independent of FT.model.
+// Rate P(y | x) = count(x->y) / opportunities(x), shrunk toward chance for
+// the pair (its independence null, design choice: x's slip rate times y's
+// share of all slips) by SHRINKAGE presses (Efron & Morris 1975). Independent
+// of FT.model.
 // Confirmed pairs: like a sequence (FT.judgement), a pair is confirmed when
-// its rate is credibly above the base rate, P > CONFIRM_P under the beta
-// posterior of the shrunk rate (Efron & Morris 1975), by enough to matter
-// (the shrunk rate at least MIN_EXCESS above the base rate and MIN_RATIO times
-// it: the design choices that flag a sequence, FT.model's minErrAbs and
-// minErrRel), and it was seen in MIN_SESSIONS separate sessions (user
-// decision: replication). Design choice:
-// a session counts once it holds at least SESSION_MIN_SLIPS of the pair's
-// slips (half of an ambiguous alignment or a shared press). Slips typed in
-// speed bursts are counted but are no evidence (user decision).
+// its rate is credibly above chance, P > CONFIRM_P under its beta posterior,
+// by enough to matter (the shrunk rate at least MIN_EXCESS above chance and
+// MIN_RATIO times it: the design choices that flag a sequence, FT.model's
+// minErrAbs and minErrRel), with MIN_SLIPS whole slips, in MIN_SESSIONS
+// separate sessions holding SESSION_MIN_SLIPS each (user decision:
+// replication; the counts are design choices), and with MIN_OPPORTUNITIES
+// presses, as the page shows. Among the pairs that pass, the confirmed are
+// a posterior FDR set (FT.stats.posteriorFdrSet) at FDR_Q, on the
+// probability of being above chance by enough to matter (design choice).
+// Slips typed in speed bursts are counted but are no evidence (user decision).
 // Swapped letters (transpositions, Salthouse 1986) are their own kind of slip:
 // counted per intended letter pair over that pair's occurrences in targets.
 (function (FT) {
   'use strict';
-  var MAX_EXAMPLES = 20, SHRINKAGE = 50, BASE_SPREAD = 30, MIN_OPPORTUNITIES = 20;
-  var CONFIRM_P = 0.95, MIN_EXCESS = 0.005, MIN_RATIO = 1.25, MIN_SESSIONS = 2, SESSION_MIN_SLIPS = 0.5;
+  var MAX_EXAMPLES = 20, SHRINKAGE = 50, MIN_OPPORTUNITIES = 30;
+  var CONFIRM_P = 0.95, MIN_EXCESS = 0.005, MIN_RATIO = 1.25, FDR_Q = 0.05;
+  var MIN_SLIPS = 3, MIN_SESSIONS = 2, SESSION_MIN_SLIPS = 1, EPS = 1e-9;
 
   // meta.equivalence: FT.text.equivalence, as for the analyses. meta.confirms:
   // false for typing whose slips are counted but confirm nothing (speed
@@ -184,52 +187,95 @@
         .sort(function (a, b) { return b.count - a.count || b.observedRate - a.observedRate; });
     }
 
-    // Finger confusions: a letter key typed for another.
-    function matrix(opts) { return slipRows('confusion', opts); }
+    // Finger confusions: a letter key typed for another, the most likely first.
+    function matrix(opts) { return shown(confusionRows(), opts); }
     function confirmedPairs() { return matrix().filter(function (r) { return r.confirmed; }); }
     // Premature slips: a letter of later in the word typed early.
-    function premature(opts) { return slipRows('premature', opts); }
+    function premature(opts) { return shown(countRows(['premature']), opts); }
     // Slips of capitals, of punctuation and other non-letters, and of the
     // separators: apart from the finger confusions, never confirmed.
-    function apart(opts) {
-      return ['case', 'symbol', 'separator'].reduce(function (rows, kind) { return rows.concat(slipRows(kind, opts)); }, [])
-        .sort(function (a, b) { return b.count - a.count || b.observedRate - a.observedRate; });
+    function apart(opts) { return shown(countRows(['case', 'symbol', 'separator']), opts); }
+
+    function recordsOf(kinds) {
+      return Object.keys(st.slips).map(function (k) { return st.slips[k]; }).filter(function (r) { return kinds.indexOf(r.kind) >= 0; });
+    }
+    function shown(rows, opts) {
+      var minOpp = FT.valueOr(opts && opts.minOpp, MIN_OPPORTUNITIES);
+      return rows.filter(function (r) { return r.opportunities >= minOpp; });
+    }
+    // What the page shows of a pair: its counts on all typing.
+    function countRow(r) {
+      var opp = st.opp[r.key] || 0;
+      return { kind: r.kind, expected: r.expected, actual: r.actual, count: r.count, opportunities: opp,
+        observedRate: opp ? r.count / opp : 0, examples: r.examples.slice().reverse() };
+    }
+    function countRows(kinds) {
+      return recordsOf(kinds).map(countRow).sort(function (a, b) { return b.count - a.count || b.observedRate - a.observedRate; });
     }
 
-    // Rows of slip pairs of one kind, the most likely first: observed and
-    // shrunk rates, the base rate, the posterior probability of being above
-    // it, and the sessions that saw the pair. The statistics are on the
-    // typing that confirms (evidence); the counts shown on all of it.
-    function slipRows(kind, opts) {
-      var minOpp = FT.valueOr(opts && opts.minOpp, MIN_OPPORTUNITIES);
-      var records = Object.keys(st.slips).map(function (k) { return st.slips[k]; }).filter(function (r) { return r.kind === kind; });
-      var totalOpp = sum(Object.keys(st.evidenceOpp).map(function (k) { return st.evidenceOpp[k]; }));
-      var total = sum(records.map(function (r) { return r.evidence; }));
-      var m = totalOpp ? total / (totalOpp * BASE_SPREAD) : 0;
-      return records.map(function (r) {
-        var opp = st.opp[r.key] || 0, evidenceOpp = st.evidenceOpp[r.key] || 0;
-        var alpha = SHRINKAGE * m + r.evidence, beta = SHRINKAGE * (1 - m) + Math.max(0, evidenceOpp - r.evidence);
-        var pAbove = m > 0 ? 1 - FT.stats.betaCdf(m, alpha, beta) : 0;
-        var sessions = sessionsSeen(r), rate = alpha / (alpha + beta);
-        var credible = kind === 'confusion' && pAbove > CONFIRM_P && rate - m >= MIN_EXCESS && rate >= MIN_RATIO * m;
-        return {
-          kind: kind, expected: r.expected, actual: r.actual, count: r.count, opportunities: opp,
-          observedRate: opp ? r.count / opp : 0,
-          rate: rate,
-          baseRate: m, pAbove: pAbove, sessions: sessions,
-          confirmed: credible && sessions >= MIN_SESSIONS,
-          examples: r.examples.slice().reverse(),
-        };
-      }).filter(function (r) { return r.opportunities >= minOpp; })
-        .sort(function (a, b) { return b.rate - a.rate; });
+    // Finger confusions with their evidence, ordered by their rate shrunk
+    // toward chance for their two keys, and confirmed or not.
+    function confusionRows() {
+      var records = recordsOf(['confusion']);
+      var chanceShown = independenceNull(records, 'count', st.opp), chance = independenceNull(records, 'evidence', st.evidenceOpp);
+      var rows = records.map(function (r) {
+        var row = countRow(r);
+        row.rate = posterior(r.count, row.opportunities, chanceShown(r)).rate;
+        row.evidence = evidenceOf(r, chance(r));
+        row.confirmed = false;
+        return row;
+      });
+      var candidates = rows.filter(function (row) { return row.opportunities >= MIN_OPPORTUNITIES && row.evidence.credible; });
+      FT.stats.posteriorFdrSet(candidates.map(function (row) { return row.evidence.pMatters; }), FDR_Q)
+        .forEach(function (selected, i) { candidates[i].confirmed = selected; });
+      return rows.sort(function (a, b) { return b.rate - a.rate; });
     }
-    function sessionsSeen(record) {
-      return Object.keys(record.sessions).filter(function (s) { return record.sessions[s] >= SESSION_MIN_SLIPS; }).length;
+
+    // Chance for a pair x->y (design choice): x's slip rate times y's share
+    // of all slips, the independence expectation of the table of slips
+    // (row total x column total / grand total; e.g. Agresti 2013), its
+    // diagonal (no slip) left out. x's slip rate is shrunk toward the
+    // overall one by SHRINKAGE presses, so a key pressed once that slipped
+    // once does not make chance certain.
+    function independenceNull(records, field, opps) {
+      var byIntended = {}, byTyped = {}, total = 0;
+      records.forEach(function (r) {
+        byIntended[r.key] = (byIntended[r.key] || 0) + r[field];
+        byTyped[r.actual] = (byTyped[r.actual] || 0) + r[field];
+        total += r[field];
+      });
+      var allOpp = sum(Object.keys(opps).map(function (k) { return opps[k]; })), overall = allOpp ? total / allOpp : 0;
+      return function (r) {
+        var slipRate = ((byIntended[r.key] || 0) + SHRINKAGE * overall) / ((opps[r.key] || 0) + SHRINKAGE);
+        return total ? slipRate * (byTyped[r.actual] || 0) / total : 0;
+      };
     }
     function sum(xs) { return xs.reduce(function (a, b) { return a + b; }, 0); }
+    // The beta posterior of a pair's rate, with a prior of SHRINKAGE presses
+    // centred on chance (Efron & Morris 1975).
+    function posterior(count, opp, chance) {
+      var alpha = SHRINKAGE * chance + count, beta = SHRINKAGE * (1 - chance) + Math.max(0, opp - count);
+      return { alpha: alpha, beta: beta, rate: alpha / (alpha + beta),
+        above: function (x) { return chance > 0 && x < 1 ? 1 - FT.stats.betaCdf(x, alpha, beta) : 0; } };
+    }
+    // The evidence for a pair, on the typing that confirms: its rate against
+    // chance, the probability that it is above chance and above it by
+    // enough to matter, and the sessions with a whole slip of it.
+    function evidenceOf(r, chance) {
+      var post = posterior(r.evidence, st.evidenceOpp[r.key] || 0, chance);
+      var matters = Math.max(chance + MIN_EXCESS, MIN_RATIO * chance), sessions = sessionsSeen(r);
+      var pAbove = post.above(chance);
+      return {
+        count: r.evidence, rate: post.rate, chance: chance, pAbove: pAbove, pMatters: post.above(matters), sessions: sessions,
+        credible: r.evidence >= MIN_SLIPS - EPS && sessions >= MIN_SESSIONS && pAbove > CONFIRM_P && post.rate >= matters,
+      };
+    }
+    function sessionsSeen(record) {
+      return Object.keys(record.sessions).filter(function (s) { return record.sessions[s] >= SESSION_MIN_SLIPS - EPS; }).length;
+    }
 
     return { ingest: ingest, matrix: matrix, premature: premature, apart: apart, confirmedPairs: confirmedPairs, swaps: swaps, toJSON: function () { return st; } };
   }
 
-  FT.subs = { create: create, MIN_EXCESS: MIN_EXCESS, MIN_SESSIONS: MIN_SESSIONS };
+  FT.subs = { create: create, MIN_EXCESS: MIN_EXCESS, MIN_RATIO: MIN_RATIO, MIN_SESSIONS: MIN_SESSIONS, MIN_SLIPS: MIN_SLIPS };
 })(globalThis.FT);
