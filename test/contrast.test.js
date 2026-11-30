@@ -201,3 +201,16 @@ test('a typed contrast word keeps its pair in the raw record', () => {
   assert.ok(kept.length > 0);
   kept.forEach((w) => assert.deepEqual(plain(w.meta), { source: 'target', contrast: { intended: 's', typed: 'c' } }));
 });
+
+test('a rebuild draws the same slip pairs to wait and gives targeted practice the same contrast words', () => {
+  const now = () => START + 2 * DAY, tr = FT.trainer.create({ seed: 4, now });
+  const raws = [0, 1].map((d) => typeRecurringSlips(tr, START + d * DAY));
+  const ex = tr.newExercise({ type: 'targeted' }), { words } = typeCorrectly(FT, ex.words.slice(0, 80));
+  raws.push(tr.finish({ type: 'targeted', startedAt: START + 2 * DAY, durationMs: 60e3, words, keys: [] }).raw);
+  const rebuild = () => FT.trainer.rebuild(JSON.parse(JSON.stringify(raws)), { seed: 4, now }), rebuilt = rebuild();
+  assert.deepEqual(plain(rebuilt.profile().effect), plain(tr.profile().effect));
+  assert.deepEqual(plain(rebuilt.contrastPairs()), plain(tr.contrastPairs()));
+  assert.deepEqual(plain(rebuilt.newExercise({ type: 'targeted' }).contrast), plain(tr.newExercise({ type: 'targeted' }).contrast));
+  // the words of an exercise follow from the exercises made before it (FT.trainer's seeds)
+  assert.deepEqual(plain(rebuild().newExercise({ type: 'targeted' }).words), plain(rebuild().newExercise({ type: 'targeted' }).words));
+});
