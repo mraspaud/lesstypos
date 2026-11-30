@@ -22,9 +22,12 @@
   // forms or sensitive words (the reviewed list of the corpus's language,
   // data/<lang>.contrast-exclusions.js, and every word with an apostrophe),
   // nor between two spellings of one word: British and American spellings
-  // (realise/realize, defence/defense) are one word.
-  var SPELLINGS = [/i[sz](e|es|ed|ing|ation|ations)$/, /y[sz](e|es|ed|ing)$/, /en[sc]e(s|d)?$/];
-  function twoSpellings(p) { return SPELLINGS.some(function (re) { return re.test(p.word) && re.test(p.partner); }); }
+  // (realise/realize, defence/defense) are one word. They differ only
+  // between s and z or s and c.
+  var SPELLINGS = [/i[sz](e|es|ed|ing|ation|ations)$/, /y[sz](e|es|ed|ing)$/, /en[sc]e(s|d)?$/], SPELLING_LETTERS = ['sz', 'cs'];
+  function twoSpellings(p, intended, typed) {
+    return SPELLING_LETTERS.indexOf([intended, typed].sort().join('')) >= 0 && SPELLINGS.some(function (re) { return re.test(p.word) && re.test(p.partner); });
+  }
   function excludedIn(lang) {
     var lists = ((FT.data && FT.data.contrastExclusions) || {})[lang] || {}, excluded = {};
     Object.keys(lists).forEach(function (kind) { lists[kind].forEach(function (w) { excluded[w] = true; }); });
@@ -44,7 +47,7 @@
     }
     var excluded = excludedIn(corpus.lang);
     var minimalWithin = function (ranks) {
-      return corpus.minimalPairs(intended, typed, ranks).filter(function (p) { return !excluded(p.word) && !excluded(p.partner) && !twoSpellings(p); });
+      return corpus.minimalPairs(intended, typed, ranks).filter(function (p) { return !excluded(p.word) && !excluded(p.partner) && !twoSpellings(p, intended, typed); });
     };
     var minimal = minimalWithin(reachOf(opts && opts.frontier));
     if (minimal.length < MIN_PAIRS) minimal = minimalWithin(RANKS);

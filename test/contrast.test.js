@@ -128,6 +128,13 @@ test('names and two spellings of one word are never contrast words', () => {
   ['ben', 'san'].forEach((w) => assert.ok(!n.includes(w), w));
 });
 
+test('the two-spellings rule holds only between s and z or s and c: rise/wise and experienced/experiences are real minimal pairs', () => {
+  const wordsOf = (list, y, x) => plain(FT.contrast.wordsFor(FT.corpus.fromList(list), confirmed(y, x)).words.map((w) => w.word));
+  assert.deepEqual(wordsOf(['rise', 'wise'], 'r', 'w'), ['rise', 'wise']);
+  assert.deepEqual(wordsOf(['experienced', 'experiences'], 'd', 's'), ['experienced', 'experiences']);
+  assert.deepEqual(wordsOf(['licence', 'license'], 'c', 's'), []);
+});
+
 test('a slip of a capital finds the same words: the corpus is in lowercase', () => {
   assert.deepEqual(plain(FT.contrast.wordsFor(english, confirmed('T', 'D')).words), plain(FT.contrast.wordsFor(english, confirmed('t', 'd')).words));
 });
