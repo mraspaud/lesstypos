@@ -3,11 +3,12 @@
 // growing in calendar days) -> mastered, with retention checks; failures send
 // a context back. The stage sets how much practice a context gets.
 // The intervals count local calendar days (FT.days), the day recorded on each
-// session, not sessions: in spacing research retention is measured over days,
-// and many sessions within a day are massed practice (Cepeda et al. 2006, a
-// meta-analysis of distributed practice in verbal recall); the best gap grows
-// with the retention interval (Cepeda et al. 2008). Both studied verbal
-// learning, not typing, so carrying them over is a design choice.
+// session, not sessions: in spacing research the gap between study episodes
+// that serves retention best grows with how long it must last (Cepeda et al.
+// 2006, a meta-analysis of distributed practice; Cepeda et al. 2008), so for
+// retention over weeks it is a day or more, and many sessions within one day
+// give no such gap. Both studied verbal learning, not typing, so carrying
+// them over is a design choice.
 // A newly confirmed context drawn for the waiting list (FT.effect) is first
 // waiting: no practice for FT.effect.WAITING_DAYS calendar days, then it
 // joins training (weak, or improving if no longer flagged) (user decision: a
