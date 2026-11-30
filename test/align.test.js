@@ -369,6 +369,35 @@ test('outer letters swapped around a wrong letter between are no swap', () => {
   assert.deepEqual(swapEvents(A('long ', 'nxlg ')), []);
 });
 
+// Design choice: around a repeated letter ("lla" for "all"), a swap ties with
+// one letter moved two places; either reading is one movement error.
+test('letters swapped around a repeated letter, left in the text, are one swap', () => {
+  for (const [word, typed, at] of [['all ', 'lla ', [0, 2]], ['will ', 'wlli ', [1, 3]], ['been ', 'eebn ', [0, 2]]]) {
+    const r = A(word, typed);
+    assert.equal(total(r), 1, typed);
+    assert.deepEqual(swapEvents(r).map((e) => e[0]), at, typed);
+  }
+});
+
+test('an erased swap mid-word, then a later correction, leaves no omission behind', () => {
+  const r = A('living ', 'liniv<<<vi<<<iving ');
+  assert.equal(total(r), 1);
+  assert.deepEqual(errs(r).filter(([type]) => type === 'omit'), []);
+});
+
+test('a letter of an erased swap retyped after a partial erase is compared with its own position', () => {
+  const r = A('living ', 'vil<v<<<living ');
+  assert.equal(total(r), 1);
+  assert.deepEqual(errs(r).filter(([type]) => type === 'sub'), []);
+});
+
+test('the letter between an erased swap keeps its own first attempt: its time and keystroke', () => {
+  const typed = stream('vil<<<living, ');
+  const between = FT.align.analyzeWord('living, ', typed).targets[1];
+  assert.equal(between.t, typed[1].t);
+  assert.equal(between.idx, 1);
+});
+
 test('with the th key declared, a letter of the th key is not swapped around a letter two on', () => {
   assert.deepEqual(swapEvents(AP('thin ', 'tnih ')), []);
 });

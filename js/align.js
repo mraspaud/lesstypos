@@ -18,7 +18,9 @@
 // one target press between them, typed in swapped order with that press right
 // ("vil" for "liv"), are one swap too, found and counted the same way and
 // tagged gap 1. Each swapped letter is a press of its own; the press between
-// may be a declared multi-letter key.
+// may be a declared multi-letter key. Around a repeated letter ("lla" for
+// "all") a swap ties with one letter moved two places; either reading is one
+// movement error, so it stays one swap (design choice).
 // Presses (design choice, user decision): one key action is one mistake. With
 // declared multi-letter keys (opts.macros), letters of one wrong press, on the
 // typed side (FT.presses.ids) or the target side (FT.presses.ofTarget),
