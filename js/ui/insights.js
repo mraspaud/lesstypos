@@ -420,7 +420,7 @@
     var days = FT.effect.WAITING_DAYS, each = FT.effect.MIN_EACH;
     return '<p class="muted">A waiting-list control: a common design; it can overstate effects when people wait for help (Cunningham et al. 2013). ' +
       'Each newly confirmed sequence, with more errors or slower, and each confirmed slip pair is drawn at random, from its name, to be trained at once or to wait ' + days + ' days before it is trained (your decision: half of them). ' +
-      'A slip pair waiting its turn gets no contrast words. ' +
+      'A slip pair waiting its turn gets no contrast words; one confirmed before slip pairs joined the waiting list is trained and not compared. ' +
       'An item’s change is how it did in the ' + days + ' days after it was confirmed against the ' + days + ' days up to it, counted only in prose, random and frontier words, never in the words chosen to practise it, ' +
       'with the same statistics as the sequence model (errors on the first try, and the time against your typical interval, trimmed for outliers; Van Selst &amp; Jolicoeur 1994). ' +
       'Items are confirmed when they look worst, so they tend to look better afterwards anyway (regression to the mean; Barnett, van der Pols &amp; Dobson 2005): the waiting items show how much. ' +
