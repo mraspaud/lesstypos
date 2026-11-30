@@ -20,7 +20,8 @@
 // minErrAbs and minErrRel), with MIN_SLIPS whole slips, in MIN_SESSIONS
 // separate sessions holding SESSION_MIN_SLIPS each (user decision:
 // replication; the counts are design choices), and with MIN_OPPORTUNITIES
-// presses, as the page shows. Among the pairs that pass, the confirmed are
+// presses in typing that confirms (the page shows a pair from as many on
+// all typing). Among the pairs that pass, the confirmed are
 // a posterior FDR set (FT.stats.posteriorFdrSet) at FDR_Q, on the
 // probability of being above chance by enough to matter (design choice).
 // Slips typed in speed bursts or in contrast words are counted but are no
@@ -240,7 +241,7 @@
       var rows = records.map(function (r) {
         var row = countRow(r);
         row.rate = posterior(r.count, row.opportunities, chanceShown(r)).rate;
-        row.evidence = evidenceOf(r, chance(r), row.opportunities);
+        row.evidence = evidenceOf(r, chance(r));
         row.confirmed = false;
         return row;
       });
@@ -280,11 +281,11 @@
     // The evidence for a pair, on the typing that confirms: its rate against
     // chance, the probability that it is above chance and above it by enough
     // to matter, the sessions with a whole slip of it, and whether it passes
-    // every rule on its own (a candidate for the confirmed set; its presses
-    // on all typing, as the page counts them), and its examples, the latest
-    // first.
-    function evidenceOf(r, chance, opportunities) {
-      var post = posterior(r.evidence, st.evidenceOpp[r.key] || 0, chance);
+    // every rule on its own (a candidate for the confirmed set, with
+    // MIN_OPPORTUNITIES presses in typing that confirms), and its examples,
+    // the latest first.
+    function evidenceOf(r, chance) {
+      var opportunities = st.evidenceOpp[r.key] || 0, post = posterior(r.evidence, opportunities, chance);
       var matters = Math.max(chance + MIN_EXCESS, MIN_RATIO * chance), sessions = sessionsSeen(r), pAbove = post.probabilityAbove(chance);
       return {
         count: r.evidence, rate: post.rate, chance: chance, pAbove: pAbove, pMatters: post.probabilityAbove(matters), sessions: sessions, examples: r.examples.slice().reverse(),

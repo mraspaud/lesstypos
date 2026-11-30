@@ -295,6 +295,20 @@ test('slips typed in the words the caller names as no evidence are counted but c
   assert.deepEqual(confirmed(s), ['ou']);
 });
 
+test('a pair needs 30 presses of its intended key in typing that confirms: presses in speed bursts do not make up the number', () => {
+  // z typed as q 3 times in each of two sessions, among `correct` right ones; a key the background never presses
+  const zq = (correct, burst) => {
+    const s = FT.subs.create();
+    [1, 2].forEach((session) => feed(s, background().concat(typedTimes(3, 'zap', 'qap'), typedTimes(correct, 'zap', 'zap')), { session }));
+    feed(s, typedTimes(burst, 'zap', 'zap'), { session: 3, confirms: false });
+    return pair(s, 'z', 'q');
+  };
+  const tipped = zq(8, 10);
+  assert.ok(tipped.opportunities >= 30, String(tipped.opportunities));
+  assert.equal(tipped.confirmed, false);
+  assert.equal(zq(12, 0).confirmed, true);
+});
+
 test('loading stored statistics leaves the stored object untouched', () => {
   const stored = { opp: {}, pairs: {}, totalSubs: 0, totalOpp: 0 };
   FT.subs.create(stored);
