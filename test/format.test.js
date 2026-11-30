@@ -66,7 +66,7 @@ test('the next check of a consolidating sequence is said in days from today', ()
 test('the legend says consolidation checks come after growing numbers of days, and what mastered needs', () => {
   const legend = FT.fmt.statusLegend();
   assert.match(legend, /<b>Consolidating<\/b>: checked again after 1, 2, 4, 8… days; several exercises on one day count as one day\./);
-  assert.match(legend, /<b>Mastered<\/b>: passed its checks on at least 2 separate days, the last at least 7 days after the first; checked rarely\./);
+  assert.match(legend, /<b>Mastered<\/b>: passed a check at least 7 days after its first passed check, so on at least 2 separate days; on schedule that is the 4th check, after about two weeks of passed checks\. Checked rarely\./);
 });
 
 // Functionality: the change of an item on each effect measure (FT.effect),
