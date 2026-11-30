@@ -122,7 +122,8 @@
     }
     lines.push(['Judgement', FT.fmt.statePill(why.state) + (why.redundant ? ': every occurrence also belongs to ' + parent + ', so it is judged there.' : '') +
       (why.explainedBy ? ': the difficulty is explained by ' + why.explainedBy.map(seq).join(', ') + '.' : '')]);
-    if (why.stage) lines.push(['Training', FT.fmt.stagePill(why.stage.name) + (why.stage.due ? ' next check from session ' + why.stage.due : '') + (why.stage.regressed ? ', returned after a failed check' : '')]);
+    if (why.stage) lines.push(['Training', FT.fmt.stagePill(why.stage.name) + (why.stage.joins ? ' until ' + esc(joinDate(why.stage.joins)) + ', then trained' : '') +
+      (why.stage.due ? ' next check from session ' + why.stage.due : '') + (why.stage.regressed ? ', returned after a failed check' : '')]);
     if (app.layout) { var movementType = movement(k); if (movementType) lines.push(['Movement', esc(movementType)]); }
     lines.push(['Seen in', esc(why.examples.join(', '))]);
     var practise = function () { U.startExercise('targeted', { pinned: [k], minutes: 3 }); };
@@ -134,6 +135,9 @@
     heading.setAttribute('tabindex', '-1');
     if (focus) heading.focus();
   }
+
+  // The local date of a day number (FT.days.number) from now.
+  function joinDate(day) { var now = Date.now(); return new Date(FT.days.add(now, day - FT.days.number(now))).toLocaleDateString(); }
 
   // ---------- errors ----------
   function viewErrors() { U.screen('insights/errors', { render: renderErrors }); }
@@ -367,7 +371,7 @@
   function renderHistory() {
     var pc = progressCharts(app.trainer.history());
     U.paint('<section class="stack">' + U.sectionHead('insights') + '</section>' + pc.html +
-      conditionsSection(app.trainer.conditions()) + logSection(app.trainer.history().slice().reverse()));
+      conditionsSection(app.trainer.conditions()) + '<section class="stack">' + effectSection(app.trainer.effect()) + '</section>' + logSection(app.trainer.history().slice().reverse()));
     pc.draw();
   }
   // How relaxed practice differs with and without each condition (measurement only).
@@ -382,6 +386,36 @@
         : '<p class="panel">Not enough data yet: a condition is compared once ' + FT.conditions.MIN_EACH + ' relaxed exercises have it and ' + FT.conditions.MIN_EACH + ' do not. Add tags at the end of a sitting.</p>') +
       H.disclosure('About this comparison', '<p class="muted">The difference, and the range it lies in with ' + pct(FT.conditions.CONFIDENCE, 0) + ' confidence (bootstrap; Efron &amp; Tibshirani 1993). ' +
         'Tags that always come together, or that changed along with your progress, cannot be told apart.</p>', { id: 'conditionsabout', className: 'about' }) + '</section>';
+  }
+  // Is training helping? Trained items against items waiting their turn
+  // (FT.effect), folded: preliminary, and measurement only.
+  var EFFECT_MEASURES = { errors: 'Sequences: errors (first try)', time: 'Sequences: time', slips: 'Slip pairs: slips per press' };
+  function effectSection(report) {
+    var items = report.items, total = items.trained + items.waiting, days = FT.effect.WAITING_DAYS, each = FT.effect.MIN_EACH;
+    var change = function (m, x) { return esc(FT.fmt.effectChange(m.measure, x)); };
+    var difference = function (m) {
+      var d = m.difference;
+      return change(m, d.difference) + ' <span class="muted">(' + change(m, d.low).replace(/ pts$/, '') + ' to ' + change(m, d.high) + ')</span>';
+    };
+    var rows = report.measures.map(function (m) {
+      var counts = H.cell(m.trained.n + ' / ' + m.waiting.n, 'num');
+      if (!m.enough) return H.row([H.cell(esc(EFFECT_MEASURES[m.measure])), counts, '<td class="muted" colspan="3">not enough data yet (' + each + ' each needed)</td>']);
+      return H.row([H.cell(esc(EFFECT_MEASURES[m.measure])), counts, H.cell(change(m, m.trained.change), 'num'), H.cell(change(m, m.waiting.change), 'num'), H.cell(difference(m), 'num')]);
+    });
+    var body = '<p class="muted small">Items in training against items drawn at random to wait their turn, each over the ' + days + ' days after it was confirmed, ' +
+      'in the words not chosen to practise it. Below zero: fewer errors, less time or fewer slips than before.</p>' +
+      (total ? '<p class="small">' + total + ' items: ' + items.trained + ' trained, ' + items.waiting + ' drawn to wait' + (items.waitingNow ? ' (' + items.waitingNow + ' waiting now)' : '') + '.</p>' +
+        H.table(['Measure', 'Trained / waiting', 'Change in training', 'Change while waiting', 'Difference'], rows, { className: 'compact' })
+        : '<p class="muted">Not enough data yet: nothing has been confirmed to compare.</p>') +
+      H.disclosure('How this is measured', '<p class="muted">A waiting-list control, a standard design in intervention studies (e.g. Cunningham, Kypri &amp; McCambridge 2013). ' +
+        'Each newly confirmed sequence or slip pair is drawn at random, from its name, to be trained at once or to wait ' + days + ' days before it is trained (your decision: half of them). ' +
+        'An item’s change is how it did in the ' + days + ' days after it was confirmed against the ' + days + ' days up to it, counted only in prose, random and frontier words, never in the words chosen to practise it. ' +
+        'Items are confirmed when they look worst, so they tend to look better afterwards anyway (regression to the mean; Barnett, van der Pols &amp; Dobson 2005): the waiting items show how much. ' +
+        'The difference is the trained items’ mean change less the waiting items’, with the range it lies in with ' + pct(FT.effect.CONFIDENCE, 0) + ' confidence (bootstrap over items; Efron &amp; Tibshirani 1993).</p>' +
+        '<p class="muted">Preliminary. Our own choices (design choices): ' + each + ' items over on each side before a difference is shown, and ' + FT.effect.MIN_KEYSTROKES + ' keystrokes (' + FT.effect.MIN_TIMED + ' timed) of a sequence, or ' +
+        FT.effect.MIN_PRESSES + ' presses of a slip pair’s key, before and after. A waiting sequence inside a trained one is practised along with it, and slip pairs get no practice of their own yet, so the difference may understate what training does.</p>',
+        { id: 'effectabout', className: 'about' });
+    return H.disclosure('Is training helping? <span class="muted">· preliminary · ' + total + ' item' + (total === 1 ? '' : 's') + '</span>', body, { id: 'effect', className: 'stack' });
   }
   // A past exercise's summary, rebuilt from its stored record (nothing is learned).
   function openPast(id) {
