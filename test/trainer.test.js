@@ -381,6 +381,14 @@ test('rebuilding applies fixing and releasing the vocabulary in order, also with
   assert.deepEqual(plain(rebuilt.profile().difficulty), plain(tr.profile().difficulty));
 });
 
+test('setting the vocabulary to what it already is records no event', () => {
+  const tr = FT.trainer.create({ seed: 34 });
+  assert.equal(tr.setVocabulary(null, Date.UTC(2026, 0, 1)), null);   // already adapting
+  assert.ok(tr.setVocabulary(800, Date.UTC(2026, 0, 1, 1)));
+  assert.equal(tr.setVocabulary(800, Date.UTC(2026, 0, 1, 2)), null);  // already fixed there
+  assert.ok(tr.setVocabulary(null, Date.UTC(2026, 0, 1, 3)));
+});
+
 test('a vocabulary fixed after the last exercise is fixed after a rebuild', () => {
   const tr = FT.trainer.create({ seed: 33 });
   const { raw } = simulate(tr, 60, Date.UTC(2026, 0, 1));

@@ -119,7 +119,11 @@
     // Fixes the vocabulary at `frontier`, or releases it (null), at time
     // `at`; returns the event, raw data for the store, which a rebuild
     // replays in order.
+    // Fixes (frontier) or releases (null) the vocabulary: the event to store,
+    // or null when the vocabulary already is so.
     function setVocabulary(frontier, at) {
+      var now = difficulty.state();
+      if (frontier == null ? !now.manual : now.manual && now.frontier === frontier) return null;
       difficulty.override(frontier);
       return { at: at, frontier: frontier };
     }

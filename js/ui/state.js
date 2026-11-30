@@ -62,7 +62,8 @@
   }
   // Fixes the vocabulary (frontier) or releases it (null), and stores it as raw data.
   function setVocabulary(frontier) {
-    return app.store.saveVocabularyEvent(app.trainer.setVocabulary(frontier, Date.now())).then(saveProfile).catch(storageError);
+    var event = app.trainer.setVocabulary(frontier, Date.now());
+    return event ? app.store.saveVocabularyEvent(event).then(saveProfile).catch(storageError) : Promise.resolve();
   }
   // Settings and statistics as stored now (after an import, a reset or a
   // rebuild); rebuild: from the raw exercises even if the stored statistics are current.
