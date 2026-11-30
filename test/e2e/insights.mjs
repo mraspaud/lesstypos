@@ -237,10 +237,10 @@ export default async function insights() {
   });
 
   await step('Errors lists letters swapped around the one between with the swapped neighbours', async () => {
-    await seedExercises(page, { count: 2, words: 160, slips: 0.01, swapsAround: ['and'], seed: 13 });
+    await seedExercises(page, { count: 2, targets: Array(6).fill('living olive long').join(' ').split(' '), slips: 0, swapsAround: ['liv'], seed: 13 });
     await nav(page, 'insights/errors');
-    const row = page.locator('#swaps tbody tr').filter({ has: page.locator('td:nth-child(1)', { hasText: /^and$/ }) });
-    assert.match(await row.textContent(), /^anddna/);
+    const row = page.locator('#swaps tbody tr').filter({ has: page.locator('td:nth-child(1)', { hasText: /^liv$/ }) });
+    assert.match(await row.textContent(), /^livvil/);
     assert.match(await page.locator('#swaps').textContent(), /around the letter between/);
   });
 

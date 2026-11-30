@@ -193,14 +193,14 @@ export async function discard(page) { await page.keyboard.press('Escape'); await
 // then erased), effort, run, tags,
 // set (a benchmark set), seed, ago (how long before the last minutes they were typed, in ms) }.
 export async function seedExercises(page, opts = {}) {
-  const o = Object.assign({ count: 1, type: 'relaxed', words: 60, slips: 0.04, slipsAfter: [], early: 0, confusions: {}, confusionRate: 0.1, swapsAround: [],
+  const o = Object.assign({ count: 1, type: 'relaxed', words: 60, slips: 0.04, slipsAfter: [], early: 0, confusions: {}, confusionRate: 0.1, swapsAround: [], targets: null,
     effort: 2, run: null, tags: null, set: null, seed: 1, ago: 0 }, opts);
   await page.evaluate(async (o) => {
     const FT = window.FT, U = FT.ui, app = FT.ui.app, rng = FT.rng(o.seed);
     const before = (await app.store.listSessions()).length;
     for (let i = 0; i < o.count; i++) {
       const ex = app.trainer.newExercise({ type: o.type, run: o.run });
-      const session = FT.session.create(ex.words.slice(0, o.words), { equivalence: U.equivalence(), macros: U.macros() });
+      const session = FT.session.create(o.targets || ex.words.slice(0, o.words), { equivalence: U.equivalence(), macros: U.macros() });
       let t = 1000;
       const press = (data) => session.input({ kind: 'text', data, t: (t += 90 + rng() * 120) });
       for (const w of session.state().words.slice()) {
