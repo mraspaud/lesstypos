@@ -46,15 +46,10 @@ test('sessions on one day are one day of spacing: however many, a context moves 
 });
 
 test('successful checks on separate days double the interval, in days', () => {
-  let s = { name: 'consolidating', interval: 1, due: 11 };
-  const seen = [];
-  for (let day = 11; seen.length < 4; day++) {
-    const n = next(s, goodOn(day));
-    if (day >= s.due) seen.push([n.interval, n.due]);
-    s = n;
-  }
-  assert.deepEqual(seen.map(([interval]) => interval), [2, 4, 8, 16]);
-  assert.deepEqual(seen.map(([, due]) => due), [13, 17, 25, 41]);
+  const daily = afterEach({ name: 'consolidating', interval: 1, due: 11 }, Array.from({ length: 30 }, (_, i) => goodOn(11 + i)));
+  const checks = daily.filter((s, i) => i === 0 || s.due !== daily[i - 1].due);
+  assert.deepEqual(checks.map((s) => s.interval), [2, 4, 8, 16]);
+  assert.deepEqual(checks.map((s) => s.due), [13, 17, 25, 41]);
 });
 
 test('mastered needs checks passed on at least 2 separate days, the last a week or more after the first', () => {
