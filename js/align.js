@@ -178,6 +178,7 @@
     var attempting = 0;   // the target position being attempted
     var live = [];        // the position each letter on screen was typed at
     var survivors = 0;    // flagged keystrokes seen so far
+    var swapEnd = -1;     // the last keystroke of the erased swap being recorded
     stream.forEach(function (e, i) {
       if (flags[i]) {
         map.omissionsBefore[survivors].forEach(function (p) { rec.omit(p, false, e.t, i); });
@@ -185,16 +186,16 @@
         attempting = uncorrected(rec, presented, e, i, map.targetOfSurvivor[survivors++], pressErr, equivalence.same);
       } else if (e.k === 'b') {
         if (live.length) attempting = live.pop(); // back to where the erased letter was typed
-      } else if (swaps.done[i]) {
+      } else if (i <= swapEnd) {
         // a later letter of an erased swap, recorded with its first
-      } else if (swaps.at[i] && swaps.at[i].pos === attempting && !flags[swaps.at[i].j]) {
-        attempting = erasedSwap(rec, stream, swaps, swaps.at[i], live);
+      } else if (swaps.at[i] && swaps.at[i].pos === attempting) {
+        swapEnd = swaps.at[i].j;
+        attempting = erasedSwap(rec, stream, swaps.at[i], live);
       } else {
         live.push(attempting);
         attempting = corrected(rec, presented, e, i, attempting, pressErr, equivalence.same);
       }
     });
-    swaps.done = {};
     var lastT = stream.length ? stream[stream.length - 1].t : 0;
     map.omissionsBefore[flaggedIdx.length].forEach(function (p) { rec.omit(p, false, lastT, stream.length); });
     tagPatterns(presented, rec.events, swaps, equivalence.canon, presses.target);
@@ -205,10 +206,9 @@
   // A swap typed as consecutive keystrokes and erased, from its first
   // keystroke: the swapped letters and the press between them, recorded
   // together. Returns the next target position.
-  function erasedSwap(rec, stream, swaps, sw, live) {
+  function erasedSwap(rec, stream, sw, live) {
     rec.transpose(sw, true, stream[sw.i], stream[sw.j]);
     for (var between = sw.i + 1; between < sw.j; between++) rec.correct(sw.pos + between - sw.i, true, stream[between], between);
-    for (var k = sw.i + 1; k <= sw.j; k++) swaps.done[k] = true;
     for (var p = sw.pos; p <= sw.partner; p++) live.push(p);
     return sw.partner + 1;
   }
@@ -232,43 +232,49 @@
     return links;
   }
 
-  // Swaps, read from the text on screen as it was typed: whenever its last
-  // letter, at partner, and the letter at pos read presented[partner] and
-  // presented[pos] (two different letters) swapped, after presented[0..pos)
-  // (letters of swaps already found count as right) and with the letters
-  // between right, keystrokes i, j typed a swap: { i, j, pos, partner, gap }.
-  // pos is partner - 1 (gap 0), or the letter one target press before it
-  // (gap 1, acrossOnePress), its two swapped letters each typed as a press
-  // of its own.
-  // list: every swap; at: swaps typed as consecutive keystrokes, by i.
+  // Swaps, read from the text on screen as it is typed. Whenever a letter
+  // lands at position partner, it ends a swap with the letter at pos when:
+  // - the two read presented[partner] and presented[pos], two different
+  //   letters and neither a separator;
+  // - every letter before pos is right, a letter of a swap already found
+  //   counting as right, and every letter between them is right;
+  // - pos is partner - 1 (gap 0), or one target press before it (gap 1,
+  //   acrossOnePress), each of the two letters then typed as a press of its own;
+  // - neither keystroke is a letter of a swap found earlier at other
+  //   positions. Found again at the same positions (its second letter
+  //   retyped), it is the same swap.
+  // Returns list: every swap, { i, j, pos, partner, gap }, i and j the
+  // keystrokes of its two letters; at: the swaps typed as consecutive
+  // keystrokes, by i.
   function findSwaps(presented, stream, same, presses) {
-    var list = [], at = {}, text = [], swapPos = {}, swapOf = {};
-    var prefixOk = function (k) {
-      for (var q = 0; q < k; q++) if (!same(text[q].ch, presented[q]) && swapPos[text[q].i] !== q) return false;
-      return true;
+    var list = [], at = {}, text = [], swapOf = {};
+    var countsAsRight = function (q) {
+      var k = text[q].i, sw = swapOf[k];
+      return same(text[q].ch, presented[q]) || (sw && (k === sw.i ? sw.pos : sw.partner) === q);
     };
-    for (var i = 0; i < stream.length; i++) {
-      var e = stream[i];
-      if (e.k === 'b') { text.pop(); continue; }
-      if (e.k !== 'c') continue;
+    var swapEndingAt = function (pos, partner, gap) {
+      if (pos < 0 || partner >= presented.length || same(presented[pos], presented[partner]) || /\s/.test(presented[pos] + presented[partner])) return;
+      var first = text[pos], last = text[partner];
+      if (gap && !(singleLetter(presses.typed, first.i) && singleLetter(presses.typed, last.i))) return;
+      if (!same(first.ch, presented[partner]) || !same(last.ch, presented[pos])) return;
+      for (var q = 0; q < pos; q++) if (!countsAsRight(q)) return;
+      for (q = pos + 1; q < partner; q++) if (!same(text[q].ch, presented[q])) return;
+      var earlier = swapOf[first.i] || swapOf[last.i];
+      if (earlier && (earlier.pos !== pos || earlier.partner !== partner)) return;
+      var sw = { i: first.i, j: last.i, pos: pos, partner: partner, gap: gap };
+      swapOf[sw.i] = swapOf[sw.j] = earlier || sw;
+      list.push(sw);
+      if (sw.j - sw.i === partner - pos) at[sw.i] = sw;
+    };
+    stream.forEach(function (e, i) {
+      if (e.k === 'b') text.pop();
+      if (e.k !== 'c') return;
       text.push({ ch: e.ch, i: i });
-      var partner = text.length - 1, startByGap = [partner - 1, acrossOnePress(presses.target, partner)];
-      startByGap.forEach(function (pos, gap) {
-        if (pos < 0 || partner >= presented.length || same(presented[pos], presented[partner])) return;
-        if (/\s/.test(presented[pos] + presented[partner])) return;
-        if (gap && !(singleLetter(presses.typed, text[pos].i) && singleLetter(presses.typed, i))) return;
-        if (!same(text[pos].ch, presented[partner]) || !same(text[partner].ch, presented[pos]) || !prefixOk(pos)) return;
-        for (var q = pos + 1; q < partner; q++) if (!same(text[q].ch, presented[q])) return;
-        var sw = { i: text[pos].i, j: i, pos: pos, partner: partner, gap: gap };
-        var earlier = swapOf[sw.i] || swapOf[sw.j];
-        if (earlier && (earlier.pos !== pos || earlier.partner !== partner)) return;
-        swapOf[sw.i] = swapOf[sw.j] = earlier || sw;
-        list.push(sw);
-        swapPos[sw.i] = pos; swapPos[sw.j] = partner;
-        if (sw.j - sw.i === partner - pos) at[sw.i] = sw;
-      });
-    }
-    return { list: list, at: at, done: {} };
+      var partner = text.length - 1;
+      swapEndingAt(partner - 1, partner, 0);
+      swapEndingAt(acrossOnePress(presses.target, partner), partner, 1);
+    });
+    return { list: list, at: at };
   }
   // The position of a letter that is a press of its own, one target press
   // before the letter at partner, also a press of its own; -1 if none.
