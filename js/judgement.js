@@ -119,7 +119,12 @@
   // Judgement of every context on `day`, in steps:
   //   aggregate evidence -> global prior -> judge each order against its
   //   parent -> confirm across sessions -> keep a posterior FDR set of each
-  //   kind -> explain parents away -> label.
+  //   kind -> explain parents away -> keep the sets again -> label.
+  // Explaining away can remove the most probable parents, so the selection
+  // runs again on what is still flagged (it can only shrink), and the bound
+  // holds for the sets finally flagged. A parent explained away by a child
+  // that this second selection leaves out stays explained away (design
+  // choice: one pass).
   // Reads the state, never changes it.
   function evaluate(state, cfg, day) {
     var agg = aggregateAll(state, cfg, day);
@@ -128,6 +133,7 @@
     confirmAcrossSessions(state, cfg, j.out);
     var bars = keepFdrSets(j.out);
     explainAway(state, cfg, j.out, agg, j.hypers, day, bars);
+    keepFdrSets(j.out);
     labelStates(j.out);
     return { get: function (k) { return j.out[k]; }, all: j.out, hyper: j.hypers, global: prior,
       late: Object.keys(state.late || {}).sort() };
@@ -246,8 +252,9 @@
   // A flagged parent whose deficit is accounted for by its flagged children
   // is not flagged itself. Highest order first. It stays flagged only if its
   // other keystrokes pass the single test and reach the bar of its kind's
-  // posterior FDR set (bars); credible on them but below the bar, it is
-  // emerging, as the contexts left out of the set.
+  // posterior FDR set (bars), and its flag then rests on their probability;
+  // credible on them but below the bar, it is emerging, as the contexts left
+  // out of the set.
   function explainAway(state, cfg, out, agg, hypers, day, bars) {
     var flagged = function (c) { return c && (c.weak || c.hesitant); };
     for (var order = E.MAX_ORDER; order >= 2; order--) {
@@ -263,7 +270,8 @@
         kids.forEach(function (kid) { rest = E.minus(rest, E.aggregateWith(state.contexts[kid], parentWeights)); });
         var r = judge(rest, p.parentErrorRate, p.parentMu, hypers[order - 1], cfg);
         KINDS.forEach(function (kind) {
-          if (!p[kind.flag] || (r[kind.flag] && r[kind.matters] >= bars[kind.flag])) return;
+          if (!p[kind.flag]) return;
+          if (r[kind.flag] && r[kind.matters] >= bars[kind.flag]) { p[kind.matters] = r[kind.matters]; return; }
           p[kind.flag] = false; p.explainedBy = kids;
           if (r[kind.flag]) p.outsideFdrSet = true;
         });

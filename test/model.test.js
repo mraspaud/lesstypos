@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
-const { syntheticRecords, trainSessions, randomWords } = require('./helpers/model');
+const { syntheticRecords, trainSessions, randomWords, gauss } = require('./helpers/model');
 const { near, deepClose } = require('./helpers/assert');
 
 // Functionality: the sequence model discovers genuinely weak (error-prone) and
@@ -208,6 +208,27 @@ test('a parent clearly slower in its other keystrokes stays flagged beside its s
   const ev = judgedWith(nAfterR({ log: Math.log(2) }, { log: Math.log(1.6) }));
   assert.equal(ev.get('urn').hesitant, true);
   assert.equal(ev.get('rn').hesitant, true);
+});
+
+// The bound holds for the sets finally flagged: explaining away can remove
+// the most probable parents, so the selection runs again on what is left.
+// Every letter pair has its own small effect on time and errors, so many
+// contexts are a little worse and children explain their parents away.
+function pairEffects(seed) {
+  const rng = FT.rng(seed), effects = {};
+  return (ctx, ch) => {
+    const pair = ctx.slice(-1) + ch;
+    if (pair.length < 2 || pair.includes(' ')) return null;
+    return effects[pair] || (effects[pair] = { log: 0.15 * gauss(rng), p: 0.01 * Math.exp(0.5 * gauss(rng)) });
+  };
+}
+const posteriorFdr = (flagged, matters) => flagged.reduce((sum, c) => sum + 1 - c[matters], 0) / Math.max(flagged.length, 1);
+
+test('the contexts finally flagged keep a posterior FDR of at most 5% of each kind, after explaining away', () => {
+  const all = judgedAtEnd(noisy(1000, { rule: pairEffects(77) }));
+  assert.ok(all.some((c) => c.explainedBy));
+  assert.ok(posteriorFdr(all.filter((c) => c.hesitant), 'pSlowerMatters') <= 0.05);
+  assert.ok(posteriorFdr(all.filter((c) => c.weak), 'pWorseMatters') <= 0.05);
 });
 
 test('a deficit seen in one session only is not said to be left out of the set', () => {
