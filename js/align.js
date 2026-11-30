@@ -120,7 +120,7 @@
       },
       firstCorrect: function (pos, e, i) { setFirst(pos, 0, 'none', e.ch, e.t, i); },
       transpose: function (sw, corrected, a, b) {
-        var start = { type: 'transpose', swapStart: true, corrected: corrected, pos: sw.pos, expected: presented[sw.pos], actual: a.ch, t: a.t, idx: sw.i };
+        var start = { type: 'transpose', swapStart: true, partner: sw.partner, corrected: corrected, pos: sw.pos, expected: presented[sw.pos], actual: a.ch, t: a.t, idx: sw.i };
         var end = { type: 'transpose', corrected: corrected, pos: sw.partner, expected: presented[sw.partner], actual: b.ch, t: b.t, idx: sw.j };
         if (sw.gap) start.gap = end.gap = sw.gap;
         events.push(start, end);
@@ -315,7 +315,7 @@
       var x = find(sw.i, sw.pos), y = find(sw.j, sw.partner);
       if (!x || !y) return;
       if (x.type === 'transpose' && x.swapStart) { y.type = 'transpose'; y.premature = false; return; } // already counted
-      x.type = y.type = 'transpose'; x.swapStart = true;
+      x.type = y.type = 'transpose'; x.swapStart = true; x.partner = sw.partner;
       x.premature = y.premature = false;
       if (sw.gap) x.gap = y.gap = sw.gap;
     });

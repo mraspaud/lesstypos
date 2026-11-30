@@ -84,6 +84,10 @@
         var letters = target[p] + target[p + 1];
         if (!equivalence.same(target[p], target[p + 1])) st.pairOpp[letters] = (st.pairOpp[letters] || 0) + 1;
       }
+      for (var q = 0; q + 2 < keys.list.length; q++) {
+        var a = keys.list[q], between = keys.list[q + 1], b = keys.list[q + 2], around = a.chars + between.chars + b.chars;
+        if (a.length === 1 && b.length === 1 && !equivalence.same(a.chars, b.chars)) st.pairOpp[around] = (st.pairOpp[around] || 0) + 1;
+      }
     }
     // The letters around position pos, with `marked` in brackets in its place.
     function contextAround(target, pos, marked, length) {
@@ -182,11 +186,11 @@
       an.events.forEach(function (e) { if (e.type === 'transpose' && e.swapStart) recordSwap(an, target, e, meta); });
     }
     function recordSwap(an, target, e, meta) {
-      var expected = target[e.pos] + target[e.pos + 1];
-      var r = st.swaps[expected] || (st.swaps[expected] = { expected: expected, actual: target[e.pos + 1] + target[e.pos], count: 0, examples: [] });
+      var between = target.slice(e.pos + 1, e.partner).join(''), expected = target[e.pos] + between + target[e.partner];
+      var r = st.swaps[expected] || (st.swaps[expected] = { expected: expected, actual: target[e.partner] + between + target[e.pos], count: 0, examples: [] });
       r.count += e.w;
       keepExample(r.examples, {
-        word: an.P.trim(), context: contextAround(target, e.pos, expected, 2).replace(/ +$/, ''),
+        word: an.P.trim(), context: contextAround(target, e.pos, expected, e.partner - e.pos + 1).replace(/ +$/, ''),
         corrected: !!e.corrected, t: FT.valueOr(meta.t, e.t), session: FT.valueOr(meta.session, null), exercise: meta.exercise || null,
       });
     }

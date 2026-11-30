@@ -73,6 +73,19 @@ test('swapped letters are counted per letter pair, not as substitutions', () => 
   assert.equal(s.matrix({ minOpp: 1 }).length, 0);
 });
 
+// Functionality: letters swapped around the letter between them ("vil" for
+// "liv") are one swap of those three letters, never a finger confusion or a
+// letter typed early.
+const swapRows = (subs) => plain(subs.swaps({ minOpp: 1 }).map((r) => [r.expected, r.actual, r.count, r.opportunities]));
+test('letters swapped around the letter between are a swap of the three letters, not slips', () => {
+  const s = FT.subs.create();
+  feed(s, [['living,', 'vil<<<living,'], ['olive', 'olive']]);
+  assert.deepEqual(swapRows(s), [['liv', 'vil', 1, 2]]);
+  assert.equal(pair(s, 'v', 'l'), undefined);
+  assert.deepEqual(plain(s.premature({ minOpp: 1 })), []);
+  assert.equal(plain(s.swaps({ minOpp: 1 })[0].examples[0]).context, '[liv]ing');
+});
+
 // Functionality: opportunities count per press of the intended key. A
 // declared multi-letter key is a key of its own, so a th press is not an
 // opportunity to type t, and a slip on it is a slip of the th key.

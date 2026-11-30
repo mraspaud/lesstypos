@@ -1,6 +1,6 @@
 {
-  "sha256": "c9e4e33d7237764bbf2ce3dc57173ee9a8b699c836d42760269f0098cf5106b7",
-  "modelVersion": 28,
+  "sha256": "2aaa49ebf97c0a931c19cf503e4f16526ed99aec421f67cdd7ff08680f2815fb",
+  "modelVersion": 29,
   "exercises": 17,
   "sequences": 2719,
   "frontier": 200,
