@@ -19,10 +19,10 @@
   // Design choices: a check needs reviewN keystrokes of the context in
   // reviewWords distinct words in one session; the first check is due
   // firstIntervalDays after consolidation starts (the next day), and each
-  // passed check doubles the interval; mastered once checks have passed on
-  // masteryPasses separate days, the last masterySpanDays (a week) or more
-  // after the first.
-  var STAGE_CFG = { reviewN: 10, reviewWords: 3, firstIntervalDays: 1, masteryPasses: 2, masterySpanDays: 7 };
+  // passed check doubles the interval; mastered once a check passes
+  // masterySpanDays (a week) or more after the first passed check, so on at
+  // least 2 separate days.
+  var STAGE_CFG = { reviewN: 10, reviewWords: 3, firstIntervalDays: 1, masterySpanDays: 7 };
 
   // Consolidating and mastered contexts are checked on a schedule.
   function scheduled(name) { return name === 'consolidating' || name === 'mastered'; }
@@ -61,9 +61,9 @@
   // interval. A due day is always a later day, so each pass is on a day of
   // its own.
   function passedCheck(stage, day, c) {
-    var interval = stage.interval * 2, passes = (stage.passes || 0) + 1, firstPassed = FT.valueOr(stage.firstPassed, day);
-    var mastered = passes >= c.masteryPasses && day - firstPassed >= c.masterySpanDays;
-    return { name: mastered ? 'mastered' : 'consolidating', interval: interval, due: day + interval, passes: passes, firstPassed: firstPassed };
+    var interval = stage.interval * 2, firstPassed = FT.valueOr(stage.firstPassed, day);
+    var mastered = day - firstPassed >= c.masterySpanDays;
+    return { name: mastered ? 'mastered' : 'consolidating', interval: interval, due: day + interval, firstPassed: firstPassed };
   }
 
   var DEMAND = { waiting: 0, weak: 1, improving: 0.6, consolidating: 0.3, mastered: 0.15 };
