@@ -109,6 +109,12 @@ test('a th press where t was due is one slip of the t key, corrected or not', ()
   }
 });
 
+test('a press of the intended key itself, after a wrong one, is no slip of that key for itself', () => {
+  const s = FT.subs.create();
+  feed(s, [['thats', 't[th]a<<<hats']], { macros: ['th'] });
+  assert.equal(pair(s, 'th', 'th'), undefined);
+});
+
 // Functionality: slips of capitals, of punctuation and other non-letters, and
 // of the separators are classed apart from the finger confusions, in a group
 // of their own that confirms nothing.

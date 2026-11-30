@@ -126,6 +126,7 @@
 
     function recordSlip(an, target, key, wrong, w, meta, canon, confirms) {
       var slip = classify(key, wrong, canon), session = FT.valueOr(meta.session, null);
+      if (!slip) return;
       var id = [slip.kind, slip.expected, slip.actual].join('\u0000');
       var r = st.slips[id] || (st.slips[id] = { kind: slip.kind, key: key.name, expected: slip.expected, actual: slip.actual, count: 0, evidence: 0, sessions: {}, examples: [] });
       r.count += w;
@@ -144,9 +145,12 @@
     // (a separator intended or typed), a case slip (the intended letters in
     // the wrong case, named as they appear in the target), a symbol slip
     // (punctuation or another non-letter), a letter typed early (FT.align's
-    // premature), or a finger confusion: one letter key for another.
+    // premature), or a finger confusion: one letter key for another. A
+    // press of the intended key itself, in its case, is none of them: it
+    // came around another slip (t, then the th key, for th).
     function classify(key, wrong, canon) {
       var typed = Array.from(wrong.text).map(canon).join(''), kind;
+      if (typed === key.chars) return null;
       if (/\s/.test(key.chars + typed)) kind = 'separator';
       else if (wrong.events.every(function (e) { return e.type === 'sub' && e.case; })) {
         return { kind: 'case', expected: key.chars, actual: inCaseTyped(key, wrong.events, canon) };
