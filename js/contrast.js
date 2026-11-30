@@ -14,7 +14,7 @@
   // it, more names and abbreviations creep in (chad, walt, til). Fewer than
   // MIN_PAIRS minimal pairs are too few to vary, and each context of a slip
   // brings its PER_CONTEXT most common words.
-  var RANKS = 3000, MIN_PAIRS = 3, PER_CONTEXT = 5;
+  var RANKS = 3000, MIN_PAIRS = 6, PER_CONTEXT = 5;
   // Design choices: no contrast between names, abbreviations, apostrophe
   // forms or sensitive words (the reviewed list of the corpus's language,
   // data/<lang>.contrast-exclusions.js, and every word with an apostrophe),
@@ -67,5 +67,5 @@
     return (before + context.slice(open + 1, close) + after).replace(/\s/g, ' ');
   }
 
-  FT.contrast = { wordsFor: wordsFor, RANKS: RANKS };
+  FT.contrast = { wordsFor: wordsFor, RANKS: RANKS, MIN_PAIRS: MIN_PAIRS };
 })(globalThis.FT);

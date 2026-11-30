@@ -25,9 +25,10 @@
   var RECENT_WORDS = 30, FRONTIER_TRIES = 8, TARGETS_USED = 10;
   var CARRIER_REACH = 1.5, CARRIER_MIN_RANK = 3000, CARRIERS_REMEMBERED = 4;
   // Design choices: the share of target slots that go to contrast words when
-  // there are sequences to train too, and how many words before a contrast
-  // word may hold neither it nor its partners.
-  var CONTRAST_OF_TARGETS = 1 / 3, CONTRAST_SPACING = 10;
+  // there are sequences to train too, how many words before a contrast word
+  // may hold neither it nor its partners, and how often one word may come
+  // as a contrast word in an exercise.
+  var CONTRAST_OF_TARGETS = 1 / 3, CONTRAST_SPACING = 10, MAX_CONTRAST_REPEATS = 3;
 
   function create(opts) {
     var corpus = opts.corpus;
@@ -117,15 +118,27 @@
       return w ? [w] : null;
     }
     // A contrast word for one of the pairs, chosen at random (no turn-taking
-    // to predict): a word of the pair's (FT.contrast) that neither it nor a
-    // partner of it is among the last CONTRAST_SPACING words, by rank.
+    // to predict), each pair as often as it has words (FT.contrast): a word
+    // of the pair's that came fewer than MAX_CONTRAST_REPEATS times, with
+    // neither it nor a partner of it among the last CONTRAST_SPACING words,
+    // by rank.
+    var contrastTimes = {};
     function contrastWord(sets) {
-      var set = sets[Math.floor(pickRng() * sets.length)], near = recent.slice(-CONTRAST_SPACING);
+      var set = bySize(sets), near = recent.slice(-CONTRAST_SPACING);
       var cands = set.words.filter(function (c) {
-        return near.indexOf(c.word) < 0 && c.partners.every(function (p) { return near.indexOf(p) < 0; });
+        return (contrastTimes[c.word] || 0) < MAX_CONTRAST_REPEATS && near.indexOf(c.word) < 0 && c.partners.every(function (p) { return near.indexOf(p) < 0; });
       });
       if (!cands.length) return null;
-      return { word: byRank(cands, function (c) { return c.rank; }).word, contrast: { intended: set.intended, typed: set.typed } };
+      var word = byRank(cands, function (c) { return c.rank; }).word;
+      contrastTimes[word] = (contrastTimes[word] || 0) + 1;
+      return { word: word, contrast: { intended: set.intended, typed: set.typed } };
+    }
+    function bySize(sets) {
+      var total = 0;
+      sets.forEach(function (s) { total += s.words.length; });
+      var r = pickRng() * total;
+      for (var i = 0; i < sets.length - 1; i++) { r -= sets[i].words.length; if (r < 0) break; }
+      return sets[i];
     }
 
     function next(n, ctx) {
@@ -165,5 +178,5 @@
   // The sources whose words are not chosen for a training target.
   var UNBIASED = ['random', 'frontier'];
 
-  FT.generator = { create: create, UNBIASED: UNBIASED, CONTRAST_OF_TARGETS: CONTRAST_OF_TARGETS, CONTRAST_SPACING: CONTRAST_SPACING };
+  FT.generator = { create: create, UNBIASED: UNBIASED, CONTRAST_OF_TARGETS: CONTRAST_OF_TARGETS, CONTRAST_SPACING: CONTRAST_SPACING, MAX_CONTRAST_REPEATS: MAX_CONTRAST_REPEATS };
 })(globalThis.FT);

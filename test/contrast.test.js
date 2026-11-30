@@ -62,6 +62,13 @@ test('with too few minimal pairs, the words holding y in the contexts of the sli
   assert.deepEqual(plain(entry(set, 'eat').partners), []);
 });
 
+test('with fewer than 6 minimal pairs, the words of the slip contexts fill in', () => {
+  const c = FT.corpus.fromList(['the', 'tin', 'din', 'ten', 'den', 'to', 'do', 'tie', 'die', 'tip', 'dip', 'into', 'tea']);
+  const words = plain(FT.contrast.wordsFor(c, confirmed('t', 'd', ['[t]ea '])).words.map((w) => w.word));
+  assert.ok(words.includes('tea'), words.join(' '));
+  assert.equal(FT.contrast.MIN_PAIRS, 6);
+});
+
 test('a pair with enough minimal pairs needs no other words', () => {
   const set = FT.contrast.wordsFor(english, confirmed('t', 'd', ['ou[t] ']));
   assert.ok(set.words.every((w) => w.partners.length > 0));
@@ -114,14 +121,17 @@ test('a slip of a capital finds the same words: the corpus is in lowercase', () 
 // ---------- mixed into the exercise ----------
 const TD = FT.contrast.wordsFor(english, confirmed('t', 'd')), LN = FT.contrast.wordsFor(english, confirmed('l', 'n'));
 const SEQUENCES = [{ key: 'str', priority: 1, stage: 'weak' }, { key: 'ou', priority: 1, stage: 'weak' }];
-function generated({ seed = 1, n = 2000, targets = SEQUENCES, contrast = [TD, LN], shares } = {}) {
+// One exercise's words (FT.exercises makes 400 at first), or the words of
+// several exercises, one after the other.
+function generated({ seed = 1, n = 400, targets = SEQUENCES, contrast = [TD, LN], shares } = {}) {
   return plain(FT.generator.create({ corpus: english, seed, shares }).next(n, { frontier: 200, targets, contrast }));
 }
+const exercises = (opts = {}) => [1, 2, 3, 4, 5].flatMap((seed) => generated({ ...opts, seed }));
 const isContrast = (w) => !!w.contrast;
 const setOf = (w) => [TD, LN].find((s) => s.intended === w.contrast.intended && s.typed === w.contrast.typed);
 
 test('contrast words are target words for their pair, from the pair’s own words', () => {
-  const out = generated(), contrast = out.filter(isContrast);
+  const out = exercises(), contrast = out.filter(isContrast);
   assert.ok(contrast.length > 100, String(contrast.length));
   contrast.forEach((w) => {
     assert.equal(w.source, 'target');
@@ -130,16 +140,31 @@ test('contrast words are target words for their pair, from the pair’s own word
   assert.ok(new Set(contrast.map((w) => w.word)).size >= 20);
 });
 
+test('the pairs come in proportion to how many contrast words each has', () => {
+  const contrast = exercises({ targets: [] }).filter(isContrast);
+  const share = contrast.filter((w) => setOf(w) === LN).length / contrast.length, expected = LN.words.length / (LN.words.length + TD.words.length);
+  assert.ok(Math.abs(share - expected) < 0.05, share + ' against ' + expected);
+});
+
+test('one word comes at most 3 times in an exercise as a contrast word, so a small set does not repeat', () => {
+  const BP = FT.contrast.wordsFor(english, confirmed('b', 'p'));
+  const counts = {};
+  generated({ targets: [], contrast: [BP] }).filter(isContrast).forEach((w) => { counts[w.word] = (counts[w.word] || 0) + 1; });
+  assert.equal(FT.generator.MAX_CONTRAST_REPEATS, 3);
+  assert.ok(Object.values(counts).every((n) => n <= FT.generator.MAX_CONTRAST_REPEATS), JSON.stringify(counts));
+  assert.ok(Object.keys(counts).length > 0);
+});
+
 test('contrast words are never in the random sample, which stays the same with or without them', () => {
   for (let seed = 1; seed <= 20; seed++) {
-    const random = (contrast) => generated({ seed, n: 400, contrast }).filter((w) => w.source === 'random').map((w) => w.word);
+    const random = (contrast) => generated({ seed, contrast }).filter((w) => w.source === 'random').map((w) => w.word);
     assert.deepEqual(random([TD, LN]), random([]), 'seed ' + seed);
   }
-  assert.ok(generated().filter((w) => w.source === 'random').every((w) => !w.contrast));
+  assert.ok(exercises().filter((w) => w.source === 'random').every((w) => !w.contrast));
 });
 
 test('contrast words are mixed with the other targets and ordinary words', () => {
-  const out = generated(), targets = out.filter((w) => w.source === 'target');
+  const out = exercises(), targets = out.filter((w) => w.source === 'target');
   const share = targets.filter(isContrast).length / targets.length;
   assert.ok(Math.abs(share - FT.generator.CONTRAST_OF_TARGETS) < 0.05, String(share));
   const runs = out.filter((w, i) => i > 0 && isContrast(w) && isContrast(out[i - 1])).length;
@@ -147,7 +172,7 @@ test('contrast words are mixed with the other targets and ordinary words', () =>
 });
 
 test('without sequences to train, the target words are all contrast words', () => {
-  const targets = generated({ targets: [] }).filter((w) => w.source === 'target');
+  const targets = exercises({ targets: [] }).filter((w) => w.source === 'target');
   assert.ok(targets.length > 500 && targets.every(isContrast));
 });
 
@@ -172,7 +197,7 @@ test('a contrast word never comes back, nor its partner, within the words just b
 });
 
 test('no predictable alternation: the next contrast word holds y or x as it comes, and the pairs take turns at random', () => {
-  const contrast = generated().filter(isContrast);
+  const contrast = exercises().filter(isContrast);
   const yWords = new Set([['t', 'd'], ['l', 'n']].flatMap(([y, x]) => english.minimalPairs(y, x, FT.contrast.RANKS).map((p) => p.word)));
   const switches = (key) => contrast.filter((w, i) => i > 0 && key(w) !== key(contrast[i - 1])).length / (contrast.length - 1);
   const side = switches((w) => yWords.has(w.word)), pair = switches((w) => w.contrast.intended);
