@@ -219,6 +219,16 @@
     return pooled;
   }
 
+  // Each kind of flag, the measure it is on and the probability its
+  // posterior FDR set reads.
+  var KINDS = [{ flag: 'weak', measure: 'errors', matters: 'pWorseMatters' }, { flag: 'hesitant', measure: 'time', matters: 'pSlowerMatters' }];
+  // A deficit credible on its own but not confirmed: seen in too few
+  // sessions, or outside its kind's set.
+  function unconfirmed(c, kind, why) {
+    c.unconfirmed = c.unconfirmed || { errors: null, time: null };
+    c.unconfirmed[kind.measure] = why;
+  }
+
   function confirmAcrossSessions(state, cfg, out) {
     var pooled = globalByBucket(state);
     Object.keys(out).forEach(function (k) {
@@ -234,15 +244,6 @@
     });
   }
 
-  // Each kind of flag, the measure it is on and the probability its
-  // posterior FDR set reads.
-  var KINDS = [{ flag: 'weak', measure: 'errors', matters: 'pWorseMatters' }, { flag: 'hesitant', measure: 'time', matters: 'pSlowerMatters' }];
-  // A deficit credible on its own but not confirmed: seen in too few
-  // sessions, or outside its kind's set.
-  function unconfirmed(c, kind, why) {
-    c.unconfirmed = c.unconfirmed || { errors: null, time: null };
-    c.unconfirmed[kind.measure] = why;
-  }
   // The contexts outside the posterior FDR set of a kind are not flagged for
   // it; credible on their own, they are emerging unless flagged for the
   // other kind (labelStates). Returns each set's bar, the smallest
@@ -305,20 +306,19 @@
     var c = evaluation.get(key);
     var ctx = state.contexts[key];
     if (!c) return null;
+    var pending = c.unconfirmed || { errors: null, time: null };
     return {
       key: key, parent: c.parent, order: c.order, state: c.state, stage: ctx.stage,
       n: c.n, errors: c.errors, errorRate: c.errorRate, parentErrorRate: c.parentErrorRate, pWorse: c.pWorse, pWorseMatters: c.pWorseMatters,
       latency: { n: c.latN, ratio: Math.exp(c.mu), parentRatio: Math.exp(c.parentMu), relative: c.latRel, pSlower: c.pSlower, pSlowerMatters: c.pSlowerMatters },
       explainedBy: c.explainedBy || null, redundant: !!c.redundant, lateKey: !!c.lateKey,
-      unconfirmed: unconfirmedOf(c), outsideFdrSet: unconfirmedOf(c).errors === 'set' || unconfirmedOf(c).time === 'set',
+      unconfirmed: pending, outsideFdrSet: pending.errors === 'set' || pending.time === 'set',
       sessionsWithDeficit: Math.max(c.errSessions || 0, c.latSessions || 0),
       errorSessions: c.errSessions, latencySessions: c.latSessions, minSessions: cfg.minSessions,
       examples: ctx.examples.slice().reverse(),
       sessions: ctx.buckets.reduce(function (n, b) { return n + E.sessionsIn(b); }, 0),
     };
   }
-
-  function unconfirmedOf(c) { return c.unconfirmed || { errors: null, time: null }; }
 
   FT.judgement = { evaluate: evaluate, explain: explain };
 })(globalThis.FT);
