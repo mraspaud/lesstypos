@@ -30,7 +30,7 @@
   }
 
   // One name per thing: a sequence's training stage, and the model's judgement.
-  var STAGES = { weak: 'in training', improving: 'improving', consolidating: 'consolidating', mastered: 'mastered' };
+  var STAGES = { waiting: 'waiting', weak: 'in training', improving: 'improving', consolidating: 'consolidating', mastered: 'mastered' };
   var STATES = { weak: 'more errors', hesitant: 'slower', emerging: 'seen in 1 session', ok: 'fine',
     insufficient: 'too few yet', redundant: 'same as shorter' };
   function stageLabel(name) { return STAGES[name] || name; }
@@ -42,7 +42,8 @@
     return '<b>In training</b>: practised often. <b>Improving</b>: no longer worse, still practised. ' +
       '<b>Consolidating</b>: checked at growing intervals. <b>Mastered</b>: checked rarely. ' +
       '<b>Slower</b> or <b>more errors</b>: credibly worse than the shorter sequence in other words, in at least ' + FT.model.DEFAULTS.minSessions + ' sessions. ' +
-      '<b>Seen in 1 session</b>: worse so far, waiting for a second session.';
+      '<b>Seen in 1 session</b>: worse so far, waiting for a second session. ' +
+      '<b>Waiting</b>: confirmed, but drawn at random to be not practised for ' + FT.effect.WAITING_DAYS + ' days, so that training can be compared with no training (see Progress: Is training helping?).';
   }
 
   // One sentence on the vocabulary decision of an exercise (difficulty.update).
@@ -73,11 +74,19 @@
     return stageLabel(stage || 'improving') + ': ×' + fix(c.latRel, 1) + ' against ' + against + ' now';
   }
 
+  // A change on an effect measure (FT.effect): errors and slips in points,
+  // time (a change of mean log ratio) in per cent.
+  function effectChange(measure, x) {
+    if (x == null) return '–';
+    var shown = measure === 'time' ? 100 * (Math.exp(x) - 1) : 100 * x, digits = measure === 'time' ? 1 : 2;
+    return (shown >= 0 ? '+' : '−') + Math.abs(shown).toFixed(digits) + (measure === 'time' ? '%' : ' pts');
+  }
+
   // When an exercise started: its day and time, short.
   function dateTime(t) {
     var d = new Date(t);
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  FT.fmt = { dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
+  FT.fmt = { effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
 })(globalThis.FT);

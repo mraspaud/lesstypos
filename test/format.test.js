@@ -41,6 +41,21 @@ test('stages and judgements have distinct, plain labels', () => {
   for (const w of ['in training', 'improving', 'consolidating', 'mastered', 'slower', 'more errors', 'seen in 1 session']) assert.ok(legend.includes(w), w);
 });
 
+test('a sequence on the waiting list is labelled waiting, and the legend says why', () => {
+  assert.equal(FT.fmt.stageLabel('waiting'), 'waiting');
+  assert.match(FT.fmt.statusLegend(), /<b>Waiting<\/b>: [^.]*not practised for 14 days/);
+});
+
+// Functionality: the change of an item on each effect measure (FT.effect),
+// in the unit it is read in: points of errors or slips, per cent of time.
+test('a change in errors or slips reads in points, a change in time in per cent', () => {
+  assert.equal(FT.fmt.effectChange('errors', -0.0123), '−1.23 pts');
+  assert.equal(FT.fmt.effectChange('slips', 0.004), '+0.40 pts');
+  assert.equal(FT.fmt.effectChange('time', Math.log(1.05)), '+5.0%');
+  assert.equal(FT.fmt.effectChange('time', Math.log(0.9)), '−10.0%');
+  assert.equal(FT.fmt.effectChange('errors', null), '–');
+});
+
 // Functionality: summaries and the focus list say in one line what changed
 // and why a sequence is trained.
 test('one sentence on the vocabulary decision', () => {
