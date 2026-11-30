@@ -77,3 +77,31 @@ test('a bootstrap difference of means lies inside its interval, the same for the
   assert.ok(d.low < d.difference && d.difference < d.high, JSON.stringify(d));
   assert.deepEqual(plain(FT.stats.bootstrapDifference(a, b, FT.rng(3), 0.95)), d);
 });
+
+// Functionality: Student's t distribution and the Welch t-interval for a
+// difference of two means (Welch 1947), honest at small samples.
+test('the t distribution’s quantiles match the tables', () => {
+  near(FT.stats.tQuantile(0.975, 1), 12.706205, 1e-4);
+  near(FT.stats.tQuantile(0.975, 10), 2.228139, 1e-5);
+  near(FT.stats.tQuantile(0.975, 30), 2.042272, 1e-5);
+  near(FT.stats.tQuantile(0.95, 5), 2.015048, 1e-5);
+  near(FT.stats.tQuantile(0.025, 10), -2.228139, 1e-5);
+});
+
+test('the Welch interval of equal spreads and sizes has the pooled degrees of freedom', () => {
+  const d = plain(FT.stats.welchDifference([1, 2, 3, 4, 5], [3, 4, 5, 6, 7], 0.95));
+  near(d.difference, -2, 1e-12);
+  near(d.df, 8, 1e-9);
+  near(d.low, -2 - 2.306004, 1e-5);
+  near(d.high, -2 + 2.306004, 1e-5);
+});
+
+test('the Welch interval of unequal spreads takes the Welch–Satterthwaite degrees of freedom', () => {
+  const d = plain(FT.stats.welchDifference([1, 2, 3, 4, 5], [2, 4, 6, 8, 10], 0.95));
+  near(d.df, 100 / 17, 1e-9);                     // (0.5 + 2)^2 / (0.5^2 / 4 + 2^2 / 4)
+  near(d.high - d.difference, FT.stats.tQuantile(0.975, 100 / 17) * Math.sqrt(2.5), 1e-9);
+});
+
+test('two groups without spread give their difference as the whole interval', () => {
+  assert.deepEqual(plain(FT.stats.welchDifference([2, 2, 2], [1, 1, 1], 0.95)), { difference: 1, low: 1, high: 1, df: null });
+});

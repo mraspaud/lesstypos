@@ -191,7 +191,38 @@
     return { difference: mean(a) - mean(b), low: diffs[Math.floor(tail * RESAMPLES)], high: diffs[Math.ceil((1 - tail) * RESAMPLES) - 1] };
   }
 
-  FT.stats = { bootstrapDifference: bootstrapDifference, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, normCdf: normCdf, vjTrim: vjTrim,
+  // Student's t distribution: P(T <= t) through the regularized incomplete
+  // beta, P(|T| > t) = I_{df / (df + t^2)}(df / 2, 1 / 2) (Abramowitz &
+  // Stegun 1964, 26.7.1), and its quantile by bisection.
+  function tCdf(t, df) {
+    var tail = 0.5 * betaCdf(df / (df + t * t), df / 2, 0.5);
+    return t >= 0 ? 1 - tail : tail;
+  }
+  var T_BISECTIONS = 100;
+  function tQuantile(p, df) {
+    if (p < 0.5) return -tQuantile(1 - p, df);
+    var lo = 0, hi = 1;
+    while (tCdf(hi, df) < p) hi *= 2;
+    for (var i = 0; i < T_BISECTIONS; i++) {
+      var mid = (lo + hi) / 2;
+      if (tCdf(mid, df) < p) lo = mid; else hi = mid;
+    }
+    return (lo + hi) / 2;
+  }
+
+  // The difference of two means with a Welch t-interval at `confidence`
+  // (Welch 1947): each group's own variance, and the Welch–Satterthwaite
+  // degrees of freedom. Each group needs 2 values.
+  function welchDifference(a, b, confidence) {
+    var ma = meanSd(a), mb = meanSd(b), difference = ma[0] - mb[0];
+    var va = ma[1] * ma[1] / a.length, vb = mb[1] * mb[1] / b.length, se2 = va + vb;
+    if (!(se2 > 0)) return { difference: difference, low: difference, high: difference, df: null };
+    var df = se2 * se2 / (va * va / (a.length - 1) + vb * vb / (b.length - 1));
+    var half = tQuantile((1 + confidence) / 2, df) * Math.sqrt(se2);
+    return { difference: difference, low: difference - half, high: difference + half, df: df };
+  }
+
+  FT.stats = { bootstrapDifference: bootstrapDifference, welchDifference: welchDifference, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, normCdf: normCdf, vjTrim: vjTrim,
     vjCriterion: vjCriterion, recencyWeight: recencyWeight, meanSd: meanSd, median: median, mean: mean, meanLog: meanLog, logOf: logOf,
     posteriorFdrSet: posteriorFdrSet };
 })(globalThis.FT);
