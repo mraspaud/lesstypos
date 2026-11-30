@@ -321,6 +321,24 @@ test('letters swapped around the letter between, erased and retyped, are one tra
   assert.equal(r.events.filter((e) => e.type === 'sub').length, 0);
 });
 
+test('letters swapped around the letter between, left in the text, are one transposition', () => {
+  const r = A('long ', 'nolg ');
+  assert.equal(total(r), 1);
+  assert.deepEqual(swapEvents(r), [[0, 'l', 'n', false, 1], [2, 'n', 'l', false, 1]]);
+});
+
+test('a letter typed early and another wrong letter two on are no swap: two errors, as before', () => {
+  const r = A('living ', 'vixing ');
+  assert.equal(total(r), 2);
+  assert.deepEqual(swapEvents(r), []);
+  assert.deepEqual(plain(r.events.filter((e) => e.type === 'sub').map((e) => [e.pos, e.actual, e.premature])), [[0, 'v', true], [2, 'x', false]]);
+});
+
+test('adjacent swapped letters are still a transposition without a gap', () => {
+  assert.deepEqual(swapEvents(A('form ', 'from ')), [[1, 'o', 'r', false, 0], [2, 'r', 'o', false, 0]]);
+  assert.deepEqual(swapEvents(A('people ', 'poe<<eople ')), [[1, 'e', 'o', true, 0], [2, 'o', 'e', true, 0]]);
+});
+
 test('after an early letter is erased, the next attempt is compared with the right position', () => {
   const r = A('cat ', 'ct<ta<<at ');
   assert.equal(total(r), 1);

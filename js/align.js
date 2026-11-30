@@ -308,6 +308,7 @@
       if (x.type === 'transpose' && x.swapStart) { y.type = 'transpose'; y.premature = false; return; } // already counted
       x.type = y.type = 'transpose'; x.swapStart = true;
       x.premature = y.premature = false;
+      if (sw.gap) x.gap = y.gap = sw.gap;
     });
   }
 
