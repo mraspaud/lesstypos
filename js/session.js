@@ -59,6 +59,7 @@
         var obj = typeof it === 'object' && it !== null;
         var meta = obj ? { source: it.source || null } : null;
         if (obj && it.target) meta.target = it.target;
+        if (obj && it.contrast) meta.contrast = it.contrast;
         if (obj && it.sep === PARAGRAPH) meta.sep = PARAGRAPH;
         words.push({ target: obj ? it.word : it, typed: '', stream: [], committed: false, meta: meta });
       }

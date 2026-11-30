@@ -14,25 +14,33 @@
 
   var percent = function (x) { return Math.round(x * 1000) / 10 + '%'; };
 
-  // Builders. ctx: { corpus, frontier, nextSeed(), trainingTargets() };
+  // Builders. ctx: { corpus, frontier, nextSeed(), trainingTargets(),
+  // contrastPairs() (the confirmed slip pairs in training, FT.subs) };
   // o: the request ({ type, pinned, text, batch }). Every exercise gets its
   // own stream of words.
   function generated(def) {
     return function (ctx, o) {
       var pinned = def.targets && o.pinned && o.pinned.length;
-      var shares = def.shares, targets = [];
+      var shares = def.shares, targets = [], contrast = [];
       if (pinned) {
         targets = o.pinned.map(function (k) { return { key: k, priority: 1, stage: 'weak' }; });
         shares = PINNED_SHARES;
       } else if (def.targets) {
         targets = ctx.trainingTargets().slice(0, MAX_TARGETS);
       }
+      if (def.contrast && !pinned) contrast = contrastSets(ctx);
       var frontier = def.familiar ? Math.max(def.familiar * ctx.frontier, FAMILIAR_FLOOR) : ctx.frontier;
       var gen = FT.generator.create({ corpus: ctx.corpus, seed: ctx.nextSeed(), shares: shares });
-      var request = { frontier: frontier, targets: targets };
+      var request = { frontier: frontier, targets: targets, contrast: contrast };
       return { type: o.type, words: gen.next(FIRST_BATCH, request), more: function (n) { return gen.next(n, request); }, targets: targets,
-        noTargets: !!def.reportsMissingTargets && !pinned && !targets.length };
+        contrast: contrast.map(function (s) { return { intended: s.intended, typed: s.typed }; }),
+        noTargets: !!def.reportsMissingTargets && !pinned && !targets.length && !contrast.length };
     };
+  }
+  // The contrast words (FT.contrast) of each slip pair in training that has some.
+  function contrastSets(ctx) {
+    return ctx.contrastPairs().map(function (p) { return FT.contrast.wordsFor(ctx.corpus, p); })
+      .filter(function (s) { return s.words.length; });
   }
   // The benchmark's words: drawn uniformly from the BENCHMARK_RANKS most
   // common, never the same word twice in a row. Returns take(n) -> words.
@@ -128,7 +136,7 @@
     },
     targeted: {
       name: 'Targeted practice',
-      build: generated({ targets: true, shares: TARGETED_SHARES, reportsMissingTargets: true }),
+      build: generated({ targets: true, contrast: true, shares: TARGETED_SHARES, reportsMissingTargets: true }),
       feeds: { sequences: true, substitutions: true, slipEvidence: true },
       card: function () {
         return ['Words that carry the sequences in your focus list. Your normal, relaxed pace; keep the rhythm even.',

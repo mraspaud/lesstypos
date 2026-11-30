@@ -57,8 +57,14 @@
     function newExercise(o) {
       return FT.exercises.build({
         corpus: corpus, frontier: difficulty.state().frontier, nextSeed: exerciseSeed,
-        trainingTargets: function () { return targets(o.run); },
+        trainingTargets: function () { return targets(o.run); }, contrastPairs: contrastPairs,
       }, o);
+    }
+    // The confirmed slip pairs in training: not those waiting their turn
+    // (FT.effect), which get no contrast words.
+    function contrastPairs() {
+      var waiting = effect.waitingNow(FT.days.number(now()));
+      return subs.confirmedPairs().filter(function (r) { return waiting.indexOf(FT.effect.itemKey.pair(r.expected, r.actual)) < 0; });
     }
 
     // The raw record of an exercise (its identity fixed here); processing it
@@ -271,6 +277,7 @@
       prematureSlips: function (o) { return subs.premature(o); },
       slipsApart: function (o) { return subs.apart(o); },
       confirmedPairs: function () { return subs.confirmedPairs(); },
+      contrastPairs: contrastPairs,
       swaps: function (o) { return subs.swaps(o); },
       difficulty: difficulty, model: model, corpus: corpus,
       bursts: { target: function () { return bursts.peek(history); },
