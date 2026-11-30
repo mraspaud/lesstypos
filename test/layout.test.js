@@ -215,6 +215,31 @@ test('a letter after a multi-letter key is a movement from that key', () => {
   assert.ok(Math.abs(type('roll-in').time - 1.5 * 90 / (40 * 1.2 + 50)) < 1e-9);
 });
 
+test('a pair whose second press is a multi-letter key is a movement of its own, taken out of the pair into its first letter', () => {
+  const T = FT.layout.parse(THORNIUM);
+  const ctx = (key, n, errors, latN, rawMu) => ({ key, order: Array.from(key).length, n, errors, latN, mu: rawMu, rawMu, latRel: 1 });
+  // 'it' holds every t after i, the 40 that begin a th press included; the
+  // model does not time the h of a th press
+  const b = plain(FT.layout.breakdown({ all: { it: ctx('it', 100, 6, 100, Math.log(1.2)), ith: ctx('ith', 40, 2, 0, null) } }, T));
+  const type = (t) => b.find((r) => r.type === t);
+  assert.equal(type('alternate').n, 60);                             // i→t
+  assert.equal(type('alternate').errorRate, 4 / 60);
+  assert.equal(type('roll-out').n, 40);                              // i→th: right ring to right pinky
+  assert.equal(type('roll-out').errorRate, 0.05);
+  assert.equal(type('roll-out').time, null);
+  assert.deepEqual(type('roll-out').worst, ['ith']);
+});
+
+test('a capital is typed on the same keys: the e of "The" is a movement from the th key', () => {
+  const T = FT.layout.parse(THORNIUM);
+  const ctx = (key, n, errors) => ({ key, order: Array.from(key).length, n, errors, latN: n, mu: 0, rawMu: 0, latRel: 1 });
+  const b = plain(FT.layout.breakdown({ all: { he: ctx('he', 100, 6), The: ctx('The', 30, 3), the: ctx('the', 30, 0) } }, T));
+  const type = (t) => b.find((r) => r.type === t);
+  assert.equal(type('alternate').n, 40);                             // h→e
+  assert.equal(type('roll-in').n, 60);                               // th→e
+  assert.equal(type('roll-in').errorRate, 0.05);
+});
+
 test('without alternation data there is no reference, so no relative time', () => {
   const ctx = (key) => ({ key, order: 2, n: 50, errors: 0, latN: 50, mu: 0, rawMu: 0, latRel: 1 });
   const b = plain(FT.layout.breakdown({ all: { ed: ctx('ed') } }, L));

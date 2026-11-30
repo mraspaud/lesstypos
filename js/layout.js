@@ -171,7 +171,7 @@
   function breakdown(evaluation, layout) {
     var groups = {};
     transitions(evaluation, layout).forEach(function (c) {
-      var cls = classify(layout, c.key);
+      var cls = classify(layout, c.keys);
       // each pair counts in its movement type, and also in any tag it carries
       // (scissors, lateral stretches), which therefore overlap the main rows
       [cls.type].concat(cls.tags.filter(function (t) { return t !== 'sfb'; })).forEach(function (type, i) {
@@ -192,32 +192,40 @@
     }).sort(function (a, b) { return (a.overlapping - b.overlapping) || b.n - a.n; });
   }
 
-  // The movements between two presses that the contexts hold: a context of
-  // two presses ending on a single-letter press ("he", or "the" with a th
-  // key). A context's evidence includes its longer contexts', so the e of
-  // "the" is taken out of "he" (design choice: the counts and the sums of log
+  // The movements between two presses that the contexts hold, on the keys
+  // whatever the case ("The" is th then e). A context's evidence includes
+  // its longer contexts' (design choice: the counts and the sums of log
   // ratios are subtracted; the recency weighting of each context makes this
-  // approximate). The model times a press on its first letter and keys it by
-  // the letters before it, so a movement into a multi-letter key stays with
-  // its first letter's key.
+  // approximate):
+  // - into a single-letter press ("he", or "the" with a th key), the longer
+  //   context ending like it: the e of "the" is taken out of "he";
+  // - into a multi-letter press ("ith": i then th), the context ending on
+  //   that press's first letter ("it"), where the model times the press.
+  //   Its count and errors are taken out; its time cannot be told apart, so
+  //   it stays in the shorter context's mean, whose timed count shrinks in
+  //   proportion (design choice), and the movement itself has no time.
   function transitions(evaluation, layout) {
     var movements = {};
     Object.keys(evaluation.all).forEach(function (k) {
-      var c = evaluation.all[k], keys = c.order >= 2 && c.n && !/\s/.test(k) ? presses(layout, k) : null;
-      if (keys && keys.length === 2 && Array.from(keys[1]).length === 1) {
-        movements[k] = { key: k, latRel: c.latRel, n: c.n, errors: c.errors, latN: c.latN || 0, logSum: c.rawMu != null ? c.latN * c.rawMu : 0 };
+      var c = evaluation.all[k], keys = c.order >= 2 && c.n && !/\s/.test(k) ? presses(layout, k.toLowerCase()) : null;
+      if (keys && keys.length === 2) {
+        movements[k] = { key: k, latRel: c.latRel, n: c.n, errors: c.errors, latN: c.latN || 0, logSum: c.rawMu != null ? c.latN * c.rawMu : 0,
+          intoKey: Array.from(keys[1]).length > 1 ? Array.from(keys[1]).length : 0 };
       }
     });
     Object.keys(movements).forEach(function (k) {
-      var mixed = shorterMovement(movements, k);
+      var d = evaluation.all[k], into = movements[k].intoKey;
+      var mixed = into ? movements[Array.from(k).slice(0, 1 - into).join('')] : shorterMovement(movements, k);
       if (!mixed) return;
-      var d = evaluation.all[k];
+      if (into) {
+        var whole = evaluation.all[mixed.key], share = Math.min(1, d.n / whole.n);
+        mixed.latN -= share * (whole.latN || 0); mixed.logSum -= share * (whole.rawMu != null ? whole.latN * whole.rawMu : 0);
+      } else if (d.rawMu != null) { mixed.latN -= d.latN; mixed.logSum -= d.latN * d.rawMu; }
       mixed.n -= d.n; mixed.errors -= d.errors;
-      if (d.rawMu != null) { mixed.latN -= d.latN; mixed.logSum -= d.latN * d.rawMu; }
     });
     return Object.keys(movements).map(function (k) {
       var o = movements[k];
-      return { key: k, latRel: o.latRel, n: o.n, errors: Math.max(0, o.errors), latN: o.latN, rawMu: o.latN > 0 ? o.logSum / o.latN : null };
+      return { key: k, keys: k.toLowerCase(), latRel: o.latRel, n: o.n, errors: Math.max(0, o.errors), latN: o.latN, rawMu: o.latN > 0 ? o.logSum / o.latN : null };
     }).filter(function (o) { return o.n > 0; });
   }
   // The longest shorter context ending like k that is a movement of its own,
