@@ -152,3 +152,24 @@ test('a session that may not draw trains a newly confirmed context at once, what
   const { m } = confirmedTwice({ drawable: false, waits: drawnToWait });
   assert.equal(m.state().contexts.rn.stage.name, 'weak');
 });
+
+// Functionality: training addresses errors before slowness (user decision:
+// errors cost this typist the most time). Contexts judged weak (more errors,
+// slower or not) come before the others, whatever their priority; within
+// each kind, the priority orders them.
+const judged = (j) => ({ errorRate: 0.02, parentErrorRate: 0.02, latRel: 1, weak: false, hesitant: false, state: 'ok', ...j });
+const weakBy = (errorRel) => judged({ errorRate: 0.02 * errorRel, weak: true, state: 'weak' });
+const hesitantBy = (latRel) => judged({ latRel, hesitant: true, state: 'hesitant' });
+function targetKeys(judgements) {
+  const contexts = {};
+  Object.keys(judgements).forEach((k) => { contexts[k] = { buckets: [], examples: [], stage: { name: 'weak' } }; });
+  return FT.stages.trainingTargets({ contexts }, { get: (k) => judgements[k] }, { session: 10 }).map((t) => t.key);
+}
+
+test('a context with more errors is trained before a slower one with a larger excess', () => {
+  assert.deepEqual(plain(targetKeys({ slow: hesitantBy(2.5), errs: weakBy(1.3) })), ['errs', 'slow']);
+});
+
+test('within each kind, the priority orders the targets', () => {
+  assert.deepEqual(plain(targetKeys({ s1: hesitantBy(1.2), e1: weakBy(1.3), s2: hesitantBy(2), e2: weakBy(3) })), ['e2', 'e1', 's2', 's1']);
+});

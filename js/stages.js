@@ -89,8 +89,9 @@
   // and time (hesitant).
   function reasonsOf(j) { return (j.weak ? ['errors'] : []).concat(j.hesitant ? ['time'] : []); }
 
-  // Contexts to practise now, by priority = demand(stage) x (1 + excess cost)
-  // x frequency weight. when: { session, freq }.
+  // Contexts to practise now: errors before slowness (user decision), the
+  // contexts judged weak first, then the rest; each kind by priority =
+  // demand(stage) x (1 + excess cost) x frequency weight. when: { session, freq }.
   function trainingTargets(state, evaluation, when) {
     var freq = when.freq || function () { return 1; };
     var out = [];
@@ -101,9 +102,9 @@
       var j = evaluation.get(k);
       var excess = Math.max(0, j.errorRate / j.parentErrorRate - 1, j.latRel - 1);
       out.push({ key: k, stage: c.stage.name, due: c.stage.name === 'consolidating' || c.stage.name === 'mastered',
-        state: j.state, priority: d * (1 + excess) * freq(k), excess: excess });
+        state: j.state, priority: d * (1 + excess) * freq(k), excess: excess, errors: !!j.weak });
     });
-    out.sort(function (a, b) { return b.priority - a.priority; });
+    out.sort(function (a, b) { return b.errors - a.errors || b.priority - a.priority; });
     return out;
   }
 
