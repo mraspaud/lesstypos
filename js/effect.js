@@ -124,12 +124,12 @@
 
     // One exercise, on its day: seen: { sequences (its measured split) and
     // practice (keystrokes in chosen words), both FT.evidence's, and tally's
-    // presses, slips, targeted and practisedPresses }. A slip pair's practice
-    // is the presses of its intended key in chosen words. Its presses and slips are kept for the
-    // slip pairs confirmed later, and it counts after the items in their
-    // period. A waiting sequence chosen by the typist in its period (pinned)
-    // is marked practised: it stays in the comparison as drawn (intention to
-    // treat), and the report counts it.
+    // presses, slips, targeted and practisedPresses }. Its presses and slips
+    // are kept for the slip pairs confirmed later, and it counts after the
+    // items in their period; a slip pair's practice is the presses of its
+    // intended key in chosen words. A waiting sequence chosen by the typist
+    // in its period (pinned) is marked practised: it stays in the comparison
+    // as drawn (intention to treat), and the report counts it.
     function observe(seen, day) {
       var targeted = seen.targeted || {}, practice = seen.practice || {}, practisedPresses = seen.practisedPresses || {};
       addInto(st.recent[day] || (st.recent[day] = emptyDay()), seen);
