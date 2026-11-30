@@ -147,17 +147,20 @@ test('a deficit in one session that is absent in the next is never confirmed', (
 // only as a set whose posterior expected share of contexts not slower by
 // enough to matter is at most 5% (posterior FDR; Müller, Parmigiani & Rice
 // 2006), as the slip pairs are (FT.subs).
-const NOISE_WORDS = randomWords(FT, 300, 5);
-const hesitantKeys = (m, day) => Object.values(m.evaluate({ day }).all).filter((c) => c.hesitant).map((c) => c.key);
+const NOISE_WORDS = randomWords(FT, 300, 5), NOISE_SESSIONS = 10;
+// NOISE_SESSIONS sessions of 400 noise words (and of extra words, timed by rule).
+const noisy = (seed, { extra = [], rule } = {}) =>
+  train(FT.model.create(), { words: [...NOISE_WORDS, ...extra], count: 400, rule, seed, sessions: NOISE_SESSIONS });
+const judgedAtEnd = (m) => Object.values(m.evaluate({ day: NOISE_SESSIONS }).all);
+const hesitantKeys = (m) => judgedAtEnd(m).filter((c) => c.hesitant).map((c) => c.key);
 
 test('pure noise over thousands of contexts flags no context as hesitant', () => {
-  const flagged = [1000, 2000, 3000].flatMap((seed) => hesitantKeys(train(FT.model.create(), { words: NOISE_WORDS, count: 400, seed, sessions: 10 }), 10));
-  assert.deepEqual(plain(flagged), []);
+  assert.deepEqual(plain([1000, 2000, 3000].flatMap((seed) => hesitantKeys(noisy(seed)))), []);
 });
 
 test('a replicated slower context left out of the set is emerging, and its explanation says why', () => {
-  const m = train(FT.model.create(), { words: NOISE_WORDS, count: 400, seed: 1000, sessions: 10 });
-  const left = Object.keys(m.evaluate({ day: 10 }).all).map((k) => m.explain(k, { day: 10 })).filter((x) => x.outsideFdrSet);
+  const m = noisy(1000);
+  const left = judgedAtEnd(m).map((c) => m.explain(c.key, { day: NOISE_SESSIONS })).filter((x) => x.outsideFdrSet);
   assert.ok(left.length > 0);
   left.forEach((x) => {
     assert.equal(x.state, 'emerging');
@@ -172,8 +175,8 @@ test('a deficit seen in one session only is not said to be left out of the set',
 });
 
 test('among thousands of noisy contexts, a slow trigram is still flagged as hesitant', () => {
-  const m = train(FT.model.create(), { words: [...NOISE_WORDS, ...STR_WORDS], count: 400, rule: slowStr, seed: 1000, sessions: 10 });
-  assert.ok(hesitantKeys(m, 10).includes('str'), JSON.stringify(m.explain('str', { day: 10 })));
+  const m = noisy(1000, { extra: STR_WORDS, rule: slowStr });
+  assert.ok(hesitantKeys(m).includes('str'), JSON.stringify(m.explain('str', { day: NOISE_SESSIONS })));
 });
 
 // Functionality: a key the keyboard sends late (FT.keyevents.lateKeys) has shifted

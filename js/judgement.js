@@ -225,10 +225,10 @@
   // The hesitant contexts outside the posterior FDR set are not flagged for
   // time; credible on their own, they are emerging unless weak.
   function keepHesitantSet(out) {
-    var candidates = Object.keys(out).filter(function (k) { return out[k].hesitant; });
-    S.posteriorFdrSet(candidates.map(function (k) { return out[k].pSlowerMatters; }), FDR_Q).forEach(function (selected, i) {
-      var c = out[candidates[i]];
+    var hesitant = Object.keys(out).map(function (k) { return out[k]; }).filter(function (c) { return c.hesitant; });
+    S.posteriorFdrSet(hesitant.map(function (c) { return c.pSlowerMatters; }), FDR_Q).forEach(function (selected, i) {
       if (selected) return;
+      var c = hesitant[i];
       c.hesitant = false; c.outsideFdrSet = true;
       if (!c.weak) c.emerging = true;
     });
