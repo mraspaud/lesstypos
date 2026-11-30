@@ -192,7 +192,7 @@
     }
     var swaps = app.trainer.swaps({ minOpp: 10 }).filter(function (r) { return r.count >= 2; }).slice(0, 20);
     if (swaps.length) {
-      html += '<section class="stack" id="swaps"><h3>Swapped letters</h3><p class="muted">Two neighbouring letters typed in the wrong order (a transposition, one of the error classes of Salthouse 1986). Each swap counts as one error. Rates are per occurrence of the intended pair.</p>' +
+      html += '<section class="stack" id="swaps"><h3>Swapped letters</h3><p class="muted">Two neighbouring letters typed in the wrong order (a transposition, one of the error classes of Salthouse 1986), or two letters swapped around the letter between them (vil for liv). Each swap counts as one error. Rates are per occurrence of the intended letters.</p>' +
         H.table(['Intended', 'Typed', 'Rate', 'Times', 'Opportunities', 'Recent examples'], swaps.map(function (r) {
           return H.row([H.cell(seq(r.expected)), H.cell(seq(r.actual)), H.cell(pct(r.observedRate, 2), 'num'), H.cell(fix(r.count), 'num'),
             H.cell(r.opportunities, 'num'), H.cell(esc(recentContexts(r)), 'ex')]);

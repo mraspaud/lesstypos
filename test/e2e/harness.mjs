@@ -193,7 +193,7 @@ export async function discard(page) { await page.keyboard.press('Escape'); await
 // then erased), effort, run, tags,
 // set (a benchmark set), seed, ago (how long before the last minutes they were typed, in ms) }.
 export async function seedExercises(page, opts = {}) {
-  const o = Object.assign({ count: 1, type: 'relaxed', words: 60, slips: 0.04, slipsAfter: [], early: 0, confusions: {}, confusionRate: 0.1,
+  const o = Object.assign({ count: 1, type: 'relaxed', words: 60, slips: 0.04, slipsAfter: [], early: 0, confusions: {}, confusionRate: 0.1, swapsAround: [],
     effort: 2, run: null, tags: null, set: null, seed: 1, ago: 0 }, opts);
   await page.evaluate(async (o) => {
     const FT = window.FT, U = FT.ui, app = FT.ui.app, rng = FT.rng(o.seed);
@@ -207,6 +207,10 @@ export async function seedExercises(page, opts = {}) {
         Array.from(w.target).forEach((ch, i) => {
           const weak = i > 0 && o.slipsAfter.includes(w.target[i - 1] + ch);
           const later = w.target[i + 2];
+          if (o.swapsAround.includes(w.target.slice(i, i + 3))) {   // the outer two swapped, then erased
+            Array.from(later + w.target[i + 1] + ch).forEach(press);
+            for (let k = 0; k < 3; k++) session.input({ kind: 'back', t: (t += 150) });
+          }
           if (o.confusions[ch] && rng() < o.confusionRate) { press(o.confusions[ch]); session.input({ kind: 'back', t: (t += 150) }); }
           else if (o.early && later && later !== ch && later !== w.target[i + 1] && rng() < o.early) { press(later); session.input({ kind: 'back', t: (t += 150) }); }
           else if (rng() < (weak ? 0.5 : o.slips)) { press(ch === 'z' ? 'x' : 'z'); session.input({ kind: 'back', t: (t += 150) }); }

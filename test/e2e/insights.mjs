@@ -236,6 +236,14 @@ export default async function insights() {
     assert.match(await page.locator('#apart tbody tr', { hasText: 'space' }).first().textContent(), /o.*\u2423/);
   });
 
+  await step('Errors lists letters swapped around the one between with the swapped neighbours', async () => {
+    await seedExercises(page, { count: 2, words: 160, slips: 0.01, swapsAround: ['and'], seed: 13 });
+    await nav(page, 'insights/errors');
+    const row = page.locator('#swaps tbody tr').filter({ has: page.locator('td:nth-child(1)', { hasText: /^and$/ }) });
+    assert.match(await row.textContent(), /^anddna/);
+    assert.match(await page.locator('#swaps').textContent(), /around the letter between/);
+  });
+
   await step('with a layout, the summary of an exercise has a heatmap under Details', async () => {
     await practise(page);
     await page.keyboard.press('d');
