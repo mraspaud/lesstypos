@@ -31,24 +31,29 @@ const targeted = (targets, contrast) => FT.exercises.instructions('targeted', {}
 const EI_OU = [{ intended: 'e', typed: 'i' }, { intended: 'o', typed: 'u' }];
 const sentences = (s) => s.split(/(?<=\.) /).length;
 
-test('the targeted card with contrast words says calmly that it mixes in words that differ by a letter you sometimes mix up, and asks for accuracy before speed in one goal sentence', () => {
+test('the targeted card with contrast words says calmly that it mixes in words that help tell the letters apart, and asks for accuracy before speed in one goal sentence', () => {
   const card = targeted(['th'], EI_OU);
-  assert.match(card.counts, /, and mixes in words that differ by one letter you sometimes mix up \(i for e, u for o\)\.$/);
+  assert.match(card.counts, /, and mixes in words that help you tell e from i and o from u\.$/);
+  assert.doesNotMatch(card.goal + card.counts, /differ by one letter|mix up/);   // slip-context words differ by more
   assert.match(card.goal, /accuracy before speed/);
-  assert.doesNotMatch(card.goal, /comfortably and accurately|distinction/);
   assert.equal(sentences(card.goal), sentences(targeted(['th'], []).goal));
 });
 
-test('the targeted card with contrast words and no sequences to train does not mention sequences', () => {
+test('the targeted card names three slip pairs as a list', () => {
+  assert.match(targeted(['th'], EI_OU.concat({ intended: 't', typed: 'd' })).counts, /tell e from i, o from u and t from d\.$/);
+});
+
+test('the targeted card with contrast words and no sequences to train does not mention sequences, nor says the same twice', () => {
   const card = targeted([], EI_OU);
   assert.doesNotMatch(card.goal + card.counts, /sequence/);
-  assert.match(card.counts, /words that differ by one letter you sometimes mix up \(i for e, u for o\)/);
+  assert.match(card.counts, /words that help you tell e from i and o from u/);
+  assert.doesNotMatch(card.goal, /tell|mix up/);
 });
 
 test('the targeted card without contrast words says nothing of slips', () => {
   for (const exercise of [undefined, { targets: [{ key: 'th' }], contrast: [] }]) {
     const card = FT.exercises.instructions('targeted', {}, exercise);
     assert.match(card.goal, /sequences in your focus list/);
-    assert.doesNotMatch(card.goal + card.counts, /mix up|accuracy before speed/, JSON.stringify(exercise));
+    assert.doesNotMatch(card.goal + card.counts, /tell|swap|accuracy before speed/, JSON.stringify(exercise));
   }
 });

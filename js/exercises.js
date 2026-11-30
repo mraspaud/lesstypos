@@ -148,12 +148,14 @@
   // built, it has sequences.
   function targetedCard(exercise) {
     var sequences = !exercise || !!(exercise.targets && exercise.targets.length), pairs = (exercise && exercise.contrast) || [];
-    var contrast = pairs.length ? 'words that differ by one letter you sometimes mix up (' + pairs.map(function (p) { return p.typed + ' for ' + p.intended; }).join(', ') + ')' : null;
+    var contrast = pairs.length ? 'words that help you tell ' + listed(pairs.map(function (p) { return p.intended + ' from ' + p.typed; })) : null;
     var pace = 'Your normal, relaxed pace' + (contrast ? ', accuracy before speed' : '') + '; keep the rhythm even.';
-    if (!sequences && contrast) return ['Common words, with some that tell apart letters you sometimes mix up. ' + pace, 'It mixes in ' + contrast + '.'];
+    if (!sequences && contrast) return ['Everyday words, and some chosen for letters that are easy to swap. ' + pace, 'It mixes in ' + contrast + '.'];
     return ['Words that carry the sequences in your focus list. ' + pace,
       'It gives the sequences you are training many varied repetitions' + (contrast ? ', and mixes in ' + contrast : '') + '.'];
   }
+  // a, b and c.
+  function listed(items) { return items.length > 1 ? items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1] : items[0]; }
 
   function name(type) { return TYPES[type] ? TYPES[type].name : type; }
   // What the instruction card says. goal: how to type it; counts: what it

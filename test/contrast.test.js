@@ -300,7 +300,7 @@ test('a slip pair confirmed in capitals and in lowercase is one contrast pair, w
   assert.deepEqual([FT.effect.waits(FT.effect.itemKey.pair('s', 'c')), FT.effect.waits(FT.effect.itemKey.pair('S', 'C'))], [false, false]);
   const ex = withCaseVariants('s', 'c').newExercise({ type: 'targeted' });
   assert.deepEqual(plain(ex.contrast), [{ intended: 's', typed: 'c' }]);
-  assert.equal(FT.exercises.instructions('targeted', {}, ex).counts.split('c for s').length, 2);
+  assert.equal(FT.exercises.instructions('targeted', {}, ex).counts.split('s from c').length, 2);
 });
 
 test('a waiting slip pair gets no contrast words, even when its variant in capitals trains', () => {
