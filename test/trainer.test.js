@@ -147,6 +147,14 @@ test('every sequence that gets a stage is enrolled for the effect measure on the
   staged.forEach(([k]) => assert.equal(items[itemOf.sequence(k)].day, FT.days.number(Date.UTC(2026, 0, 1)), k));
 });
 
+test('an enrolled sequence keeps why it was confirmed: errors, time or both, as weak and hesitant ones are both trained', () => {
+  const tr = FT.trainer.create({ seed: 2 }), changes = [];
+  for (let i = 0; i < 6; i++) changes.push(...simulate(tr, 150, Date.UTC(2026, 0, 1) + i * 3600e3, { err: true, slipsAfter: ['an'] }).summary.stageChanges);
+  const items = tr.profile().effect.items, enrolled = changes.filter((c) => !c.from);
+  assert.ok(enrolled.length > 0);
+  enrolled.forEach((c) => assert.deepEqual(plain(items[itemOf.sequence(c.key)].reasons), plain(c.reasons), c.key));
+});
+
 // Only exercises stamped with the waiting list (record) may draw for it or
 // enrol an item, so what was in training before it keeps training.
 const unstamped = (raw) => { const r = JSON.parse(JSON.stringify(raw)); delete r.waitingList; return r; };

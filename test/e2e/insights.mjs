@@ -287,8 +287,8 @@ async function effectMeasure() {
       const FT = window.FT, app = FT.ui.app, today = FT.days.number(Date.now()), profile = JSON.parse(JSON.stringify(app.trainer.profile()));
       const items = {};
       ['ab', 'cd', 'ef', 'gh', 'ij', 'kl', 'mn', 'op', 'qr', 'st', 'uv', 'wx', 'yz', 'ba', 'dc'].forEach((key, i) => {
-        items['sequence:' + key] = { kind: 'sequence', key, day: today - 20, waits: false, before: [100, 20, 0, 0], after: [100, 9 + (i % 3), 0, 0] };
-        items['sequence:' + key + key] = { kind: 'sequence', key: key + key, day: today - 20, waits: true, before: [100, 20, 0, 0], after: [100, 18 + (i % 3), 0, 0] };
+        items['sequence:' + key] = { kind: 'sequence', key, reasons: ['errors'], day: today - 20, waits: false, before: [100, 20, 0, 0], after: [100, 9 + (i % 3), 0, 0] };
+        items['sequence:' + key + key] = { kind: 'sequence', key: key + key, reasons: ['errors'], day: today - 20, waits: true, before: [100, 20, 0, 0], after: [100, 18 + (i % 3), 0, 0] };
       });
       profile.effect = { recent: {}, items };
       app.trainer = FT.trainer.create({ profile, settings: app.trainerSettings });

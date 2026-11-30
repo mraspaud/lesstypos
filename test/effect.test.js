@@ -71,9 +71,9 @@ function effectMeasure() {
 }
 // One sequence confirmed on `day`, waiting or trained: what was seen of it
 // up to then, and in the days after.
-function sequencePeriod(effect, key, day, before, after, waits = false) {
+function sequencePeriod(effect, key, day, before, after, waits = false, reasons = ['errors', 'time']) {
   effect.before(key, before);
-  effect.enrol({ kind: 'sequence', key }, day, waits);
+  effect.enrol({ kind: 'sequence', key, reasons }, day, waits);
   effect.observe(sequenceSeen(key, after), day + 1);
 }
 const measureNamed = (report, name) => report.measures.find((m) => m.measure === name);
@@ -178,6 +178,14 @@ test('a waiting item practised by choice during its period leaves the comparison
   effect.observe(Object.assign(sequenceSeen(practised, [0, 0]), { targeted: { [practised]: 3 } }), 5);
   assert.equal(measureNamed(effect.report(1 + DAYS), 'errors').waiting.n, 15);
   assert.equal(measureNamed(trial().report(1 + DAYS), 'errors').waiting.n, 16);
+});
+
+test('errors are compared on the sequences confirmed for errors, time on those confirmed as slower; one confirmed for both counts in both', () => {
+  const effect = effectMeasure(), seen = [100, 20, 60, 6];
+  [['ab', ['errors']], ['cd', ['time']], ['ef', ['errors', 'time']]].forEach(([key, reasons]) => sequencePeriod(effect, key, 1, seen, seen, false, reasons));
+  const report = effect.report(1 + DAYS);
+  assert.equal(measureNamed(report, 'errors').trained.n, 2);
+  assert.equal(measureNamed(report, 'time').trained.n, 2);
 });
 
 test('the report counts the items trained and waiting, and those still waiting their turn', () => {

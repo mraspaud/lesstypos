@@ -78,11 +78,15 @@
         localN: seen.count, localWords: seen.distinctWords, session: meta.session, day: meta.day,
         waits: !!meta.drawable && !c.stage && meta.waits(k) }, cfg);
       var from = c.stage ? c.stage.name : null, to = nx ? nx.name : null;
-      if (from !== to) changes.push({ key: k, from: from, to: to, reason: j.state });
+      if (from !== to) changes.push({ key: k, from: from, to: to, reason: j.state, reasons: reasonsOf(j) });
       c.stage = nx;
     });
     return changes;
   }
+
+  // Why a context is flagged, by the measure it is worse on: errors (weak)
+  // and time (hesitant).
+  function reasonsOf(j) { return (j.weak ? ['errors'] : []).concat(j.hesitant ? ['time'] : []); }
 
   // Contexts to practise now, by priority = demand(stage) x (1 + excess cost)
   // x frequency weight. when: { session, freq }.

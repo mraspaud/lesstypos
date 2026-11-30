@@ -143,6 +143,11 @@ test('a session that may draw (meta.drawable) puts a newly confirmed context on 
   assert.equal(m.trainingTargets({ session: 4, day: FT.effect.WAITING_DAYS })[0].key, 'rn');
 });
 
+test('a stage change says why the context was confirmed: errors, time or both', () => {
+  const { changes } = confirmedTwice();
+  assert.deepEqual(plain(changes.find((c) => c.key === 'rn').reasons), ['errors']);
+});
+
 test('a session that may not draw trains a newly confirmed context at once, whatever meta.waits says', () => {
   const { m } = confirmedTwice({ drawable: false, waits: drawnToWait });
   assert.equal(m.state().contexts.rn.stage.name, 'weak');

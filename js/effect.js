@@ -91,7 +91,8 @@
   // of a slip pair's intended key, as the Errors page shows a pair, FT.subs).
   var MIN_EACH = 15, MIN_KEYSTROKES = 100, MIN_TIMED = 50, MIN_PRESSES = 30, CONFIDENCE = 0.95;
   // The measures: errors per keystroke and the mean log time ratio of a
-  // sequence, slips per press of a slip pair's intended key.
+  // sequence, each on the sequences confirmed for it (an item's reasons,
+  // FT.stages), and slips per press of a slip pair's intended key.
   var MEASURES = [
     { measure: 'errors', kind: 'sequence', enough: function (v) { return v[0] >= MIN_KEYSTROKES; }, value: function (v) { return v[1] / v[0]; } },
     { measure: 'time', kind: 'sequence', enough: function (v) { return v[2] >= MIN_TIMED; }, value: function (v) { return v[3] / v[2]; } },
@@ -124,8 +125,9 @@
         if (item.waits && item.kind === 'sequence' && targeted[item.key]) item.practised = true;
       });
     }
-    // A newly confirmed item ({ kind: 'sequence', key } or { kind: 'pair',
-    // expected, actual }), on the day it was confirmed; waits: whether the
+    // A newly confirmed item ({ kind: 'sequence', key, reasons (the measures
+    // it was confirmed on, FT.stages) } or { kind: 'pair', expected, actual }),
+    // on the day it was confirmed; waits: whether the
     // waiting list drew it, as decided once, by the trainer. An item is
     // enrolled once.
     function enrol(spec, day, waits) {
@@ -158,7 +160,9 @@
       };
     }
     function comparison(m, over) {
-      var counted = over.filter(function (item) { return item.kind === m.kind && !item.practised && m.enough(item.before) && m.enough(item.after); });
+      var counted = over.filter(function (item) {
+        return item.kind === m.kind && (m.kind !== 'sequence' || item.reasons.indexOf(m.measure) >= 0) && !item.practised && m.enough(item.before) && m.enough(item.after);
+      });
       var arm = function (waiting) {
         var changes = counted.filter(function (item) { return item.waits === waiting; }).map(function (item) { return m.value(item.after) - m.value(item.before); });
         return { n: changes.length, change: FT.stats.mean(changes), changes: changes };

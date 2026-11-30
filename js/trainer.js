@@ -114,7 +114,7 @@
     // says, and, from the waiting list that includes them, the slip pairs
     // confirmed now. Each item is drawn once (FT.effect.waits).
     function enrolConfirmed(raw, outcome) {
-      outcome.stageChanges.forEach(function (c) { if (!c.from) effect.enrol({ kind: 'sequence', key: c.key }, raw.day, c.to === 'waiting'); });
+      outcome.stageChanges.forEach(function (c) { if (!c.from) effect.enrol({ kind: 'sequence', key: c.key, reasons: c.reasons }, raw.day, c.to === 'waiting'); });
       if (raw.waitingList >= FT.effect.PAIRS_FROM && feeds(raw.type, 'slipEvidence')) subs.confirmedPairs().forEach(function (r) {
         effect.enrol({ kind: 'pair', expected: r.expected, actual: r.actual }, raw.day, FT.effect.waits(FT.effect.itemKey.pair(r.expected, r.actual)));
       });
