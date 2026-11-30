@@ -2,14 +2,20 @@
 // spaced repetition): weak -> improving -> consolidating (intervals growing
 // in sessions) -> mastered, with retention checks; failures send a context
 // back. The stage sets how much practice a context gets.
+// A newly confirmed context drawn for the waiting list (FT.effect) is first
+// waiting: no practice for FT.effect.WAITING_DAYS calendar days, then it
+// joins training as weak (user decision: a waiting-list control).
 (function (FT) {
   'use strict';
 
-  // obs: { flagged, suspect, localN, localWords, session }
+  // obs: { flagged, suspect, localN, localWords, session, day, waits (drawn
+  // for the waiting list, FT.effect.waits) }
   var STAGE_CFG = { reviewN: 10, reviewWords: 3, masteredInterval: 8 };
   function next(stage, obs, cfg) {
     var c = Object.assign({}, STAGE_CFG, cfg && cfg.stages);
     var name = stage ? stage.name : null;
+    if (name === 'waiting') return obs.day < stage.joins ? stage : next({ name: 'weak' }, obs, cfg);
+    if (!stage && obs.flagged && obs.waits) return { name: 'waiting', joins: obs.day + FT.effect.WAITING_DAYS };
     if (obs.flagged) {
       if (name === 'weak') return stage;
       var out = { name: 'weak' };
@@ -35,7 +41,7 @@
     return { name: interval >= c.masteredInterval ? 'mastered' : 'consolidating', interval: interval, due: obs.session + interval };
   }
 
-  var DEMAND = { weak: 1, improving: 0.6, consolidating: 0.3, mastered: 0.15 };
+  var DEMAND = { waiting: 0, weak: 1, improving: 0.6, consolidating: 0.3, mastered: 0.15 };
   function demand(stage, session) {
     if (!stage) return 0;
     if ((stage.name === 'consolidating' || stage.name === 'mastered') && session < stage.due) return 0;

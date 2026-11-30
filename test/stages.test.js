@@ -70,6 +70,38 @@ test('training demand reflects stage and due reviews', () => {
   assert.equal(d(null), 0);
 });
 
+// Functionality: the waiting list (FT.effect). A newly confirmed context
+// drawn to wait gets no practice for FT.effect.WAITING_DAYS calendar days,
+// then joins training as a weak context would.
+const waitingFrom = (day) => next(null, { flagged: true, waits: true, day });
+
+test('a newly confirmed context drawn to wait waits, and is never practised while it waits', () => {
+  const s = waitingFrom(10);
+  assert.equal(s.name, 'waiting');
+  assert.equal(s.joins, 10 + FT.effect.WAITING_DAYS);
+  assert.equal(FT.stages.demand(s, 50), 0);
+});
+
+test('a context not drawn to wait is trained at once', () => {
+  assert.equal(next(null, { flagged: true, waits: false, day: 10 }).name, 'weak');
+});
+
+test('a waiting context stays waiting until its day, flagged or not', () => {
+  const s = waitingFrom(10), lastDay = 10 + FT.effect.WAITING_DAYS - 1;
+  assert.deepEqual(next(s, { flagged: true, day: lastDay }), s);
+  assert.deepEqual(next(s, { ...GOOD, day: lastDay }), s);
+});
+
+test('after its days a waiting context joins training: weak while still flagged, improving once it is not', () => {
+  const s = waitingFrom(10), joins = 10 + FT.effect.WAITING_DAYS;
+  assert.deepEqual(next(s, { flagged: true, day: joins }), { name: 'weak' });
+  assert.deepEqual(next(s, { day: joins + 3 }), { name: 'improving' });
+});
+
+test('only a newly confirmed context can wait: one already trained goes back to weak', () => {
+  assert.equal(next({ name: 'mastered', interval: 16, due: 40 }, { flagged: true, waits: true, day: 10 }).name, 'weak');
+});
+
 test('endSession applies stages using this session\'s own observations', () => {
   const m = FT.model.create();
   const recs = [];
