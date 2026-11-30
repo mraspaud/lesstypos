@@ -168,6 +168,18 @@ test('a replicated slower context left out of the set is emerging, and its expla
   });
 });
 
+test('a slower context left out of the set stays emerging when a longer context explains its errors away', () => {
+  // urn has the errors, so rn is weak only through it; rn is also a little
+  // slower everywhere, replicated but not clearly by enough to matter
+  const errUrnSlowRn = (ctx, ch) => (ch === 'n' && ctx.endsWith('r') ? { p: ctx.endsWith('ur') ? 0.3 : 0.01, log: Math.log(1.12) } : null);
+  const m = train(FT.model.create(), { words: [...RN_WORDS, 'churn', 'stern', 'barn', 'yarn'], count: 400, rule: errUrnSlowRn, seed: 10, sessions: 5 });
+  const rn = m.explain('rn', { day: 5 });
+  assert.equal(m.explain('urn', { day: 5 }).state, 'weak');
+  assert.deepEqual(plain(rn.explainedBy), ['urn']);
+  assert.equal(rn.outsideFdrSet, true);
+  assert.equal(rn.state, 'emerging');
+});
+
 test('a deficit seen in one session only is not said to be left out of the set', () => {
   const m = FT.model.create();
   m.ingest(records(RN_WORDS, 1500, errRn, 300), { session: 1, day: 0 });

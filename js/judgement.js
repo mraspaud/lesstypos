@@ -20,8 +20,9 @@
 // ones are flagged only as a posterior FDR set (Newton et al. 2004; Müller,
 // Parmigiani & Rice 2006; FT.stats.posteriorFdrSet) at FDR_Q, on the
 // probability of being slower than the parent by enough to matter, among
-// the replicated ones (design choice: as the slip pairs, FT.subs). The
-// others are reported as 'emerging'.
+// the replicated ones, before parents are explained away by the children
+// still flagged (design choice: as the slip pairs, FT.subs). The others are
+// reported as 'emerging'.
 // Late keys (design choice): a key the keyboard sends late (FT.keyevents.lateKeys)
 // has shifted timestamps. Its longer contexts are judged against a parent
 // ending on the same key, so the shift cancels; the single key is judged
@@ -223,14 +224,13 @@
   }
 
   // The hesitant contexts outside the posterior FDR set are not flagged for
-  // time; credible on their own, they are emerging unless weak.
+  // time; credible on their own, they are emerging unless weak (labelStates).
   function keepHesitantSet(out) {
     var hesitant = Object.keys(out).map(function (k) { return out[k]; }).filter(function (c) { return c.hesitant; });
     S.posteriorFdrSet(hesitant.map(function (c) { return c.pSlowerMatters; }), FDR_Q).forEach(function (selected, i) {
       if (selected) return;
       var c = hesitant[i];
       c.hesitant = false; c.outsideFdrSet = true;
-      if (!c.weak) c.emerging = true;
     });
   }
 
@@ -256,11 +256,13 @@
     }
   }
 
+  // Credible but not confirmed (emerging): unreplicated, or slower outside
+  // the FDR set, and not flagged otherwise, also once explained away.
   function labelStates(out) {
     Object.keys(out).forEach(function (k) {
       var c = out[k];
       c.state = c.insufficient ? 'insufficient' : c.redundant ? 'redundant'
-        : c.weak ? 'weak' : c.hesitant ? 'hesitant' : c.emerging ? 'emerging' : 'ok';
+        : c.weak ? 'weak' : c.hesitant ? 'hesitant' : c.emerging || c.outsideFdrSet ? 'emerging' : 'ok';
     });
   }
 
