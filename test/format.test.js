@@ -77,3 +77,39 @@ test('a focus reason names the comparison', () => {
   assert.equal(FT.fmt.focusReason({ hesitant: true, latRel: 1.3, parent: null }), 'slower: ×1.3 against all your typing');
   assert.equal(FT.fmt.focusReason({ latRel: 1.04, parent: 'a' }, 'improving'), 'improving: ×1.0 against <span class="seq">a</span> now');
 });
+
+// Functionality: why a sequence is, or is not yet, confirmed (the Sequences
+// page), for errors and time apart (FT.judgement.explain): replicated in
+// enough sessions, seen in too few, or left out of the set of its kind with
+// the probability of a deficit that matters, which the set reads.
+const explained = (why) => ({ state: 'emerging', flagged: { errors: false, time: false }, unconfirmed: { errors: null, time: null },
+  errorSessions: null, latencySessions: null, minSessions: 2, pWorseMatters: 0.5, latency: { pSlowerMatters: 0.5 }, ...why });
+const AGAINST = FT.fmt.seq('r');
+
+test('a sequence left out of the set for time says so, with the probability that it is slower by enough to matter', () => {
+  const text = FT.fmt.confirmation(explained({ unconfirmed: { errors: null, time: 'set' }, latencySessions: 3, latency: { pSlowerMatters: 0.62 } }), AGAINST);
+  assert.match(text, /^Slower than <span class="seq">r<\/span> in 3 separate sessions, but not yet clearly slower by enough to matter \(probability 62%\)\./);
+  assert.match(text, /among the many sequences judged at once/i);
+  assert.doesNotMatch(text, /thousands/);
+});
+
+test('a sequence left out of the set for errors says so, with the probability of enough more errors to matter', () => {
+  const text = FT.fmt.confirmation(explained({ unconfirmed: { errors: 'set', time: null }, errorSessions: 2, pWorseMatters: 0.81 }), AGAINST);
+  assert.match(text, /^More errors than <span class="seq">r<\/span> in 2 separate sessions, but not yet clearly enough more to matter \(probability 81%\)\./);
+});
+
+test('an error deficit seen in too few sessions is said so beside a deficit in time left out of the set', () => {
+  const text = FT.fmt.confirmation(explained({ unconfirmed: { errors: 'sessions', time: 'set' }, errorSessions: 1, latencySessions: 2 }), AGAINST);
+  assert.match(text, /More errors than <span class="seq">r<\/span> in 1 session so far; it needs 2 separate sessions before it is trained/);
+  assert.match(text, /Slower than <span class="seq">r<\/span> in 2 separate sessions, but not yet clearly slower/);
+});
+
+test('a flagged sequence names the sessions of each measure it is flagged on, and what is not yet confirmed besides', () => {
+  const text = FT.fmt.confirmation(explained({ state: 'hesitant', flagged: { errors: false, time: true }, unconfirmed: { errors: 'sessions', time: null },
+    errorSessions: 1, latencySessions: 4 }), AGAINST);
+  assert.match(text, /^Slower than <span class="seq">r<\/span> in 4 separate sessions\. More errors than <span class="seq">r<\/span> in 1 session so far/);
+});
+
+test('a sequence with nothing to confirm has no confirmation line', () => {
+  assert.equal(FT.fmt.confirmation(explained({ state: 'ok' }), AGAINST), '');
+});

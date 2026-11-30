@@ -77,7 +77,7 @@ test('explain exposes the evidence behind a judgement', () => {
   const x = plain(m.explain('rn', { day: 0 }));
   assert.equal(x.key, 'rn');
   assert.equal(x.parent, 'n');
-  for (const f of ['n', 'errors', 'errorRate', 'parentErrorRate', 'pWorse', 'latency', 'state', 'examples', 'sessionsWithDeficit']) {
+  for (const f of ['n', 'errors', 'errorRate', 'parentErrorRate', 'pWorse', 'pWorseMatters', 'latency', 'state', 'examples', 'flagged', 'unconfirmed', 'errorSessions', 'latencySessions']) {
     assert.ok(f in x, f);
   }
   assert.ok(x.examples.length && x.examples.every((w) => w.includes('rn')), JSON.stringify(x.examples));
@@ -240,7 +240,7 @@ test('a context slower in every session and with more errors in one only is said
   const m = train(FT.model.create(), { words: STR_WORDS, count: 400, rule: errAndSlowStr, seed: 10 });
   train(m, { words: STR_WORDS, count: 400, rule: slowStr, seed: 11, first: 2, sessions: 2, dayOf: (i) => i + 1 });
   const str = m.explain('str', { day: 2 });
-  assert.equal(str.state, 'hesitant');
+  assert.deepEqual(plain(str.flagged), { errors: false, time: true });
   assert.deepEqual(plain(str.unconfirmed), { errors: 'sessions', time: null });
 });
 

@@ -114,15 +114,8 @@
       : 'Typed in ×' + fix(why.latency.relative, 2) + ' the time of ' + parent + ' elsewhere (' + fix(why.latency.n) + ' timed keystrokes). ' +
         'Probability that it is genuinely slower: ' + pct(why.latency.pSlower, 0) + '.']);
     lines.push(['Evidence', fix(why.n) + ' recency-weighted observations across ' + why.sessions + ' session' + (why.sessions === 1 ? '' : 's') + '.']);
-    if (why.state === 'emerging' && why.outsideFdrSet) {
-      lines.push(['Confirmation', 'Slower than ' + parent + ' in ' + why.latencySessions + ' separate sessions, but not yet clearly slower by enough to matter: ' +
-        'among the thousands of sequences judged at once, a few look slower by chance, so only the clearest are trained.']);
-    } else if (why.state === 'emerging') {
-      lines.push(['Confirmation', 'Seen in ' + why.sessionsWithDeficit + ' session' + (why.sessionsWithDeficit === 1 ? '' : 's') + ' so far; it needs ' + why.minSessions +
-        ' separate sessions before it is trained, so one unusual session cannot fill the training list.']);
-    } else if (why.state === 'weak' || why.state === 'hesitant') {
-      lines.push(['Confirmation', 'Worse than ' + parent + ' in ' + why.sessionsWithDeficit + ' separate sessions.']);
-    }
+    var confirmation = FT.fmt.confirmation(why, parent);
+    if (confirmation) lines.push(['Confirmation', confirmation]);
     lines.push(['Judgement', FT.fmt.statePill(why.state) + (why.redundant ? ': every occurrence also belongs to ' + parent + ', so it is judged there.' : '') +
       (why.explainedBy ? ': the difficulty is explained by ' + why.explainedBy.map(seq).join(', ') + '.' : '')]);
     if (why.stage) lines.push(['Training', FT.fmt.stagePill(why.stage.name) + (why.stage.joins ? ' until ' + esc(joinDate(why.stage.joins)) + ', then trained. If you practise it yourself before then, it stays in the comparison under Progress: Is training helping?, counted as practised by you.' : '') +
