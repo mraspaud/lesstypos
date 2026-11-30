@@ -52,6 +52,23 @@ test('a sequence on the waiting list is labelled waiting its turn, and the legen
   assert.match(FT.fmt.statusLegend(), /<b>Waiting its turn<\/b>: [^.]*not practised for 14 days[^.]*, then joins training \(in training, or improving if no longer flagged\)/);
 });
 
+// Functionality: consolidation counts calendar days (FT.stages), and the
+// Focus page says so: when the next check is due, and what mastered needs.
+test('the next check of a consolidating sequence is said in days from today', () => {
+  const nextCheck = (due) => FT.fmt.nextCheck({ name: 'consolidating', interval: 4, due }, 100);
+  assert.equal(nextCheck(98), 'next check today');
+  assert.equal(nextCheck(100), 'next check today');
+  assert.equal(nextCheck(101), 'next check tomorrow');
+  assert.equal(nextCheck(104), 'next check in 4 days');
+  assert.equal(FT.fmt.nextCheck({ name: 'improving' }, 100), '');
+});
+
+test('the legend says consolidation checks come after growing numbers of days, and what mastered needs', () => {
+  const legend = FT.fmt.statusLegend();
+  assert.match(legend, /<b>Consolidating<\/b>: checked again after 1, 2, 4, 8… days; several exercises on one day count as one day\./);
+  assert.match(legend, /<b>Mastered<\/b>: passed its checks on at least 2 separate days, the last at least 7 days after the first; checked rarely\./);
+});
+
 // Functionality: the change of an item on each effect measure (FT.effect),
 // in the unit it is read in: points of errors or slips, per cent of time.
 test('a change in errors or slips reads in points, a change in time in per cent', () => {

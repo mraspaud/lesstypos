@@ -11,7 +11,7 @@
 
   // obs: { flagged, suspect, localN, localWords, session, day, waits (drawn
   // for the waiting list) }
-  var STAGE_CFG = { reviewN: 10, reviewWords: 3, masteryPasses: 2, masterySpanDays: 7 };
+  var STAGE_CFG = { reviewN: 10, reviewWords: 3, firstIntervalDays: 1, masteryPasses: 2, masterySpanDays: 7 };
   function next(stage, obs, cfg) {
     var c = Object.assign({}, STAGE_CFG, cfg && cfg.stages);
     var name = stage ? stage.name : null;
@@ -33,7 +33,7 @@
     }
     if (name === 'improving') {
       if (!reviewed || obs.suspect) return stage;
-      return { name: 'consolidating', interval: 1, due: obs.day + 1 };
+      return { name: 'consolidating', interval: c.firstIntervalDays, due: obs.day + c.firstIntervalDays };
     }
     // consolidating / mastered
     if (obs.day < stage.due || !reviewed) return stage;
@@ -126,5 +126,5 @@
     return targets.filter(function (t) { return chosen.indexOf(t) >= 0; });
   }
 
-  FT.stages = { next: next, demand: demand, endSession: endSession, trainingTargets: trainingTargets, forExercise: forExercise };
+  FT.stages = { DEFAULTS: STAGE_CFG, next: next, demand: demand, endSession: endSession, trainingTargets: trainingTargets, forExercise: forExercise };
 })(globalThis.FT);

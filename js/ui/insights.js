@@ -120,7 +120,7 @@
     lines.push(['Judgement', FT.fmt.statePill(why.state) + (why.redundant ? ': every occurrence also belongs to ' + parent + ', so it is judged there.' : '') +
       (why.explainedBy ? ': the difficulty is explained by ' + why.explainedBy.map(seq).join(', ') + '.' : '')]);
     if (why.stage) lines.push(['Training', FT.fmt.stagePill(why.stage.name) + (why.stage.joins ? ' until ' + esc(joinDate(why.stage.joins)) + ', then trained. If you practise it yourself before then, it stays in the comparison under Progress: Is training helping?, counted as practised by you.' : '') +
-      (why.stage.due ? ' next check from session ' + why.stage.due : '') + (why.stage.regressed ? ', returned after a failed check' : '')]);
+      (why.stage.due != null ? ', ' + FT.fmt.nextCheck(why.stage, FT.days.number(Date.now())) : '') + (why.stage.regressed ? ', returned after a failed check' : '')]);
     if (app.layout) { var movementType = movement(k); if (movementType) lines.push(['Movement', esc(movementType)]); }
     lines.push(['Seen in', esc(why.examples.join(', '))]);
     var practise = function () { U.startExercise('targeted', { pinned: [k], minutes: 3 }); };

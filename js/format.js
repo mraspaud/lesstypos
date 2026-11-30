@@ -38,9 +38,20 @@
   function labelled(name, text) { return name ? '<span class="pill ' + esc(name) + '">' + esc(text) + '</span>' : ''; }
   function stagePill(name) { return labelled(name, stageLabel(name)); }
   function statePill(name) { return labelled(name, stateLabel(name)); }
+  // The first intervals between consolidation checks, in days: each passed check doubles it.
+  function checkIntervals() {
+    return [1, 2, 4, 8].map(function (x) { return x * FT.stages.DEFAULTS.firstIntervalDays; }).join(', ');
+  }
+  // When a consolidating or mastered sequence is next checked, in days from today.
+  function nextCheck(stage, today) {
+    if (!stage || stage.due == null) return '';
+    var days = stage.due - today;
+    return 'next check ' + (days <= 0 ? 'today' : days === 1 ? 'tomorrow' : 'in ' + days + ' days');
+  }
   function statusLegend() {
     return '<b>In training</b>: practised often. <b>Improving</b>: no longer worse, still practised. ' +
-      '<b>Consolidating</b>: checked at growing intervals. <b>Mastered</b>: checked rarely. ' +
+      '<b>Consolidating</b>: checked again after ' + checkIntervals() + '… days; several exercises on one day count as one day. ' +
+      '<b>Mastered</b>: passed its checks on at least ' + FT.stages.DEFAULTS.masteryPasses + ' separate days, the last at least ' + FT.stages.DEFAULTS.masterySpanDays + ' days after the first; checked rarely. ' +
       '<b>Slower</b> or <b>more errors</b>: credibly worse than the shorter sequence in other words, in at least ' + FT.model.DEFAULTS.minSessions + ' sessions. ' +
       '<b>Not yet confirmed</b>: worse so far, but seen in 1 session only, or not yet clearly enough among the many sequences judged at once. ' +
       '<b>Waiting its turn</b>: confirmed, but drawn at random to be not practised for ' + FT.effect.WAITING_DAYS + ' days, so that training can be compared with no training (see Progress: Is training helping?), then joins training (in training, or improving if no longer flagged).';
@@ -111,5 +122,5 @@
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  FT.fmt = { confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
+  FT.fmt = { nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
 })(globalThis.FT);
