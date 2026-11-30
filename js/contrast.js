@@ -9,12 +9,15 @@
 // in typing; it is our own synthesis.
 (function (FT) {
   'use strict';
-  // Design choices: contrast words come from the RANKS most common words, the
-  // reach of a target's carriers at a small vocabulary (FT.generator); beyond
-  // it, more names and abbreviations creep in (chad, walt, til). Fewer than
-  // MIN_PAIRS minimal pairs are too few to vary, and each context of a slip
-  // brings its PER_CONTEXT most common words.
-  var RANKS = 3000, MIN_PAIRS = 6, PER_CONTEXT = 5;
+  // Design choices: contrast words come from the words up to REACH times
+  // the vocabulary's frontier, and at least the MIN_REACH most common, so
+  // they are mostly words the typist practises; with too few minimal pairs
+  // there, from the RANKS most common words, the reach of a target's
+  // carriers at a small vocabulary (FT.generator); beyond it, more names and
+  // abbreviations creep in (chad, walt, til). Fewer than MIN_PAIRS minimal
+  // pairs are too few to vary, and each context of a slip brings its
+  // PER_CONTEXT most common words.
+  var REACH = 1.5, MIN_REACH = 1000, RANKS = 3000, MIN_PAIRS = 6, PER_CONTEXT = 5;
   // Design choices: no contrast between names, abbreviations, apostrophe
   // forms or sensitive words (the reviewed list of the corpus's language,
   // data/<lang>.contrast-exclusions.js, and every word with an apostrophe),
@@ -28,10 +31,11 @@
     return function (word) { return word.indexOf("'") >= 0 || !!excluded[word]; };
   }
 
-  // pair: a confirmed pair ({ expected, actual, examples }, FT.subs).
-  // Returns { intended, typed, words: [{ word, partners (the words it
-  // differs from only at the slip), rank }] }.
-  function wordsFor(corpus, pair) {
+  // pair: a confirmed pair ({ expected, actual, examples }, FT.subs);
+  // opts.frontier: the vocabulary's (FT.difficulty), if known (otherwise
+  // the reach is RANKS). Returns { intended, typed, words: [{ word,
+  // partners (the words it differs from only at the slip), rank }] }.
+  function wordsFor(corpus, pair, opts) {
     var intended = pair.expected.toLowerCase(), typed = pair.actual.toLowerCase();
     var words = [], byWord = {};
     function add(word) {
@@ -39,7 +43,11 @@
       return byWord[word];
     }
     var excluded = excludedIn(corpus.lang);
-    var minimal = corpus.minimalPairs(intended, typed, RANKS).filter(function (p) { return !excluded(p.word) && !excluded(p.partner) && !twoSpellings(p); });
+    var minimalWithin = function (ranks) {
+      return corpus.minimalPairs(intended, typed, ranks).filter(function (p) { return !excluded(p.word) && !excluded(p.partner) && !twoSpellings(p); });
+    };
+    var minimal = minimalWithin(reachOf(opts && opts.frontier));
+    if (minimal.length < MIN_PAIRS) minimal = minimalWithin(RANKS);
     minimal.forEach(function (p) {
       add(p.word).partners.push(p.partner);
       add(p.partner).partners.push(p.word);
@@ -47,6 +55,8 @@
     if (minimal.length < MIN_PAIRS) inSlipContexts(corpus, pair.examples || []).filter(function (w) { return !excluded(w); }).forEach(add);
     return { intended: intended, typed: typed, words: words };
   }
+
+  function reachOf(frontier) { return frontier ? Math.min(RANKS, Math.max(REACH * frontier, MIN_REACH)) : RANKS; }
 
   // The common words holding y with the neighbours it had where it slipped,
   // the most common first. A context is the letter before y and the one

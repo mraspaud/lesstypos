@@ -62,6 +62,20 @@ test('with too few minimal pairs, the words holding y in the contexts of the sli
   assert.deepEqual(plain(entry(set, 'eat').partners), []);
 });
 
+const maxRank = (set) => Math.max(...set.words.map((w) => w.rank));
+test('contrast words come from the words up to 1.5 times the frontier, and at least the 1,000 most common', () => {
+  assert.ok(maxRank(FT.contrast.wordsFor(english, confirmed('t', 'd'), { frontier: 200 })) < 1000);
+  const wider = FT.contrast.wordsFor(english, confirmed('t', 'd'), { frontier: 1000 });
+  assert.ok(maxRank(wider) < 1500 && maxRank(wider) >= 1000, String(maxRank(wider)));
+  assert.ok(maxRank(FT.contrast.wordsFor(english, confirmed('t', 'd'), { frontier: 2000 })) >= 1500);
+});
+
+test('with too few minimal pairs within that reach, contrast words come from the 3,000 most common', () => {
+  const set = FT.contrast.wordsFor(english, confirmed('l', 'n'), { frontier: 200 });
+  assert.ok(maxRank(set) >= 1000 && maxRank(set) < FT.contrast.RANKS, String(maxRank(set)));
+  assert.ok(set.words.every((w) => w.partners.length > 0));
+});
+
 test('with fewer than 6 minimal pairs, the words of the slip contexts fill in', () => {
   const c = FT.corpus.fromList(['the', 'tin', 'din', 'ten', 'den', 'to', 'do', 'tie', 'die', 'tip', 'dip', 'into', 'tea']);
   const words = plain(FT.contrast.wordsFor(c, confirmed('t', 'd', ['[t]ea '])).words.map((w) => w.word));
@@ -239,6 +253,13 @@ test('targeted practice includes contrast words for each confirmed slip pair in 
     assert.deepEqual(w.contrast, { intended: 's', typed: 'c' });
   });
   assert.equal(ex.noTargets, false);
+});
+
+test('targeted practice takes its contrast words within the reach of the vocabulary', () => {
+  const ctx = (frontier) => ({ corpus: english, frontier, nextSeed: () => 1, trainingTargets: () => [], contrastPairs: () => [confirmed('t', 'd')] });
+  const highestRank = (frontier) => Math.max(...contrastIn(FT.exercises.build(ctx(frontier), { type: 'targeted' })).map((w) => english.rankOf(w.word)));
+  assert.ok(highestRank(200) < 1000, String(highestRank(200)));
+  assert.ok(highestRank(2000) >= 1000, String(highestRank(2000)));
 });
 
 test('contrast words come in targeted practice only: not in relaxed practice, the warm-up or an exercise of sequences you chose', () => {

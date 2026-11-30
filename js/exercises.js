@@ -42,7 +42,7 @@
   }
   // The contrast words (FT.contrast) of each slip pair in training that has some.
   function contrastSets(ctx) {
-    return ctx.contrastPairs().map(function (p) { return FT.contrast.wordsFor(ctx.corpus, p); })
+    return ctx.contrastPairs().map(function (p) { return FT.contrast.wordsFor(ctx.corpus, p, { frontier: ctx.frontier }); })
       .filter(function (s) { return s.words.length; });
   }
   // The benchmark's words: drawn uniformly from the BENCHMARK_RANKS most
