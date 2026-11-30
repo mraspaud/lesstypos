@@ -3,9 +3,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
 const { stream } = require('./helpers/typing');
+const { typedTimes, background, recurringSlips } = require('./helpers/slips');
 
 // Functionality: recurring substitutions (expected x typed as y), normalised by
-// opportunities of x, shrunk toward a global base rate, with contextual
+// opportunities of x, shrunk toward chance for the pair, with contextual
 // examples. Independent of the sequence-weakness model.
 
 const FT = load();
@@ -168,17 +169,11 @@ test('a pair slipped only prematurely is not a finger confusion', () => {
 // than chance for its two keys (the intended key's slip rate times the typed
 // key's share of slips), by enough to matter, with 3 whole slips in 2
 // separate sessions (user decision: replication), and only as a set whose
-// posterior expected share of false confirmations is at most 5%.
-const typedTimes = (n, target, typed) => Array.from({ length: n }, () => [target, typed]);
+// posterior expected share of pairs that do not matter is at most 5%.
 function feedSessions(subs, perSession) {
   perSession.forEach((pairs, i) => feed(subs, pairs, { session: i + 1 }));
 }
 const confirmed = (subs) => plain(subs.confirmedPairs().map((r) => r.expected + r.actual));
-// Typing with one slip of each of 12 pairs, each typed key a different one.
-const slippedOnce = [['sun', 'sum'], ['top', 'tip'], ['wed', 'wad'], ['fig', 'fog'], ['lid', 'lad'], ['hut', 'hit'], ['cab', 'cob'], ['jam', 'jar'], ['kit', 'kip'], ['van', 'ban'], ['yes', 'yet'], ['row', 'raw']];
-const background = () => slippedOnce.concat(typedTimes(40, slippedOnce.map(([w]) => w).join(' '), slippedOnce.map(([w]) => w).join(' ')));
-// e typed as i, and o as u, 10 times in 100.
-const recurringSlips = () => typedTimes(10, 'eat', 'iat').concat(typedTimes(90, 'eat', 'eat'), typedTimes(10, 'dog', 'dug'), typedTimes(90, 'dog', 'dog'), background());
 // z typed as x `slips` times in n.
 const zap = (slips, n) => typedTimes(slips, 'zap', 'xap').concat(typedTimes(n - slips, 'zap', 'zap'));
 
@@ -267,7 +262,7 @@ test('confirmed pairs are a set whose mean probability of not mattering is at mo
   feedSessions(s, [session(), session(), session()]);
   const rows = s.matrix({ minOpp: 1 });
   const confirmedRows = rows.filter((r) => r.confirmed);
-  assert.ok(rows.filter((r) => r.evidence.credible && !r.confirmed).length >= 5);   // each credible on its own
+  assert.ok(rows.filter((r) => r.evidence.candidate && !r.confirmed).length >= 5);   // each credible on its own
   assert.ok(confirmedRows.length >= 1);
   assert.ok(confirmedRows.reduce((sum, r) => sum + 1 - r.evidence.pMatters, 0) / confirmedRows.length <= 0.05);
 });

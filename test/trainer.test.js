@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
 const { typist, typedWords, typeCorrectly, correctly, slipOnTh } = require('./helpers/typing');
 const { near } = require('./helpers/assert');
+const { recurringSlips } = require('./helpers/slips');
 
 // Functionality: a relaxed exercise end to end — words are generated, typed,
 // analysed; the model, substitution statistics and difficulty are updated; a
@@ -104,13 +105,10 @@ test('substitutions are recorded with context', () => {
   assert.equal(top.actual, 'n');
 });
 
-// An exercise typed by script: e typed as i in 10 of 100 "eat", and o as u
-// in 10 of 100 "dog", among 12 other words each slipped once.
+// An exercise typed by script: e typed as i, and o as u, 10 times in 100,
+// among other slips (test/helpers/slips.js).
 function typeRecurringSlips(tr, type, t0) {
-  const times = (n, word, typed) => Array.from({ length: n }, () => [word, typed]);
-  const others = [['sun', 'sum'], ['top', 'tip'], ['wed', 'wad'], ['fig', 'fog'], ['lid', 'lad'], ['hut', 'hit'], ['cab', 'cob'], ['jam', 'jar'], ['kit', 'kip'], ['van', 'ban'], ['yes', 'yet'], ['row', 'raw']];
-  const pairs = [].concat(times(10, 'eat', 'iat'), times(90, 'eat', 'eat'), times(10, 'dog', 'dug'), times(90, 'dog', 'dog'), others,
-    ...Array.from({ length: 40 }, () => others.map(([w]) => [w, w])));
+  const pairs = recurringSlips();
   const words = typedWords(FT, pairs.map(([w]) => w), pairs.map(([, typed]) => typed + ' ').join(''), { at: t0 + 120 });
   return tr.finish({ type, startedAt: t0, durationMs: words[words.length - 1].tEnd - t0, words, keys: [] });
 }

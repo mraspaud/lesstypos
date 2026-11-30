@@ -30,7 +30,8 @@
   'use strict';
   var MAX_EXAMPLES = 20, SHRINKAGE = 50, MIN_OPPORTUNITIES = 30;
   var CONFIRM_P = 0.95, MIN_EXCESS = 0.005, MIN_RATIO = 1.25, FDR_Q = 0.05;
-  var MIN_SLIPS = 3, MIN_SESSIONS = 2, SESSION_MIN_SLIPS = 1, EPS = 1e-9;
+  var MIN_SLIPS = 3, MIN_SESSIONS = 2, SESSION_MIN_SLIPS = 1, EPS = 1e-9;   // EPS: whole slips summed from shares
+  function sum(xs) { return xs.reduce(function (a, b) { return a + b; }, 0); }
 
   // meta.equivalence: FT.text.equivalence, as for the analyses. meta.confirms:
   // false for typing whose slips are counted but confirm nothing (speed
@@ -225,11 +226,11 @@
       var rows = records.map(function (r) {
         var row = countRow(r);
         row.rate = posterior(r.count, row.opportunities, chanceShown(r)).rate;
-        row.evidence = evidenceOf(r, chance(r));
+        row.evidence = evidenceOf(r, chance(r), row.opportunities);
         row.confirmed = false;
         return row;
       });
-      var candidates = rows.filter(function (row) { return row.opportunities >= MIN_OPPORTUNITIES && row.evidence.credible; });
+      var candidates = rows.filter(function (row) { return row.evidence.candidate; });
       FT.stats.posteriorFdrSet(candidates.map(function (row) { return row.evidence.pMatters; }), FDR_Q)
         .forEach(function (selected, i) { candidates[i].confirmed = selected; });
       return rows.sort(function (a, b) { return b.rate - a.rate; });
@@ -254,24 +255,25 @@
         return total ? slipRate * (byTyped[r.actual] || 0) / total : 0;
       };
     }
-    function sum(xs) { return xs.reduce(function (a, b) { return a + b; }, 0); }
     // The beta posterior of a pair's rate, with a prior of SHRINKAGE presses
-    // centred on chance (Efron & Morris 1975).
+    // centred on chance (Efron & Morris 1975). Without chance (no slips of
+    // either key), nothing is above it.
     function posterior(count, opp, chance) {
       var alpha = SHRINKAGE * chance + count, beta = SHRINKAGE * (1 - chance) + Math.max(0, opp - count);
-      return { alpha: alpha, beta: beta, rate: alpha / (alpha + beta),
-        above: function (x) { return chance > 0 && x < 1 ? 1 - FT.stats.betaCdf(x, alpha, beta) : 0; } };
+      return { rate: alpha / (alpha + beta),
+        probabilityAbove: function (x) { return chance > 0 && x < 1 ? 1 - FT.stats.betaCdf(x, alpha, beta) : 0; } };
     }
     // The evidence for a pair, on the typing that confirms: its rate against
-    // chance, the probability that it is above chance and above it by
-    // enough to matter, and the sessions with a whole slip of it.
-    function evidenceOf(r, chance) {
+    // chance, the probability that it is above chance and above it by enough
+    // to matter, the sessions with a whole slip of it, and whether it passes
+    // every rule on its own (a candidate for the confirmed set; its presses
+    // on all typing, as the page counts them).
+    function evidenceOf(r, chance, opportunities) {
       var post = posterior(r.evidence, st.evidenceOpp[r.key] || 0, chance);
-      var matters = Math.max(chance + MIN_EXCESS, MIN_RATIO * chance), sessions = sessionsSeen(r);
-      var pAbove = post.above(chance);
+      var matters = Math.max(chance + MIN_EXCESS, MIN_RATIO * chance), sessions = sessionsSeen(r), pAbove = post.probabilityAbove(chance);
       return {
-        count: r.evidence, rate: post.rate, chance: chance, pAbove: pAbove, pMatters: post.above(matters), sessions: sessions,
-        credible: r.evidence >= MIN_SLIPS - EPS && sessions >= MIN_SESSIONS && pAbove > CONFIRM_P && post.rate >= matters,
+        count: r.evidence, rate: post.rate, chance: chance, pAbove: pAbove, pMatters: post.probabilityAbove(matters), sessions: sessions,
+        candidate: opportunities >= MIN_OPPORTUNITIES && r.evidence >= MIN_SLIPS - EPS && sessions >= MIN_SESSIONS && pAbove > CONFIRM_P && post.rate >= matters,
       };
     }
     function sessionsSeen(record) {
