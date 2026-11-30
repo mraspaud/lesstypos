@@ -16,7 +16,7 @@ Methods follow published work where it exists. Our own choices are marked "desig
 
 | What | Method | Where |
 |---|---|---|
-| Error classification (corrected and uncorrected substitutions, insertions, omissions) | Input-stream analysis, Wobbrock & Myers (2006); ambiguous alignments weighted 1/N, MacKenzie & Soukoreff (2002) | `js/align.js` |
+| Error classification (corrected and uncorrected substitutions, insertions, omissions, transpositions) | Input-stream analysis, Wobbrock & Myers (2006); ambiguous alignments weighted 1/N, MacKenzie & Soukoreff (2002). A transposition is one error: two neighbouring letters swapped (Salthouse 1986), or two letters swapped around one press between them, "vil" for "liv" (design choice); a separator is never a swapped letter | `js/align.js` |
 | Error rates, KSPC | Soukoreff & MacKenzie (2003) | `js/metrics.js` |
 | Timing cleaning | IKI > 5 s treated as a pause (Dhakal et al. 2018); only correct keystrokes that follow correct ones are timed (Behmer & Crump 2017); outlier trimming per Van Selst & Jolicoeur (1994); word-initial keystrokes kept as a separate population (Salthouse 1986; Logan & Crump 2011) | `js/timing.js` |
 | Weak sequences | Contexts of 1–4 characters, each judged against its shorter suffix (n-gram backoff). Empirical-Bayes beta-binomial for errors and a normal model for log-time ratio. A context is flagged only when it is credibly worse than its parent (P > 0.95) and the difference is large enough to matter | `js/judgement.js` (evidence in `js/evidence.js`) |
