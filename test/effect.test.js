@@ -41,8 +41,9 @@ test('a sequence and a slip pair have keys of their own', () => {
 // A sequence's keystrokes are measured with the model's evidence
 // (FT.evidence's measured split); the tally holds the rest.
 const { typedWords } = require('./helpers/typing');
+// A contrast word's pair (FT.generator) is { intended, typed }.
 function exercise(words, script) {
-  const typed = typedWords(FT, words.map(([word, source, target]) => ({ word, source, target })), script);
+  const typed = typedWords(FT, words.map(([word, source, target, contrast]) => ({ word, source, target, contrast })), script);
   return FT.effect.tally({ words: typed, analyses: FT.align.analyzeWords(typed, {}), options: {} });
 }
 
@@ -58,9 +59,11 @@ test('a keystroke is measured when it was typed in a measured word', () => {
     [true, true, true, false, false, false]);
 });
 
-test('an exercise counts the presses of each key in the words chosen to practise something', () => {
-  const seen = exercise([['cat', 'target'], ['tan', 'maintenance'], ['cat', 'random'], ['at', 'prose']], 'cat tan cat at ');
-  assert.deepEqual({ ...seen.practisedPresses }, { c: 1, a: 2, t: 2, n: 1, ' ': 2 });
+test('an exercise counts the presses of a slip pair’s intended key in its own contrast words only, not in the other chosen words', () => {
+  const sc = { intended: 's', typed: 'c' }, ln = { intended: 'l', typed: 'n' };
+  const seen = exercise([['sets', 'target', null, sc], ['cell', 'target', null, sc], ['line', 'target', null, ln], ['so', 'target', 'so'], ['sun', 'maintenance', 'su'], ['sit', 'random']],
+    'sets cell line so sun sit ');
+  assert.deepEqual({ ...seen.contrastPresses }, { [FT.effect.itemKey.pair('s', 'c')]: 2, [FT.effect.itemKey.pair('l', 'n')]: 1 });
 });
 
 test('an exercise counts the words chosen for each sequence', () => {
@@ -202,13 +205,14 @@ test('each side shows how much its items were practised: their keystrokes in cho
   assert.equal(errors.waiting.practice, 1);
 });
 
-test('a slip pair’s practice is the presses of its intended key in chosen words over its period, per item', () => {
+test('a slip pair’s practice is the presses of its intended key in its contrast words over its period, per item', () => {
   const effect = effectMeasure(), measured = { presses: { t: 40, l: 40 }, slips: {} };
   const enrol = (expected, waits) => effect.enrol({ kind: 'pair', expected, actual: 'z' }, 1, waits);
+  const inContrastWords = (presses) => Object.fromEntries(Object.entries(presses).map(([expected, n]) => [FT.effect.itemKey.pair(expected, 'z'), n]));
   effect.observe(measured, 0);
   enrol('t', false); enrol('l', false); enrol('s', true);
-  effect.observe({ ...measured, practisedPresses: { t: 30, l: 10, s: 4 } }, 5);
-  effect.observe({ ...measured, practisedPresses: { t: 30 } }, 1 + DAYS);   // after the period
+  effect.observe({ ...measured, contrastPresses: inContrastWords({ t: 30, l: 10, s: 4 }) }, 5);
+  effect.observe({ ...measured, contrastPresses: inContrastWords({ t: 30 }) }, 1 + DAYS);   // after the period
   const practice = (expected) => effect.items()[FT.effect.itemKey.pair(expected, 'z')].practice;
   assert.deepEqual([practice('t'), practice('l'), practice('s')], [30, 10, 4]);
   const slips = measureNamed(effect.report(1 + DAYS), 'slips');

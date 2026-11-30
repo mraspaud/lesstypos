@@ -40,20 +40,27 @@
   // of a sequence's evidence (FT.evidence).
   function measuredRecord(r) { return measuredSource(r.source); }
 
-  // The sources of the words chosen to practise a training target.
-  var CHOSEN_SOURCES = ['target', 'maintenance'];
-
   // What an exercise shows beside its sequences (which the model's evidence
   // measures): m: { words, analyses, options (the analysis options) }.
   // Returns { presses: { intended key: presses }, slips: { pair item key:
   // slips }, both in measured words, targeted: { sequence: words chosen for
-  // it }, practisedPresses: { intended key: presses in chosen words } }.
+  // it }, contrastPresses: { pair item key: presses of its intended key in
+  // its contrast words (FT.generator's meta.contrast) } }.
   function tally(m) {
-    var from = function (sources) {
-      return m.analyses.filter(function (an, i) { return !!m.words[i].meta && sources.indexOf(m.words[i].meta.source) >= 0; });
-    };
-    return Object.assign({ targeted: targetedWords(m.words), practisedPresses: slipTally(from(CHOSEN_SOURCES), m.options).presses },
-      slipTally(from(MEASURED_SOURCES), m.options));
+    var measured = m.analyses.filter(function (an, i) { return !!m.words[i].meta && measuredSource(m.words[i].meta.source); });
+    return Object.assign({ targeted: targetedWords(m.words), contrastPresses: contrastPresses(m) }, slipTally(measured, m.options));
+  }
+  function contrastPresses(m) {
+    var analysesOf = {}, intendedOf = {}, out = {};
+    m.words.forEach(function (w, i) {
+      var pair = w.meta && w.meta.contrast;
+      if (!pair) return;
+      var key = itemKey.pair(pair.intended, pair.typed);
+      (analysesOf[key] || (analysesOf[key] = [])).push(m.analyses[i]);
+      intendedOf[key] = pair.intended;
+    });
+    Object.keys(analysesOf).forEach(function (key) { out[key] = slipTally(analysesOf[key], m.options).presses[intendedOf[key]] || 0; });
+    return out;
   }
   function targetedWords(words) {
     var out = {};
@@ -93,6 +100,8 @@
     if (item.kind === 'sequence') return ((seen.sequences || {})[item.key] || [0, 0, 0, 0]).slice();
     return [seen.presses[item.expected] || 0, seen.slips[keyOf(item)] || 0];
   }
+  // Contrast words are in lowercase, as the corpus (FT.contrast).
+  function contrastKey(pair) { return itemKey.pair(pair.expected.toLowerCase(), pair.actual.toLowerCase()); }
   function keyOf(item) { return item.kind === 'sequence' ? itemKey.sequence(item.key) : itemKey.pair(item.expected, item.actual); }
   function within(day, item) { return day >= item.day && day < item.day + WAITING_DAYS; }
 
@@ -124,21 +133,21 @@
 
     // One exercise, on its day: seen: { sequences (its measured split) and
     // practice (keystrokes in chosen words), both FT.evidence's, and tally's
-    // presses, slips, targeted and practisedPresses }. Its presses and slips
+    // presses, slips, targeted and contrastPresses }. Its presses and slips
     // are kept for the slip pairs confirmed later, and it counts after the
     // items in their period; a slip pair's practice is the presses of its
-    // intended key in chosen words. A waiting sequence chosen by the typist
+    // intended key in its contrast words. A waiting sequence chosen by the typist
     // in its period (pinned) is marked practised: it stays in the comparison
     // as drawn (intention to treat), and the report counts it.
     function observe(seen, day) {
-      var targeted = seen.targeted || {}, practice = seen.practice || {}, practisedPresses = seen.practisedPresses || {};
+      var targeted = seen.targeted || {}, practice = seen.practice || {}, contrast = seen.contrastPresses || {};
       addInto(st.recent[day] || (st.recent[day] = emptyDay()), seen);
       Object.keys(st.recent).forEach(function (d) { if (+d <= day - WAITING_DAYS) delete st.recent[d]; });
       Object.keys(st.items).forEach(function (k) {
         var item = st.items[k];
         if (!within(day, item)) return;
         item.after = sum(item.after, seenOf(item, seen)).map(round);
-        if (item.kind !== 'sequence') { item.practice += practisedPresses[item.expected] || 0; return; }
+        if (item.kind !== 'sequence') { item.practice += contrast[contrastKey(item)] || 0; return; }
         item.practice += practice[item.key] || 0;
         if (item.waits && targeted[item.key]) item.practised = true;
       });

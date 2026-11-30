@@ -427,7 +427,7 @@
       'The difference is the trained items’ mean change less the waiting items’, with the range it lies in with ' + pct(FT.effect.CONFIDENCE, 0) + ' confidence (a Welch t-interval over items; Welch 1947). ' +
       'A sequence and the longer ones containing it share keystrokes (he inside the), so the items are not independent and the range may be too narrow.</p>' +
       '<p class="muted">Every item stays on the side it was drawn for (intention to treat): a waiting sequence you practise yourself is counted, not left out. ' +
-      'Practice per item is each side’s keystrokes of its items in the words chosen to practise something (for a slip pair, presses of its intended key), over the ' + days + ' days: training should make it far larger on the trained side. ' +
+      'Practice per item is each side’s keystrokes of its items in the words chosen to practise something (for a slip pair, presses of its intended key in its contrast words), over the ' + days + ' days: training should make it far larger on the trained side. ' +
       'A waiting sequence inside a trained one is practised along with it, so the difference may understate what training does.</p>' +
       '<p class="muted">Preliminary. Our own choices (design choices): ' + each + ' items over on each side before a difference is shown, ' + FT.effect.MIN_KEYSTROKES + ' keystrokes (' + FT.effect.MIN_TIMED + ' timed) of a sequence and ' + FT.effect.MIN_PRESSES + ' presses of a slip pair’s intended key before and after.</p>';
   }

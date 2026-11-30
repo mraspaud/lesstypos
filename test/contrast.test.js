@@ -215,6 +215,16 @@ test('a typed contrast word keeps its pair in the raw record', () => {
   kept.forEach((w) => assert.deepEqual(plain(w.meta), { source: 'target', contrast: { intended: 's', typed: 'c' } }));
 });
 
+test('a slip pair’s practice is its intended key in its own contrast words: none for a waiting pair whose key fills the sequence carriers', () => {
+  const tr = withConfirmedPairs();
+  const carriers = Array.from({ length: 30 }, () => ({ word: 'out', source: 'target', target: 'ou' }));
+  const contrast = Array.from({ length: 10 }, () => ({ word: 'sell', source: 'target', contrast: { intended: 's', typed: 'c' } }));
+  const { words } = typeCorrectly(FT, carriers.concat(contrast));
+  tr.finish({ type: 'targeted', startedAt: START + 2 * DAY, durationMs: 60e3, words, keys: [] });
+  const practice = (key) => tr.profile().effect.items[key].practice;
+  assert.deepEqual([practice(TRAINED), practice(WAITING)], [10, 0]);
+});
+
 test('a rebuild draws the same slip pairs to wait and gives targeted practice the same contrast words', () => {
   const now = () => START + 2 * DAY, tr = FT.trainer.create({ seed: 4, now });
   const raws = [0, 1].map((d) => typeRecurringSlips(tr, START + d * DAY));
