@@ -171,18 +171,6 @@ test('a replicated slower context left out of the set is emerging, and its expla
   });
 });
 
-test('a slower context left out of the set stays emerging when a longer context explains its errors away', () => {
-  // urn has the errors, so rn is weak only through it; rn is also a little
-  // slower everywhere, replicated but not clearly by enough to matter
-  const errUrnSlowRn = (ctx, ch) => (ch === 'n' && ctx.endsWith('r') ? { p: ctx.endsWith('ur') ? 0.3 : 0.01, log: Math.log(1.12) } : null);
-  const m = train(FT.model.create(), { words: [...RN_WORDS, 'churn', 'stern', 'barn', 'yarn'], count: 400, rule: errUrnSlowRn, seed: 10, sessions: 5 });
-  const rn = m.explain('rn', { day: 5 });
-  assert.equal(m.explain('urn', { day: 5 }).state, 'weak');
-  assert.deepEqual(plain(rn.explainedBy), ['urn']);
-  assert.equal(rn.outsideFdrSet, true);
-  assert.equal(rn.state, 'emerging');
-});
-
 // Explaining away keeps the set's bar: a parent stays flagged beside its
 // flagged child only if its other keystrokes reach the smallest probability
 // its kind's set selected.
@@ -190,6 +178,17 @@ const URN_WORDS = [...RN_WORDS, 'churn', 'stern', 'barn', 'yarn'];
 // n after r: as `inUrn` in urn, as `elsewhere` in the other words.
 const nAfterR = (inUrn, elsewhere) => (ctx, ch) => (ch === 'n' && ctx.endsWith('r') ? (ctx.endsWith('ur') ? inUrn : elsewhere) : null);
 const judgedWith = (rule) => train(FT.model.create(), { words: URN_WORDS, count: 400, rule, seed: 10, sessions: 5 }).evaluate({ day: 5 });
+
+test('a slower context left out of the set stays emerging when a longer context explains its errors away', () => {
+  // urn has the errors, so rn is weak only through it; rn is also a little
+  // slower everywhere, replicated but not clearly by enough to matter
+  const slower = Math.log(1.12);
+  const ev = judgedWith(nAfterR({ p: 0.3, log: slower }, { p: 0.01, log: slower }));
+  assert.equal(ev.get('urn').state, 'weak');
+  assert.deepEqual(plain(ev.get('rn').explainedBy), ['urn']);
+  assert.equal(ev.get('rn').outsideFdrSet, true);
+  assert.equal(ev.get('rn').state, 'emerging');
+});
 
 test('a parent a little slower in its other keystrokes is explained away by its slower child, not yet confirmed', () => {
   const ev = judgedWith(nAfterR({ log: Math.log(2) }, { log: Math.log(1.12) }));
