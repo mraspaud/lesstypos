@@ -38,3 +38,35 @@ test('a minimal pair keeps the position and the neighbours: one occurrence is re
   assert.deepEqual(plain(c.minimalPairs('t', 'd', 100)), [
     { word: 'tent', partner: 'dent', rank: 2 }, { word: 'tent', partner: 'tend', rank: 3 }, { word: 'ten', partner: 'den', rank: 5 }]);
 });
+
+// ---------- the words for a pair ----------
+// A confirmed pair as FT.subs reports it: y intended (expected), x typed
+// (actual), with the contexts of its slips (y in brackets).
+const confirmed = (expected, actual, contexts = []) => ({ expected, actual, examples: contexts.map((context) => ({ context })) });
+const entry = (set, word) => set.words.find((w) => w.word === word);
+
+test('a pair’s contrast words hold both members of each minimal pair, each with its partner, so typing the x-word right counts too', () => {
+  const set = FT.contrast.wordsFor(english, confirmed('t', 'd'));
+  assert.deepEqual([set.intended, set.typed], ['t', 'd']);
+  assert.deepEqual(plain(entry(set, 'to').partners), ['do']);
+  assert.deepEqual(plain(entry(set, 'do').partners), ['to']);
+  assert.deepEqual(plain(entry(set, 'died').partners).sort(), ['diet', 'tied']);
+  assert.ok(set.words.every((w) => english.rankOf(w.word) < FT.contrast.RANKS));
+});
+
+test('with too few minimal pairs, the words holding y in the contexts of the slips fill in, the most common first', () => {
+  const c = FT.corpus.fromList(['the', 'she', 'eat', 'east', 'tea', 'we', 'he', 'hw']);
+  const set = FT.contrast.wordsFor(c, confirmed('e', 'w', ['th[e] ', 's[e]a', '[e]at ']));
+  assert.deepEqual(plain(set.words.map((w) => w.word)), ['he', 'hw', 'the', 'she', 'eat', 'east']);
+  assert.deepEqual(plain(entry(set, 'he').partners), ['hw']);
+  assert.deepEqual(plain(entry(set, 'eat').partners), []);
+});
+
+test('a pair with enough minimal pairs needs no other words', () => {
+  const set = FT.contrast.wordsFor(english, confirmed('t', 'd', ['ou[t] ']));
+  assert.ok(set.words.every((w) => w.partners.length > 0));
+});
+
+test('a slip of a capital finds the same words: the corpus is in lowercase', () => {
+  assert.deepEqual(plain(FT.contrast.wordsFor(english, confirmed('T', 'D')).words), plain(FT.contrast.wordsFor(english, confirmed('t', 'd')).words));
+});
