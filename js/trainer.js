@@ -130,14 +130,14 @@
     function enrolNewSequences(raw, outcome) {
       outcome.stageChanges.forEach(function (c) { if (!c.from) effect.enrol({ kind: 'sequence', key: c.key, reasons: c.reasons }, raw.day, c.to === 'waiting'); });
     }
-    // The slip pairs confirmed for the first time join it too: drawn
-    // (FT.effect.waits) when the exercise is stamped with a waiting list
-    // that takes slip pairs, and otherwise trained, outside the comparison,
-    // as they were confirmed before it.
+    // The slip pairs confirmed for the first time join it too (the effect
+    // measure decides each item once): drawn (FT.effect.waits) when the
+    // exercise is stamped with a waiting list that takes slip pairs, and
+    // otherwise trained, outside the comparison, as they were confirmed
+    // before it.
     function enrolNewPairs(raw) {
       subs.confirmedPairs().forEach(function (r) {
         var spec = { kind: 'pair', expected: r.expected, actual: r.actual };
-        if (effect.has(spec)) return;
         if (FT.effect.drawsFor('pair', raw.waitingList)) effect.enrol(spec, raw.day, FT.effect.waits(FT.effect.itemKey.pair(r.expected, r.actual)));
         else effect.exempt(spec, raw.day);
       });
