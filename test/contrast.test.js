@@ -121,6 +121,13 @@ test('without sequences to train, the target words are all contrast words', () =
   assert.ok(targets.length > 500 && targets.every(isContrast));
 });
 
+test('a contrast slot with no word free to come goes to the sequences in training', () => {
+  const few = { intended: 't', typed: 'd', words: [{ word: 'to', partners: ['do'], rank: 1 }, { word: 'do', partners: ['to'], rank: 48 }] };
+  const out = generated({ contrast: [few], shares: { random: 0, target: 1, maintenance: 0 } });
+  assert.ok(out.some(isContrast));
+  assert.deepEqual(out.filter((w) => w.source !== 'target'), []);
+});
+
 test('a contrast word never comes back, nor its partner, within the words just before it', () => {
   const N = FT.generator.CONTRAST_SPACING;
   for (const contrast of [[TD, LN], [TD]]) {

@@ -140,10 +140,10 @@
         var source = 'frontier', words = null, tgt = null, pair = null;
         if (r < shares.random) {
           source = 'random'; words = [randomWord(R)];
-        } else if (r < shares.random + shares.target && contrast.length && (!training.length || pickRng() < CONTRAST_OF_TARGETS)) {
-          pair = contrastWord(contrast); words = pair && [pair.word]; source = 'target';
-        } else if (r < shares.random + shares.target && training.length) {
-          tgt = chooseTarget(training); words = carrierFor(tgt, R); source = 'target';
+        } else if (r < shares.random + shares.target && (contrast.length || training.length)) {
+          source = 'target';
+          if (contrast.length && (!training.length || pickRng() < CONTRAST_OF_TARGETS)) { pair = contrastWord(contrast); words = pair && [pair.word]; }
+          if (!words && training.length) { tgt = chooseTarget(training); words = carrierFor(tgt, R); }
         } else if (r < shares.random + shares.target + shares.maintenance && maint.length) {
           tgt = chooseTarget(maint); words = carrierFor(tgt, R); source = 'maintenance';
         }
