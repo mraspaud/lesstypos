@@ -38,7 +38,8 @@
   // is, so T typed as D and t typed as d (two pairs in FT.subs) are one.
   function fold(pair) { return { intended: pair.expected.toLowerCase(), typed: pair.actual.toLowerCase() }; }
   // The contrast pairs of the confirmed slip pairs (FT.subs) in training:
-  // one per folded pair, with the examples of all its variants, and none
+  // one per folded pair, with the examples of all its variants in typing
+  // that confirms (their evidence), and none
   // while any variant waits its turn (waits(pair), FT.effect), so the
   // waiting list stays a control. Returns [{ expected, actual, examples }].
   function inTraining(confirmed, waits) {
@@ -46,7 +47,7 @@
     confirmed.forEach(function (r) {
       var f = fold(r), key = f.intended + '\u0000' + f.typed;
       if (!folded[key]) { keys.push(key); folded[key] = { expected: f.intended, actual: f.typed, examples: [], waits: false }; }
-      folded[key].examples = folded[key].examples.concat(r.examples || []);
+      folded[key].examples = folded[key].examples.concat(r.evidence.examples);
       folded[key].waits = folded[key].waits || waits(r);
     });
     return keys.map(function (k) { return folded[k]; }).filter(function (p) { return !p.waits; })

@@ -88,9 +88,9 @@
     function contextAround(target, pos, marked, length) {
       return target.slice(Math.max(0, pos - 3), pos).join('') + '[' + marked + ']' + target.slice(pos + length, pos + length + 3).join('');
     }
-    function keepExample(r, example) {
-      r.examples.push(example);
-      if (r.examples.length > MAX_EXAMPLES) r.examples.shift();
+    function keepExample(examples, example) {
+      examples.push(example);
+      if (examples.length > MAX_EXAMPLES) examples.shift();
     }
 
     // The typed press decides what was typed for an intended key: a press
@@ -141,7 +141,10 @@
         r.evidence += w;
         r.sessions[session] = (r.sessions[session] || 0) + w;
       }
-      keepExample(r, {
+      // The examples of typing that confirms nothing (speed bursts, contrast
+      // words) are kept apart: shown, but never the contexts a pair's
+      // contrast words come from (FT.contrast), which would feed on themselves.
+      keepExample(confirms ? r.examples : (r.examplesApart || (r.examplesApart = [])), {
         word: an.P.trim(), context: contextAround(target, key.start, key.chars, key.length),
         corrected: wrong.events.some(function (e) { return e.corrected; }), t: FT.valueOr(meta.t, wrong.events[0].t),
         session: session, exercise: meta.exercise || null,
@@ -181,7 +184,7 @@
       var expected = target[e.pos] + target[e.pos + 1];
       var r = st.swaps[expected] || (st.swaps[expected] = { expected: expected, actual: target[e.pos + 1] + target[e.pos], count: 0, examples: [] });
       r.count += e.w;
-      keepExample(r, {
+      keepExample(r.examples, {
         word: an.P.trim(), context: contextAround(target, e.pos, expected, 2).replace(/ +$/, ''),
         corrected: !!e.corrected, t: FT.valueOr(meta.t, e.t), session: FT.valueOr(meta.session, null), exercise: meta.exercise || null,
       });
@@ -218,7 +221,12 @@
     function countRow(r) {
       var opp = st.opp[r.key] || 0;
       return { kind: r.kind, expected: r.expected, actual: r.actual, count: r.count, opportunities: opp,
-        observedRate: opp ? r.count / opp : 0, examples: r.examples.slice().reverse() };
+        observedRate: opp ? r.count / opp : 0, examples: shownExamples(r) };
+    }
+    // All the examples of a pair, the latest first.
+    function shownExamples(r) {
+      if (!r.examplesApart) return r.examples.slice().reverse();
+      return r.examples.concat(r.examplesApart).sort(function (a, b) { return a.t - b.t; }).slice(-MAX_EXAMPLES).reverse();
     }
     function countRows(kinds) {
       return recordsOf(kinds).map(countRow).sort(function (a, b) { return b.count - a.count || b.observedRate - a.observedRate; });
@@ -273,12 +281,13 @@
     // chance, the probability that it is above chance and above it by enough
     // to matter, the sessions with a whole slip of it, and whether it passes
     // every rule on its own (a candidate for the confirmed set; its presses
-    // on all typing, as the page counts them).
+    // on all typing, as the page counts them), and its examples, the latest
+    // first.
     function evidenceOf(r, chance, opportunities) {
       var post = posterior(r.evidence, st.evidenceOpp[r.key] || 0, chance);
       var matters = Math.max(chance + MIN_EXCESS, MIN_RATIO * chance), sessions = sessionsSeen(r), pAbove = post.probabilityAbove(chance);
       return {
-        count: r.evidence, rate: post.rate, chance: chance, pAbove: pAbove, pMatters: post.probabilityAbove(matters), sessions: sessions,
+        count: r.evidence, rate: post.rate, chance: chance, pAbove: pAbove, pMatters: post.probabilityAbove(matters), sessions: sessions, examples: r.examples.slice().reverse(),
         candidate: opportunities >= MIN_OPPORTUNITIES && r.evidence >= MIN_SLIPS - EPS && sessions >= MIN_SESSIONS && pAbove > CONFIRM_P && post.rate >= matters,
       };
     }

@@ -349,6 +349,15 @@ test('a slip pair’s practice is its intended key in its own contrast words: no
   assert.deepEqual([practice(TRAINED), practice(WAITING)], [10, 0]);
 });
 
+test('slips in contrast words show among the pair’s examples, but its slip contexts come only from typing that confirms', () => {
+  const tr = withConfirmedPairs(), sc = { source: 'target', contrast: { intended: 's', typed: 'c' } };
+  finishTyped(FT, tr, Array.from({ length: 30 }, () => ['sell', 'cell']), 'targeted', START + 2 * DAY, sc);
+  const shown = tr.substitutions().find((r) => r.expected + r.actual === 'sc').examples.map((e) => e.word);
+  assert.ok(shown.includes('sell'), shown.join(' '));
+  const contexts = tr.contrastPairs().find((p) => p.expected + p.actual === 'sc').examples.map((e) => e.word);
+  assert.ok(contexts.length > 0 && contexts.every((w) => w === 'sat'), contexts.join(' '));
+});
+
 test('a rebuild draws the same slip pairs to wait and gives targeted practice the same contrast words', () => {
   const now = () => START + 2 * DAY, tr = FT.trainer.create({ seed: 4, now });
   const raws = [0, 1].map((d) => typeRecurringSlips(tr, START + d * DAY));
