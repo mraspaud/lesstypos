@@ -68,6 +68,12 @@ test('equally probable hypotheses are selected together or not at all', () => {
   assert.deepEqual(plain(FT.stats.posteriorFdrSet([0.99, 0.9, 0.99, 0.9], 0.05)), [true, false, true, false]);   // 0.04 with one 0.9, 0.055 with both
 });
 
+test('the bar of a posterior FDR set is its smallest selected probability, above every probability when none is selected', () => {
+  assert.equal(FT.stats.posteriorFdrCutoff([0.99, 0.6, 0.999, 0.97], 0.05), 0.97);
+  assert.equal(FT.stats.posteriorFdrCutoff([0.9], 0.05), Infinity);
+  assert.equal(FT.stats.posteriorFdrCutoff([], 0.05), Infinity);
+});
+
 // Functionality: the difference of two means with a percentile bootstrap
 // interval (Efron & Tibshirani 1993), reproducible from its seed.
 test('a bootstrap difference of means lies inside its interval, the same for the same seed', () => {

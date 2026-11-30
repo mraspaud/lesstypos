@@ -163,16 +163,18 @@
   // Equal probabilities are selected together or not at all. Returns whether
   // each is selected.
   function posteriorFdrSet(probabilities, q) {
-    var order = probabilities.map(function (p, i) { return i; }).sort(function (a, b) { return probabilities[b] - probabilities[a]; });
-    var selected = probabilities.map(function () { return false; }), falseSum = 0, threshold = Infinity;
-    for (var k = 0; k < order.length; k++) {
-      var p = probabilities[order[k]];
-      falseSum += 1 - p;
-      var tieEnds = k + 1 === order.length || probabilities[order[k + 1]] !== p;
-      if (tieEnds && falseSum / (k + 1) <= q) threshold = p;
+    var cutoff = posteriorFdrCutoff(probabilities, q);
+    return probabilities.map(function (p) { return p >= cutoff; });
+  }
+  // The smallest probability that set selects (Infinity when none).
+  function posteriorFdrCutoff(probabilities, q) {
+    var sorted = probabilities.slice().sort(function (a, b) { return b - a; }), falseSum = 0, cutoff = Infinity;
+    for (var k = 0; k < sorted.length; k++) {
+      falseSum += 1 - sorted[k];
+      var tieEnds = k + 1 === sorted.length || sorted[k + 1] !== sorted[k];
+      if (tieEnds && falseSum / (k + 1) <= q) cutoff = sorted[k];
     }
-    order.forEach(function (i) { selected[i] = probabilities[i] >= threshold; });
-    return selected;
+    return cutoff;
   }
 
   // The difference of two means with a percentile bootstrap interval at
@@ -224,5 +226,5 @@
 
   FT.stats = { bootstrapDifference: bootstrapDifference, welchDifference: welchDifference, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, normCdf: normCdf, vjTrim: vjTrim,
     vjCriterion: vjCriterion, recencyWeight: recencyWeight, meanSd: meanSd, median: median, mean: mean, meanLog: meanLog, logOf: logOf,
-    posteriorFdrSet: posteriorFdrSet };
+    posteriorFdrSet: posteriorFdrSet, posteriorFdrCutoff: posteriorFdrCutoff };
 })(globalThis.FT);
