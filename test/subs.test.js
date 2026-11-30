@@ -86,6 +86,21 @@ test('letters swapped around the letter between are a swap of the three letters,
   assert.equal(plain(s.swaps({ minOpp: 1 })[0].examples[0]).context, '[liv]ing');
 });
 
+// The occurrences that could have been swapped around the letter between:
+// two different one-letter presses with one press between them.
+const aroundOpportunities = (subs) => Object.keys(subs.toJSON().pairOpp).filter((k) => Array.from(k).length > 2 && !/\s/.test(k)).sort();
+test('with the th key declared, swaps around one press can happen only between one-letter presses', () => {
+  const s = FT.subs.create();
+  feed(s, [['bother', 'bother']], { macros: ['th'] });
+  assert.deepEqual(aroundOpportunities(s), ['othe']);
+});
+
+test('the same letter on either side of the letter between is no opportunity for a swap', () => {
+  const s = FT.subs.create();
+  feed(s, [['eye', 'eye']]);
+  assert.deepEqual(aroundOpportunities(s), []);
+});
+
 test('letters swapped around a declared th key are a swap across that key, left in the text or not', () => {
   const s = FT.subs.create();
   feed(s, [['other', 'e[th]or'], ['other', 'e[th]o<<<<other'], ['the', 'the']], { macros: ['th'] });
