@@ -83,6 +83,11 @@ test('with fewer than 6 minimal pairs, the words of the slip contexts fill in', 
   assert.equal(FT.contrast.MIN_PAIRS, 6);
 });
 
+test('each context of a slip brings only its 5 most common words', () => {
+  const c = FT.corpus.fromList(['the', 'eat', 'each', 'east', 'early', 'earth', 'easy', 'ear']);
+  assert.deepEqual(plain(FT.contrast.wordsFor(c, confirmed('e', 'w', ['[e]at '])).words.map((w) => w.word)), ['eat', 'each', 'east', 'early', 'earth']);
+});
+
 test('a pair with enough minimal pairs needs no other words', () => {
   const set = FT.contrast.wordsFor(english, confirmed('t', 'd', ['ou[t] ']));
   assert.ok(set.words.every((w) => w.partners.length > 0));
