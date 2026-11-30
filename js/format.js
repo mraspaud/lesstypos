@@ -44,7 +44,7 @@
   }
   // When a consolidating or mastered sequence is next checked, in days from today.
   function nextCheck(stage, today) {
-    if (!stage || stage.due == null) return '';
+    if (stage.due == null) return '';
     var days = stage.due - today;
     return 'next check ' + (days <= 0 ? 'today' : days === 1 ? 'tomorrow' : 'in ' + days + ' days');
   }

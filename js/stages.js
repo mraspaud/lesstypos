@@ -1,7 +1,13 @@
 // Consolidation stages of trained contexts (design choice, in the spirit of
-// spaced repetition): weak -> improving -> consolidating (intervals growing
-// in sessions) -> mastered, with retention checks; failures send a context
-// back. The stage sets how much practice a context gets.
+// spaced repetition): weak -> improving -> consolidating (checks at intervals
+// growing in calendar days) -> mastered, with retention checks; failures send
+// a context back. The stage sets how much practice a context gets.
+// The intervals count local calendar days (FT.days), the day recorded on each
+// session, not sessions: in spacing research retention is measured over days,
+// and many sessions within a day are massed practice (Cepeda et al. 2006, a
+// meta-analysis of distributed practice in verbal recall); the best gap grows
+// with the retention interval (Cepeda et al. 2008). Both studied verbal
+// learning, not typing, so carrying them over is a design choice.
 // A newly confirmed context drawn for the waiting list (FT.effect) is first
 // waiting: no practice for FT.effect.WAITING_DAYS calendar days, then it
 // joins training (weak, or improving if no longer flagged) (user decision: a
@@ -9,9 +15,19 @@
 (function (FT) {
   'use strict';
 
-  // obs: { flagged, suspect, localN, localWords, session, day, waits (drawn
-  // for the waiting list) }
+  // Design choices: a check needs reviewN keystrokes of the context in
+  // reviewWords distinct words in one session; the first check is due
+  // firstIntervalDays after consolidation starts (the next day), and each
+  // passed check doubles the interval; mastered once checks have passed on
+  // masteryPasses separate days, the last masterySpanDays (a week) or more
+  // after the first.
   var STAGE_CFG = { reviewN: 10, reviewWords: 3, firstIntervalDays: 1, masteryPasses: 2, masterySpanDays: 7 };
+
+  // Consolidating and mastered contexts are checked on a schedule.
+  function scheduled(name) { return name === 'consolidating' || name === 'mastered'; }
+
+  // obs: { flagged, suspect, localN, localWords, day (the session's local
+  // day, FT.days.number), waits (drawn for the waiting list) }
   function next(stage, obs, cfg) {
     var c = Object.assign({}, STAGE_CFG, cfg && cfg.stages);
     var name = stage ? stage.name : null;
@@ -20,7 +36,7 @@
     if (obs.flagged) {
       if (name === 'weak') return stage;
       var out = { name: 'weak' };
-      if (name === 'consolidating' || name === 'mastered' || (stage && stage.regressed)) out.regressed = true;
+      if (scheduled(name) || (stage && stage.regressed)) out.regressed = true;
       return out;
     }
     if (!stage) return null;
@@ -35,18 +51,24 @@
       if (!reviewed || obs.suspect) return stage;
       return { name: 'consolidating', interval: c.firstIntervalDays, due: obs.day + c.firstIntervalDays };
     }
-    // consolidating / mastered
     if (obs.day < stage.due || !reviewed) return stage;
     if (obs.suspect) return { name: 'improving', regressed: true };
-    var interval = stage.interval * 2, passes = (stage.passes || 0) + 1, firstPassed = FT.valueOr(stage.firstPassed, obs.day);
-    var mastered = passes >= c.masteryPasses && obs.day - firstPassed >= c.masterySpanDays;
-    return { name: mastered ? 'mastered' : 'consolidating', interval: interval, due: obs.day + interval, passes: passes, firstPassed: firstPassed };
+    return passedCheck(stage, obs.day, c);
+  }
+
+  // A context that passed its check on day: due again after twice the
+  // interval. A due day is always a later day, so each pass is on a day of
+  // its own.
+  function passedCheck(stage, day, c) {
+    var interval = stage.interval * 2, passes = (stage.passes || 0) + 1, firstPassed = FT.valueOr(stage.firstPassed, day);
+    var mastered = passes >= c.masteryPasses && day - firstPassed >= c.masterySpanDays;
+    return { name: mastered ? 'mastered' : 'consolidating', interval: interval, due: day + interval, passes: passes, firstPassed: firstPassed };
   }
 
   var DEMAND = { waiting: 0, weak: 1, improving: 0.6, consolidating: 0.3, mastered: 0.15 };
   function demand(stage, day) {
     if (!stage) return 0;
-    if ((stage.name === 'consolidating' || stage.name === 'mastered') && day < stage.due) return 0;
+    if (scheduled(stage.name) && day < stage.due) return 0;
     return DEMAND[stage.name] || 0;
   }
 
@@ -77,7 +99,7 @@
         (j.pWorse > 0.8 && j.errorRate - j.parentErrorRate >= cfg.minErrAbs / 2) ||
         (j.pSlower > 0.8 && j.latRel >= 1 + (cfg.minLatRel - 1) / 2));
       var nx = next(c.stage, { flagged: j.weak || j.hesitant, suspect: suspect,
-        localN: seen.count, localWords: seen.distinctWords, session: meta.session, day: meta.day,
+        localN: seen.count, localWords: seen.distinctWords, day: meta.day,
         waits: !!meta.drawable && !c.stage && meta.waits(k) }, cfg);
       var from = c.stage ? c.stage.name : null, to = nx ? nx.name : null;
       if (from !== to) changes.push({ key: k, from: from, to: to, reason: j.state, reasons: reasonsOf(j) });
@@ -102,7 +124,7 @@
       if (!d) return;
       var j = evaluation.get(k);
       var excess = Math.max(0, j.errorRate / j.parentErrorRate - 1, j.latRel - 1);
-      out.push({ key: k, stage: c.stage.name, due: c.stage.name === 'consolidating' || c.stage.name === 'mastered',
+      out.push({ key: k, stage: c.stage.name, due: scheduled(c.stage.name),
         state: j.state, priority: d * (1 + excess) * freq(k), excess: excess, errors: !!j.weak });
     });
     out.sort(function (a, b) { return b.errors - a.errors || b.priority - a.priority; });

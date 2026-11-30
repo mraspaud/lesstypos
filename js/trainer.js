@@ -14,7 +14,6 @@
     var count = saved.sessionCount || 0, lastRun = saved.lastRun || null;
     function sessionFor(run) { return run && run === lastRun ? count : count + 1; }
     return {
-      sessionFor: sessionFor,
       advance: function (run) { count = sessionFor(run); lastRun = run; return count; },
       sessionCount: function () { return count; },
       lastRun: function () { return lastRun; },
@@ -37,8 +36,8 @@
     var history = p.history || []; // compact per-exercise summaries
     var now = opts.now || function () { return Date.now(); };
 
-    function targets(run) {
-      return model.trainingTargets({ session: clock.sessionFor(run), day: FT.days.number(now()), freq: corpus.freqWeight });
+    function targets() {
+      return model.trainingTargets({ day: FT.days.number(now()), freq: corpus.freqWeight });
     }
 
     // The conditions' comparison (thousands of resamples) changes only with
@@ -57,7 +56,7 @@
     function newExercise(o) {
       return FT.exercises.build({
         corpus: corpus, frontier: difficulty.state().frontier, nextSeed: exerciseSeed,
-        trainingTargets: function () { return targets(o.run); }, contrastPairs: contrastPairs,
+        trainingTargets: targets, contrastPairs: contrastPairs,
       }, o);
     }
     // The contrast pairs of the confirmed slip pairs in training

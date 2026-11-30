@@ -10,13 +10,13 @@ const { load, plain } = require('./helpers/load');
 
 const FT = load();
 const next = (stage, obs) => plain(FT.stages.next(stage, Object.assign(
-  { flagged: false, suspect: false, localN: 0, localWords: 0, session: 10, day: 10 }, obs)));
+  { flagged: false, suspect: false, localN: 0, localWords: 0, day: 10 }, obs)));
 const GOOD = { localN: 12, localWords: 4 };
 // A context's stages after sessions with each of these observations, in order.
 const afterEach = (stage, observations) => observations.map((obs) => (stage = next(stage, obs)));
 const after = (stage, observations) => afterEach(stage, observations).pop();
 const goodOn = (day) => ({ ...GOOD, day });
-const sessionsOn = (day, count) => Array.from({ length: count }, (_, i) => ({ ...goodOn(day), session: 10 + i }));
+const sessionsOn = (day, count) => Array(count).fill(goodOn(day));
 
 test('a flagged context becomes weak', () => {
   assert.equal(next(null, { flagged: true }).name, 'weak');
@@ -68,12 +68,12 @@ test('mastered needs checks passed on at least 2 separate days, the last a week 
 
 test('before its due day, a consolidating context is left alone', () => {
   const s = { name: 'consolidating', interval: 4, due: 20 };
-  assert.deepEqual(next(s, { ...GOOD, day: 19, session: 40, suspect: true }), s);
+  assert.deepEqual(next(s, { ...goodOn(19), suspect: true }), s);
 });
 
 test('a failed check on its due day sends it back to improving', () => {
   for (const name of ['consolidating', 'mastered']) {
-    const n = next({ name, interval: 4, due: 10 }, { ...GOOD, day: 10, suspect: true });
+    const n = next({ name, interval: 4, due: 10 }, { ...goodOn(10), suspect: true });
     assert.deepEqual([n.name, n.regressed], ['improving', true], name);
   }
 });
@@ -159,18 +159,18 @@ test('endSession applies stages using this session\'s own observations', () => {
   const { m, changes } = confirmedTwice();
   assert.equal(m.state().contexts.rn.stage.name, 'weak');
   assert.ok(changes.some((c) => c.key === 'rn' && c.from === null && c.to === 'weak'));
-  assert.equal(m.trainingTargets({ session: 3, day: 1 })[0].key, 'rn');
+  assert.equal(m.trainingTargets({ day: 1 })[0].key, 'rn');
 });
 
 test('a session that may draw (meta.drawable) puts a newly confirmed context on the waiting list when meta.waits draws it', () => {
   const { m, recs, changes } = confirmedTwice({ drawable: true, waits: drawnToWait });
   assert.equal(m.state().contexts.rn.stage.name, 'waiting');
   assert.ok(changes.some((c) => c.key === 'rn' && c.from === null && c.to === 'waiting'));
-  assert.ok(m.trainingTargets({ session: 3, day: 1 }).every((t) => t.key !== 'rn'));
+  assert.ok(m.trainingTargets({ day: 1 }).every((t) => t.key !== 'rn'));
   m.ingest(recs, { session: 3, day: FT.effect.WAITING_DAYS });
   m.endSession({ session: 3, day: FT.effect.WAITING_DAYS, drawable: true, waits: drawnToWait });
   assert.equal(m.state().contexts.rn.stage.name, 'weak');
-  assert.equal(m.trainingTargets({ session: 4, day: FT.effect.WAITING_DAYS })[0].key, 'rn');
+  assert.equal(m.trainingTargets({ day: FT.effect.WAITING_DAYS })[0].key, 'rn');
 });
 
 test('a stage change says why the context was confirmed: errors, time or both', () => {
@@ -193,7 +193,7 @@ const hesitantBy = (latRel) => judged({ latRel, hesitant: true, state: 'hesitant
 function targetKeys(judgements) {
   const contexts = {};
   Object.keys(judgements).forEach((k) => { contexts[k] = { buckets: [], examples: [], stage: { name: 'weak' } }; });
-  return FT.stages.trainingTargets({ contexts }, { get: (k) => judgements[k] }, { session: 10 }).map((t) => t.key);
+  return FT.stages.trainingTargets({ contexts }, { get: (k) => judgements[k] }, { day: 10 }).map((t) => t.key);
 }
 
 test('a context with more errors is trained before a slower one with a larger excess', () => {
