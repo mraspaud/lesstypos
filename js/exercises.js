@@ -72,6 +72,7 @@
   // feeds: the learners an exercise's typing updates.
   //   sequences      the sequence model (and the session clock);
   //   substitutions  the substitution matrix;
+  //   slipEvidence   the confirmation of slip pairs (not speed bursts: user decision);
   //   difficulty     the vocabulary frontier (relaxed practice only: product decision);
   //   burstTarget    the speed-burst pace target.
   // familiar: the frontier scale for familiar words (look-ahead stays below
@@ -80,7 +81,7 @@
     warmup: {
       name: 'Warm-up',
       build: generated({ familiar: 0.5, shares: FAMILIAR_SHARES }),
-      feeds: { sequences: true, substitutions: true },
+      feeds: { sequences: true, substitutions: true, slipEvidence: true },
       card: function () {
         return ['Familiar words at an easy, comfortable pace, to settle your hands. Do not push.',
           'It helps find the sequences to practise; only relaxed practice changes your vocabulary.'];
@@ -89,7 +90,7 @@
     relaxed: {
       name: 'Relaxed practice',
       build: generated({ targets: true }),
-      feeds: { sequences: true, substitutions: true, difficulty: true },
+      feeds: { sequences: true, substitutions: true, slipEvidence: true, difficulty: true },
       card: function () {
         return ['Your normal, comfortable pace. Look ahead, keep an even rhythm, and do not push for speed.',
           'This exercise sets your vocabulary: it grows while its less common words have at most ' + FT.difficulty.TUNING.growAtMost + '\u00d7 the errors of your ' +
@@ -109,7 +110,7 @@
     prose: {
       name: 'Prose',
       build: prose,
-      feeds: { sequences: true, substitutions: true },
+      feeds: { sequences: true, substitutions: true, slipEvidence: true },
       card: function (settings) {
         var accents = !settings || settings.accents !== false;
         return ['Read and type a real text at your normal pace. Capitals and punctuation count; plain quotes' + (accents ? ', dashes and unaccented letters are' : ' and dashes are') + ' accepted.',
@@ -128,7 +129,7 @@
     targeted: {
       name: 'Targeted practice',
       build: generated({ targets: true, shares: TARGETED_SHARES, reportsMissingTargets: true }),
-      feeds: { sequences: true, substitutions: true },
+      feeds: { sequences: true, substitutions: true, slipEvidence: true },
       card: function () {
         return ['Words that carry the sequences in your focus list. Your normal, relaxed pace; keep the rhythm even.',
           'It gives the sequences you are training many varied repetitions.'];

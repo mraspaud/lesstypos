@@ -78,6 +78,21 @@ test('a substitution by a letter occurring later in the word is premature', () =
   assert.equal(r2.events.find((e) => e.type === 'sub').premature, false);
 });
 
+// Design choice: a letter typed early is one of the next 3 letters after the
+// intended press; the separator is not one of them.
+const premature = (p, typed, macros = []) => FT.align.analyzeWord(p, stream(typed), { macros }).events.find((e) => e.type === 'sub').premature;
+test('a letter typed early is one of the next 3 letters after the intended press', () => {
+  assert.equal(premature('strand ', 'snrand '), true);     // n, 3 letters on
+  assert.equal(premature('strand ', 'sdrand '), false);    // d, 4 letters on
+  assert.equal(premature('inside ', 'enside '), false);
+  assert.equal(premature('the ', 'hhe ', ['th']), false);  // h belongs to the th press itself
+  assert.equal(premature('then ', 'nhen ', ['th']), true); // n, 2 letters after the th press
+});
+
+test('a separator typed early is not a letter typed early', () => {
+  assert.equal(premature('sun ', 's n '), false);
+});
+
 test('ambiguous alignments are weighted by 1/number of alignments', () => {
   // P="aab", T="ab": the omitted 'a' can be either of the two.
   const r = A('aab ', 'ab ');

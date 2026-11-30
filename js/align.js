@@ -191,7 +191,7 @@
     swaps.done = {};
     var lastT = stream.length ? stream[stream.length - 1].t : 0;
     map.omissionsBefore[flaggedIdx.length].forEach(function (p) { rec.omit(p, false, lastT, stream.length); });
-    tagPatterns(presented, rec.events, swaps, equivalence.canon);
+    tagPatterns(presented, rec.events, swaps, equivalence.canon, presses.target);
     sharePressErrors(rec.first, presses, swapLinks(rec, swaps));
     return { events: rec.events, first: rec.first };
   }
@@ -283,12 +283,12 @@
 
   // Tags substitutions that typed a later letter early (premature) or the
   // right letter in the wrong case, and the pairs typed as swaps.
-  function tagPatterns(presented, events, swaps, canon) {
+  function tagPatterns(presented, events, swaps, canon, pressOf) {
     var canonical = presented.map(canon);
     var subs = events.filter(function (e) { return e.type === 'sub'; });
     for (var i = 0; i < subs.length; i++) {
       var s = subs[i], a = canon(s.actual);
-      s.premature = canonical.indexOf(a, s.pos + 1) > s.pos;
+      s.premature = typedEarly(canonical, pressOf, s.pos, a);
       s.case = a !== canonical[s.pos] && a.toLowerCase() === canonical[s.pos].toLowerCase();
     }
     // Substitutions made by the keystrokes of a swap found on screen.
@@ -304,6 +304,17 @@
     });
   }
 
+  // Design choice: a letter typed early is one of the next PREMATURE_REACH
+  // letters after the intended press. The separator is not one of them: a
+  // separator typed early is a typo in place (FT.session).
+  var PREMATURE_REACH = 3;
+  function typedEarly(canonical, pressOf, pos, actual) {
+    if (/\s/.test(actual)) return false;
+    var end = pos;
+    while (end + 1 < canonical.length && pressOf[end + 1] === pressOf[pos]) end++;
+    return canonical.slice(end + 1, end + 1 + PREMATURE_REACH).indexOf(actual) >= 0;
+  }
+
   // The analysis of one word: its keystroke classes, its error events (each
   // weighted by the share of the optimal alignments that has it) and the
   // first attempt at each target position. presented: the target text (P in
@@ -311,7 +322,8 @@
   // opts: { macros, gapMs (FT.presses.ids), equivalence }.
   function analyzeWord(presented, stream, opts) {
     var macros = (opts && opts.macros) || [], equivalence = equivalenceOf(opts);
-    var presses = { typed: FT.presses.ids(stream, macros, opts && opts.gapMs), target: FT.presses.ofTarget(presented, macros) };
+    var typedIds = FT.presses.ids(stream, macros, opts && opts.gapMs);
+    var presses = { typed: typedIds, typedText: pressTexts(stream, typedIds), target: FT.presses.ofTarget(presented, macros) };
     var flags = flagStream(stream);
     var flaggedIdx = [];
     var transcribed = '';
@@ -331,6 +343,12 @@
       targets: firstAttempts(analyses, weight, target, stream, equivalence.canon),
       presses: presses,
     };
+  }
+  // The characters of each typed press, by press id.
+  function pressTexts(stream, ids) {
+    var text = [];
+    ids.forEach(function (id, i) { if (id != null) text[id] = (text[id] || '') + stream[i].ch; });
+    return text;
   }
   // The same event found in several alignments is one event, weighted by
   // their share.

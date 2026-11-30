@@ -113,6 +113,16 @@ test('the trainer confirms a slip pair once it recurs in a second session', () =
   assert.deepEqual(confirmed(), ['hn']);
 });
 
+test('slips typed in speed bursts are counted, but confirm no slip pair', () => {
+  const tr = FT.trainer.create({ seed: 4 });
+  for (const day of [1, 2]) {   // a relaxed exercise starts each session
+    simulate(tr, 50, Date.UTC(2026, 0, day));
+    simulate(tr, 150, Date.UTC(2026, 0, day, 1), { err: true, type: 'bursts' });
+  }
+  assert.ok(tr.substitutions({ minOpp: 1 }).find((r) => r.expected + r.actual === 'hn').count > 0);
+  assert.deepEqual(plain(tr.confirmedPairs()), []);
+});
+
 test('the trainer reports premature slips apart', () => {
   const tr = FT.trainer.create({ seed: 4 });
   const s = FT.session.create(['sun', 'sun']);

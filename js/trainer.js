@@ -197,7 +197,9 @@
         model.ingest(m.tm.records, { session: session, day: raw.day, late: m.late });
         outcome.stageChanges = model.endSession({ session: session, day: raw.day });
       }
-      if (feeds(raw.type, 'substitutions')) subs.ingest(m.analyses, { equivalence: m.options.equivalence, exercise: raw.type, session: session, t: raw.startedAt });
+      if (feeds(raw.type, 'substitutions')) subs.ingest(m.analyses, {
+        equivalence: m.options.equivalence, exercise: raw.type, session: session, t: raw.startedAt, confirms: feeds(raw.type, 'slipEvidence'),
+      });
       if (feeds(raw.type, 'burstTarget') && raw.rounds) outcome.rounds = bursts.apply(m.words, m.analyses, raw.rounds, history, raw.startedAt);
       if (feeds(raw.type, 'difficulty')) {
         outcome.difficulty = difficulty.update(Object.assign(FT.difficulty.evidence(m.words, m.analyses, corpus.rankOf), {
@@ -238,6 +240,7 @@
       evaluate: function () { return model.evaluate({ day: FT.days.number(now()) }); },
       substitutions: function (o) { return subs.matrix(o); },
       prematureSlips: function (o) { return subs.premature(o); },
+      slipsApart: function (o) { return subs.apart(o); },
       confirmedPairs: function () { return subs.confirmedPairs(); },
       swaps: function (o) { return subs.swaps(o); },
       difficulty: difficulty, model: model, corpus: corpus,

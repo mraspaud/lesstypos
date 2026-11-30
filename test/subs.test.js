@@ -10,10 +10,12 @@ const { stream } = require('./helpers/typing');
 
 const FT = load();
 // pairs: [target, typed]; macros: the multi-letter keys declared.
-function feed(subs, pairs, { session = 1, macros = [] } = {}) {
-  subs.ingest(pairs.map(([p, s]) => FT.align.analyzeWord(p + ' ', stream(s + ' '), { macros })), { exercise: 'relaxed', session, t: 0 });
+// confirms: false for typing whose slips confirm nothing (speed bursts).
+function feed(subs, pairs, { session = 1, macros = [], confirms } = {}) {
+  subs.ingest(pairs.map(([p, s]) => FT.align.analyzeWord(p + ' ', stream(s + ' '), { macros })), { exercise: 'relaxed', session, t: 0, confirms });
 }
 const pair = (subs, expected, actual) => subs.matrix({ minOpp: 1 }).find((r) => r.expected === expected && r.actual === actual);
+const apart = (subs) => plain(subs.apart({ minOpp: 1 }).map((r) => [r.kind, r.expected, r.actual, r.count]));
 
 test('substitution rate is count over opportunities of the expected character', () => {
   const s = FT.subs.create();
@@ -91,6 +93,54 @@ test('a slip on a multi-letter key is counted once, for that key', () => {
   assert.equal(pair(s, 't', 'd'), undefined);
 });
 
+// Functionality: the typed press decides what was typed for an intended key.
+// A multi-letter press is one key, also on the typed side.
+test('a multi-letter press typed for another key is one slip, typed as that key', () => {
+  const s = FT.subs.create();
+  feed(s, [['the', '[qu]e']], { macros: ['th', 'qu'] });
+  assert.deepEqual(plain(s.matrix({ minOpp: 1 }).map((r) => [r.expected, r.actual, r.count])), [['th', 'qu', 1]]);
+});
+
+test('a th press where t was due is one slip of the t key, corrected or not', () => {
+  for (const typed of ['[th]ea', '[th]<<tea']) {
+    const s = FT.subs.create();
+    feed(s, [['tea', typed]], { macros: ['th'] });
+    assert.deepEqual(plain(s.matrix({ minOpp: 1 }).map((r) => [r.expected, r.actual, r.count, r.opportunities])), [['t', 'th', 1, 1]], typed);
+  }
+});
+
+// Functionality: slips of capitals, of punctuation and other non-letters, and
+// of the separators are classed apart from the finger confusions, in a group
+// of their own that confirms nothing.
+test('a letter in the wrong case is a case slip, apart from the finger confusions', () => {
+  const s = FT.subs.create();
+  feed(s, [['Sun', 'sun'], ['The', '[th]e'], ['The', 'the']], { macros: ['th'] });
+  assert.deepEqual(apart(s), [['case', 'Th', 'th', 2], ['case', 'S', 's', 1]]);
+  assert.equal(s.matrix({ minOpp: 1 }).length, 0);
+});
+
+test('slips of punctuation and other non-letters are classed apart', () => {
+  const s = FT.subs.create();
+  feed(s, [['end.', 'end,'], ["don't", 'don"t'], ['b2', 'b3']]);
+  assert.deepEqual(apart(s).sort(), [['symbol', "'", '"', 1], ['symbol', '.', ',', 1], ['symbol', '2', '3', 1]]);
+  assert.equal(s.matrix({ minOpp: 1 }).length, 0);
+});
+
+test('a separator typed for a letter is a separator slip, not a letter typed early', () => {
+  const s = FT.subs.create();
+  feed(s, [['sun', 's n']]);
+  assert.deepEqual(apart(s), [['separator', 'u', ' ', 1]]);
+  assert.equal(s.premature({ minOpp: 1 }).length, 0);
+  assert.equal(s.matrix({ minOpp: 1 }).length, 0);
+});
+
+test('slips classed apart are never confirmed', () => {
+  const s = FT.subs.create();
+  feedSessions(s, [typedTimes(10, 'Sun', 'sun'), typedTimes(10, 'Sun', 'sun')]);
+  assert.equal(s.apart({ minOpp: 1 })[0].count, 20);
+  assert.equal(s.confirmedPairs().length, 0);
+});
+
 // Functionality: a letter typed early (premature: it comes later in the word)
 // is a sequencing error, reported apart from the finger confusions.
 test('premature slips are reported apart from finger confusions', () => {
@@ -153,6 +203,19 @@ test('a slip pair credibly above the base rate by less than it takes to matter i
   const row = pair(s, 'e', 'i');
   assert.ok(row.pAbove > 0.95);
   assert.equal(row.confirmed, false);
+});
+
+// Functionality: slips in speed bursts are counted, but confirm nothing
+// (user decision).
+test('slips typed in speed bursts are counted but confirm nothing', () => {
+  const s = FT.subs.create();
+  [1, 2].forEach((session) => feed(s, oneSessionOfEat(), { session, confirms: false }));
+  const row = pair(s, 'e', 'i');
+  assert.equal(row.count, 10);
+  assert.equal(row.opportunities, 100);
+  assert.equal(row.confirmed, false);
+  [3, 4].forEach((session) => feed(s, oneSessionOfEat(), { session }));
+  assert.equal(pair(s, 'e', 'i').confirmed, true);
 });
 
 test('loading stored statistics leaves the stored object untouched', () => {
