@@ -11,8 +11,9 @@
   function viewSequences() { U.screen('insights/focus', { render: renderSequences }); }
   function renderSequences() {
     var t = app.trainer, evaluation = t.evaluate(), all = evaluation.all, ctxs = t.model.state().contexts;
-    var priority = {};
-    t.targets().forEach(function (target) { priority[target.key] = target.priority; });
+    var targets = t.targets(), trainedAt = {};
+    targets.forEach(function (target, i) { trainedAt[target.key] = i; });
+    var trainingOrder = function (k) { return k in trainedAt ? trainedAt[k] : targets.length; };
     var keys = Object.keys(all);
     var counts = { insufficient: 0 };
     keys.forEach(function (k) { if (all[k].state === 'insufficient') counts.insufficient++; });
@@ -23,11 +24,11 @@
       return c.state !== 'insufficient' && c.state !== 'redundant';
     });
     rows.sort(function (a, b) {
-      if (seqTab === 'focus') return (priority[b] || 0) - (priority[a] || 0) || all[b].latRel - all[a].latRel;
+      if (seqTab === 'focus') return trainingOrder(a) - trainingOrder(b) || all[b].latRel - all[a].latRel;
       return all[b].n - all[a].n;
     });
     var shown = rows.slice(0, 200);
-    var top = t.targets().slice(0, FOCUS_TOP);
+    var top = targets.slice(0, FOCUS_TOP);
     var html = '<section class="stack">' + U.sectionHead('insights') +
       (top.length
         ? '<p class="muted">What LessTypos is training now, most useful first. These sequences appear inside ordinary words in your exercises.</p>' +

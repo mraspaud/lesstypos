@@ -54,6 +54,24 @@ export default async function insights() {
     if (shots) await page.screenshot({ path: shots + '/sequences.png', fullPage: true });
   });
 
+  await step('the focus table lists the sequences in training in the order they are trained', async () => {
+    await page.keyboard.press('q');
+    if (!(await page.locator('#allseq[open]').count())) await page.locator('#allseq > summary').click();
+    await page.getByRole('button', { name: 'Focus list' }).click();
+    // trained in another order than their priorities: the reverse of it
+    const trained = await page.evaluate(() => {
+      const t = window.FT.ui.app.trainer, real = t.targets;
+      const reversed = real().slice().reverse();
+      t.targets = () => reversed;
+      window.FT.ui.redraw();
+      t.targets = real;
+      return reversed.map((x) => x.key);
+    });
+    assert.ok(trained.length >= 2, String(trained));
+    const rows = await page.locator('#allseq tr[data-key]').evaluateAll((trs) => trs.map((tr) => tr.dataset.key));
+    assert.deepEqual(rows.filter((k) => trained.includes(k)), trained);
+  });
+
   await step('rows of Sequences and Errors open with the keyboard, with j/k and with the arrows', async () => {
     for (const [down, up] of [['j', 'k'], ['ArrowDown', 'ArrowUp']]) {
       await page.keyboard.press('q');
