@@ -281,6 +281,30 @@ test('targeted practice takes its contrast words within the reach of the vocabul
   assert.ok(highestRank(2000) >= 1000, String(highestRank(2000)));
 });
 
+// A trainer with a slip pair confirmed both in capitals and in lowercase
+// (y typed as x), on the third day.
+function withCaseVariants(y, x) {
+  const tr = FT.trainer.create({ seed: 4, now: () => START + 2 * DAY });
+  const typing = recurring([[y.toUpperCase() + 'ip', x.toUpperCase() + 'ip'], [y + 'ip', x + 'ip']]);
+  [0, 1].forEach((d) => finishTyped(FT, tr, typing, 'relaxed', START + d * DAY));
+  assert.deepEqual(plain(tr.confirmedPairs().map((r) => r.expected + r.actual)).sort(), [(y + x).toUpperCase(), y + x].sort());
+  return tr;
+}
+
+test('a slip pair confirmed in capitals and in lowercase is one contrast pair, with one set of words, named once on the card', () => {
+  assert.deepEqual([FT.effect.waits(FT.effect.itemKey.pair('s', 'c')), FT.effect.waits(FT.effect.itemKey.pair('S', 'C'))], [false, false]);
+  const ex = withCaseVariants('s', 'c').newExercise({ type: 'targeted' });
+  assert.deepEqual(plain(ex.contrast), [{ intended: 's', typed: 'c' }]);
+  assert.equal(FT.exercises.instructions('targeted', {}, ex).counts.split('c for s').length, 2);
+});
+
+test('a waiting slip pair gets no contrast words, even when its variant in capitals trains', () => {
+  assert.deepEqual([FT.effect.waits(FT.effect.itemKey.pair('t', 'd')), FT.effect.waits(FT.effect.itemKey.pair('T', 'D'))], [true, false]);
+  const ex = withCaseVariants('t', 'd').newExercise({ type: 'targeted' });
+  assert.deepEqual(contrastIn(ex), []);
+  assert.deepEqual(plain(ex.contrast), []);
+});
+
 test('contrast words come in targeted practice only: not in relaxed practice, the warm-up or an exercise of sequences you chose', () => {
   const tr = withConfirmedPairs();
   for (const o of [{ type: 'relaxed' }, { type: 'warmup' }, { type: 'bursts' }, { type: 'targeted', pinned: ['th'] }]) {

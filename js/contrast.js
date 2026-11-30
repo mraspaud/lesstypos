@@ -34,12 +34,31 @@
     return function (word) { return word.indexOf("'") >= 0 || !!excluded[word]; };
   }
 
+  // A slip pair as its contrast words train it: in lowercase, as the corpus
+  // is, so T typed as D and t typed as d (two pairs in FT.subs) are one.
+  function fold(pair) { return { intended: pair.expected.toLowerCase(), typed: pair.actual.toLowerCase() }; }
+  // The contrast pairs of the confirmed slip pairs (FT.subs) in training:
+  // one per folded pair, with the examples of all its variants, and none
+  // while any variant waits its turn (waits(pair), FT.effect), so the
+  // waiting list stays a control. Returns [{ expected, actual, examples }].
+  function inTraining(confirmed, waits) {
+    var folded = {}, keys = [];
+    confirmed.forEach(function (r) {
+      var f = fold(r), key = f.intended + '\u0000' + f.typed;
+      if (!folded[key]) { keys.push(key); folded[key] = { expected: f.intended, actual: f.typed, examples: [], waits: false }; }
+      folded[key].examples = folded[key].examples.concat(r.examples || []);
+      folded[key].waits = folded[key].waits || waits(r);
+    });
+    return keys.map(function (k) { return folded[k]; }).filter(function (p) { return !p.waits; })
+      .map(function (p) { return { expected: p.expected, actual: p.actual, examples: p.examples }; });
+  }
+
   // pair: a confirmed pair ({ expected, actual, examples }, FT.subs);
   // opts.frontier: the vocabulary's (FT.difficulty), if known (otherwise
   // the reach is RANKS). Returns { intended, typed, words: [{ word,
   // partners (the words it differs from only at the slip), rank }] }.
   function wordsFor(corpus, pair, opts) {
-    var intended = pair.expected.toLowerCase(), typed = pair.actual.toLowerCase();
+    var intended = fold(pair).intended, typed = fold(pair).typed;
     var words = [], byWord = {};
     function add(word) {
       if (!byWord[word]) words.push(byWord[word] = { word: word, partners: [], rank: corpus.rankOf(word) });
@@ -80,5 +99,5 @@
     return (before + context.slice(open + 1, close) + after).replace(/\s/g, ' ');
   }
 
-  FT.contrast = { wordsFor: wordsFor, RANKS: RANKS, MIN_PAIRS: MIN_PAIRS };
+  FT.contrast = { fold: fold, inTraining: inTraining, wordsFor: wordsFor, RANKS: RANKS, MIN_PAIRS: MIN_PAIRS };
 })(globalThis.FT);

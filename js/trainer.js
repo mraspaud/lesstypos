@@ -60,11 +60,11 @@
         trainingTargets: function () { return targets(o.run); }, contrastPairs: contrastPairs,
       }, o);
     }
-    // The confirmed slip pairs in training: not those waiting their turn
-    // (FT.effect), which get no contrast words.
+    // The contrast pairs of the confirmed slip pairs in training
+    // (FT.contrast): those waiting their turn (FT.effect) get no contrast words.
     function contrastPairs() {
       var waiting = effect.waitingNow(FT.days.number(now()));
-      return subs.confirmedPairs().filter(function (r) { return waiting.indexOf(FT.effect.itemKey.pair(r.expected, r.actual)) < 0; });
+      return FT.contrast.inTraining(subs.confirmedPairs(), function (r) { return waiting.indexOf(FT.effect.itemKey.pair(r.expected, r.actual)) >= 0; });
     }
 
     // The raw record of an exercise (its identity fixed here); processing it

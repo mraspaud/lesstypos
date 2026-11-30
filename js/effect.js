@@ -102,8 +102,9 @@
     if (item.kind === 'sequence') return ((seen.sequences || {})[item.key] || [0, 0, 0, 0]).slice();
     return [seen.presses[item.expected] || 0, seen.slips[keyOf(item)] || 0];
   }
-  // Contrast words are in lowercase, as the corpus (FT.contrast).
-  function contrastKey(pair) { return itemKey.pair(pair.expected.toLowerCase(), pair.actual.toLowerCase()); }
+  // The contrast pair that trains a slip pair (FT.contrast.fold), as its
+  // contrast words name it.
+  function contrastKey(pair) { var f = FT.contrast.fold(pair); return itemKey.pair(f.intended, f.typed); }
   function keyOf(item) { return item.kind === 'sequence' ? itemKey.sequence(item.key) : itemKey.pair(item.expected, item.actual); }
   function within(day, item) { return day >= item.day && day < item.day + WAITING_DAYS; }
 
