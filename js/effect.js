@@ -4,15 +4,16 @@
 // WAITING_DAYS before it is trained (user decision: half, two weeks), and the
 // change of the trained items is compared with the change of the waiting
 // ones over the same days. Items: sequences with more errors or slower (the
-// focus list trains both), and slip pairs once they get practice of their own.
+// focus list trains both), and confirmed slip pairs (trained with contrast
+// words, FT.contrast).
 (function (FT) {
   'use strict';
   var WAITING_DAYS = 14;
   // The waiting list an exercise is stamped with (FT.trainer's record): only
   // stamped exercises draw for it or enrol an item, so what was in training
-  // before it keeps training. 1: sequences; slip pairs from PAIRS_FROM, once
-  // contrast training gives them practice of their own.
-  var WAITING_LIST = 1, PAIRS_FROM = 2;
+  // before it keeps training. 1: sequences; slip pairs from PAIRS_FROM, when
+  // contrast words gave them practice of their own.
+  var WAITING_LIST = 2, PAIRS_FROM = 2;
   // The kinds of item the waiting list enrols now.
   var KINDS = WAITING_LIST >= PAIRS_FROM ? ['sequence', 'pair'] : ['sequence'];
 
@@ -39,13 +40,20 @@
   // of a sequence's evidence (FT.evidence).
   function measuredRecord(r) { return measuredSource(r.source); }
 
+  // The sources of the words chosen to practise a training target.
+  var CHOSEN_SOURCES = ['target', 'maintenance'];
+
   // What an exercise shows beside its sequences (which the model's evidence
   // measures): m: { words, analyses, options (the analysis options) }.
   // Returns { presses: { intended key: presses }, slips: { pair item key:
-  // slips }, both in measured words, targeted: { sequence: words chosen for it } }.
+  // slips }, both in measured words, targeted: { sequence: words chosen for
+  // it }, practisedPresses: { intended key: presses in chosen words } }.
   function tally(m) {
-    var measured = m.analyses.filter(function (an, i) { return !!m.words[i].meta && measuredSource(m.words[i].meta.source); });
-    return Object.assign({ targeted: targetedWords(m.words) }, slipTally(measured, m.options));
+    var from = function (sources) {
+      return m.analyses.filter(function (an, i) { return !!m.words[i].meta && sources.indexOf(m.words[i].meta.source) >= 0; });
+    };
+    return Object.assign({ targeted: targetedWords(m.words), practisedPresses: slipTally(from(CHOSEN_SOURCES), m.options).presses },
+      slipTally(from(MEASURED_SOURCES), m.options));
   }
   function targetedWords(words) {
     var out = {};
@@ -116,20 +124,21 @@
 
     // One exercise, on its day: seen: { sequences (its measured split) and
     // practice (keystrokes in chosen words), both FT.evidence's, and tally's
-    // presses, slips and targeted }. Its presses and slips are kept for the
+    // presses, slips, targeted and practisedPresses }. A slip pair's practice
+    // is the presses of its intended key in chosen words. Its presses and slips are kept for the
     // slip pairs confirmed later, and it counts after the items in their
     // period. A waiting sequence chosen by the typist in its period (pinned)
     // is marked practised: it stays in the comparison as drawn (intention to
     // treat), and the report counts it.
     function observe(seen, day) {
-      var targeted = seen.targeted || {}, practice = seen.practice || {};
+      var targeted = seen.targeted || {}, practice = seen.practice || {}, practisedPresses = seen.practisedPresses || {};
       addInto(st.recent[day] || (st.recent[day] = emptyDay()), seen);
       Object.keys(st.recent).forEach(function (d) { if (+d <= day - WAITING_DAYS) delete st.recent[d]; });
       Object.keys(st.items).forEach(function (k) {
         var item = st.items[k];
         if (!within(day, item)) return;
         item.after = sum(item.after, seenOf(item, seen)).map(round);
-        if (item.kind !== 'sequence') return;
+        if (item.kind !== 'sequence') { item.practice += practisedPresses[item.expected] || 0; return; }
         item.practice += practice[item.key] || 0;
         if (item.waits && targeted[item.key]) item.practised = true;
       });
@@ -144,7 +153,7 @@
       var item = Object.assign({}, spec, { day: day, waits: !!drawnToWait });
       item.before = beforeOf(item, day - WAITING_DAYS, day);
       item.after = item.before.map(function () { return 0; });
-      if (item.kind === 'sequence') item.practice = 0;
+      item.practice = 0;
       return (st.items[key] = item);
     }
     function beforeOf(item, from, to) {
@@ -171,14 +180,14 @@
     function comparison(m, over) {
       var counted = over.filter(function (item) { return measuredOn(m, item); });
       // Each side: its items' changes, how many the typist practised by
-      // choice, and their mean keystrokes in chosen words (a manipulation
+      // choice, and their mean practice in chosen words (a manipulation
       // check: training should give the trained side far more).
       var arm = function (waiting) {
         var items = counted.filter(function (item) { return item.waits === waiting; });
         var changes = items.map(function (item) { return m.value(item.after) - m.value(item.before); });
         return { n: changes.length, change: FT.stats.mean(changes), changes: changes,
           practised: items.filter(function (item) { return item.practised; }).length,
-          practice: m.kind === 'sequence' ? FT.stats.mean(items.map(function (item) { return item.practice; })) : null };
+          practice: FT.stats.mean(items.map(function (item) { return item.practice; })) };
       };
       var trained = arm(false), waiting = arm(true), enough = trained.n >= MIN_EACH && waiting.n >= MIN_EACH;
       return { measure: m.measure, kind: m.kind, trained: trained, waiting: waiting, enough: enough,

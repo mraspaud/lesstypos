@@ -283,13 +283,18 @@ async function effectMeasure() {
     assert.match(await page.locator('#effectabout').textContent(), /design choice/);
   });
 
-  await step('with 15 items over on each side, it shows the change of each side, the difference in change with its interval, the practice of each side and the waiting items practised by you; no slip pairs yet', async () => {
+  await step('with 15 items over on each side, it shows the change of each side, the difference in change with its interval, the practice of each side and the waiting items practised by you, for sequences and slip pairs', async () => {
     await page.evaluate(() => {
       const FT = window.FT, app = FT.ui.app, today = FT.days.number(Date.now()), profile = JSON.parse(JSON.stringify(app.trainer.profile()));
       const items = {};
       ['ab', 'cd', 'ef', 'gh', 'ij', 'kl', 'mn', 'op', 'qr', 'st', 'uv', 'wx', 'yz', 'ba', 'dc'].forEach((key, i) => {
         items['sequence:' + key] = { kind: 'sequence', key, reasons: ['errors'], day: today - 20, waits: false, before: [100, 20, 0, 0], after: [100, 9 + (i % 3), 0, 0], practice: 120 };
         items['sequence:' + key + key] = { kind: 'sequence', key: key + key, reasons: ['errors'], day: today - 20, waits: true, before: [100, 20, 0, 0], after: [100, 18 + (i % 3), 0, 0], practice: i < 2 ? 30 : 0, practised: i < 2 };
+        const pair = (actual, waits, after, practice) => {
+          items[FT.effect.itemKey.pair(key[0], actual)] = { kind: 'pair', expected: key[0], actual, day: today - 20, waits, before: [100, 5], after: [100, after + (i % 3)], practice };
+        };
+        pair('1', false, 2, 200);
+        pair('2', true, 3, 0);
       });
       profile.effect = { recent: {}, items };
       app.trainer = FT.trainer.create({ profile, settings: app.trainerSettings });
@@ -300,9 +305,11 @@ async function effectMeasure() {
     const cells = await row.locator('td').allTextContents();
     assert.deepEqual([cells[1], cells[2], cells[3], cells[5]], ['15 / 15 (2 practised by you)', '−10.00 pts', '−1.00 pts', '120 / 4']);
     assert.match(cells[4], /^−9\.00 pts \(−[\d.]+ to −[\d.]+ pts\)$/);
-    assert.equal(await page.locator('#effect tr', { hasText: 'Slip pairs' }).count(), 0);   // until slip pairs get practice of their own
+    const pairCells = await page.locator('#effect tr', { hasText: 'Slip pairs' }).locator('td').allTextContents();
+    assert.deepEqual([pairCells[1], pairCells[2], pairCells[3], pairCells[5]], ['15 / 15', '−2.00 pts', '−1.00 pts', '200 / 0']);
+    assert.match(pairCells[4], /^−1\.00 pts \(−[\d.]+ to −[\d.]+ pts\)$/);
     assert.match(await page.locator('#effect tr', { hasText: 'Sequences: time' }).textContent(), /not enough data yet/);
-    assert.match(await page.locator('#effect').textContent(), /30 items: 15 trained, 15 drawn to wait/);
+    assert.match(await page.locator('#effect').textContent(), /60 items: 30 trained, 30 drawn to wait/);
     if (shots) await page.screenshot({ path: shots + '/effect.png', fullPage: true });
   });
 

@@ -134,16 +134,19 @@ test('no predictable alternation: the next contrast word holds y or x as it come
 });
 
 // ---------- in targeted practice ----------
-// Two days of typing that confirm e typed as i and o as u (test/helpers/slips.js).
+// Two days of typing that confirm c typed for s, a pair the waiting list
+// trains at once, and u for o, one it draws to wait (test/helpers/slips.js).
 const { typedWords, typeCorrectly } = require('./helpers/typing');
-const { recurringSlips } = require('./helpers/slips');
+const { recurring } = require('./helpers/slips');
 const DAY = 864e5, START = Date.UTC(2026, 0, 1);
+const TRAINED = FT.effect.itemKey.pair('s', 'c'), WAITING = FT.effect.itemKey.pair('o', 'u');
 function typeRecurringSlips(tr, t0) {
-  const pairs = recurringSlips();
+  const pairs = recurring([['sat', 'cat'], ['dog', 'dug']]);
   const words = typedWords(FT, pairs.map(([w]) => w), pairs.map(([, typed]) => typed + ' ').join(''), { at: t0 + 120 });
   return tr.finish({ type: 'relaxed', startedAt: t0, durationMs: words[words.length - 1].tEnd - t0, words, keys: [] }).raw;
 }
-// A trainer with e->i and o->u confirmed, on `today` (days after the start).
+// A trainer with both pairs confirmed on the second day, on `today` (days
+// after the first); rebuilt from exercises stamped with `waitingList`, if given.
 function withConfirmedPairs({ today = 2, waitingList = null } = {}) {
   const now = () => START + today * DAY;
   const tr = FT.trainer.create({ seed: 4, now });
@@ -154,13 +157,19 @@ function withConfirmedPairs({ today = 2, waitingList = null } = {}) {
 const pairNames = (list) => plain(list.map((p) => p.intended + p.typed)).sort();
 const contrastIn = (ex) => plain(ex.words.filter((w) => w.contrast));
 
-test('targeted practice includes contrast words for each confirmed slip pair, and says which pairs', () => {
-  const tr = withConfirmedPairs();
-  assert.deepEqual(plain(tr.confirmedPairs().map((r) => r.expected + r.actual)), ['ei', 'ou']);
-  const ex = tr.newExercise({ type: 'targeted' });
-  assert.deepEqual(pairNames(ex.contrast), ['ei', 'ou']);
-  assert.deepEqual([...new Set(contrastIn(ex).map((w) => w.contrast.intended + w.contrast.typed))].sort(), ['ei', 'ou']);
-  assert.ok(contrastIn(ex).every((w) => w.source === 'target'));
+test('the waiting list trains c for s at once and draws u for o to wait', () => {
+  assert.deepEqual([FT.effect.waits(TRAINED), FT.effect.waits(WAITING)], [false, true]);
+  assert.deepEqual(plain(withConfirmedPairs().confirmedPairs().map((r) => r.expected + r.actual)).sort(), ['ou', 'sc']);
+});
+
+test('targeted practice includes contrast words for each confirmed slip pair in training, and says which pairs', () => {
+  const ex = withConfirmedPairs().newExercise({ type: 'targeted' });
+  assert.deepEqual(pairNames(ex.contrast), ['sc']);
+  assert.ok(contrastIn(ex).length > 0);
+  contrastIn(ex).forEach((w) => {
+    assert.equal(w.source, 'target');
+    assert.deepEqual(w.contrast, { intended: 's', typed: 'c' });
+  });
   assert.equal(ex.noTargets, false);
 });
 
@@ -174,13 +183,14 @@ test('contrast words come in targeted practice only: not in relaxed practice, th
 });
 
 test('a slip pair waiting its turn gets no contrast words until its wait is over', () => {
-  const key = (e, a) => FT.effect.itemKey.pair(e, a);
-  assert.ok(FT.effect.waits(key('e', 'i')) && FT.effect.waits(key('o', 'u')));   // as the waiting list draws them
-  const waiting = withConfirmedPairs({ waitingList: FT.effect.PAIRS_FROM });
-  assert.deepEqual(contrastIn(waiting.newExercise({ type: 'targeted' })), []);
-  assert.deepEqual(plain(waiting.newExercise({ type: 'targeted' }).contrast), []);
-  const over = withConfirmedPairs({ waitingList: FT.effect.PAIRS_FROM, today: 1 + FT.effect.WAITING_DAYS });
-  assert.deepEqual(pairNames(over.newExercise({ type: 'targeted' }).contrast), ['ei', 'ou']);
+  assert.deepEqual(pairNames(withConfirmedPairs({ today: FT.effect.WAITING_DAYS }).newExercise({ type: 'targeted' }).contrast), ['sc']);
+  assert.deepEqual(pairNames(withConfirmedPairs({ today: 1 + FT.effect.WAITING_DAYS }).newExercise({ type: 'targeted' }).contrast), ['ou', 'sc']);
+});
+
+test('a pair confirmed before slip pairs joined the waiting list gets contrast words only if the waiting list will train it', () => {
+  const before = withConfirmedPairs({ waitingList: FT.effect.PAIRS_FROM - 1 });
+  assert.deepEqual(plain(Object.values(before.profile().effect.items).filter((i) => i.kind === 'pair')), []);
+  assert.deepEqual(pairNames(before.newExercise({ type: 'targeted' }).contrast), ['sc']);
 });
 
 test('a typed contrast word keeps its pair in the raw record', () => {
@@ -189,5 +199,5 @@ test('a typed contrast word keeps its pair in the raw record', () => {
   const raw = tr.finish({ type: 'targeted', startedAt: START + 2 * DAY, durationMs: 60e3, words, keys: [] }).raw;
   const kept = raw.words.filter((w) => w.meta.contrast);
   assert.ok(kept.length > 0);
-  kept.forEach((w) => assert.deepEqual(plain(w.meta), { source: 'target', contrast: plain(ex.words.find((x) => x.word === w.target && x.contrast).contrast) }));
+  kept.forEach((w) => assert.deepEqual(plain(w.meta), { source: 'target', contrast: { intended: 's', typed: 'c' } }));
 });

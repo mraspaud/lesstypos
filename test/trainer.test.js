@@ -162,7 +162,7 @@ const stagesOf = (tr) => Object.entries(tr.model.state().contexts).filter(([, c]
 
 test('each new exercise is stamped with the waiting list it may draw for', () => {
   const { raws } = trainedWithSlips(2);
-  assert.equal(FT.effect.WAITING_LIST, 1);
+  assert.equal(FT.effect.WAITING_LIST, 2);
   raws.forEach((r) => assert.equal(r.waitingList, FT.effect.WAITING_LIST));
 });
 
@@ -181,15 +181,22 @@ test('a sequence seen before the stamp and confirmed after it is drawn and enrol
   stages.forEach(([k, name]) => assert.equal(items[itemOf.sequence(k)].waits, name === 'waiting', k));
 });
 
-test('a confirmed slip pair is not enrolled until the waiting list includes slip pairs, then once, on the day it was confirmed', () => {
+test('a confirmed slip pair is enrolled once, on the day it was confirmed, waiting as the waiting list draws it', () => {
+  const tr = FT.trainer.create({ seed: 4 });
+  [1, 2, 3].forEach((d) => typeRecurringSlips(tr, 'relaxed', Date.UTC(2026, 0, d)));
+  const items = tr.profile().effect.items;
+  for (const key of [itemOf.pair('e', 'i'), itemOf.pair('o', 'u')]) {
+    assert.equal(items[key].day, FT.days.number(Date.UTC(2026, 0, 2)), key);
+    assert.equal(items[key].waits, FT.effect.waits(key), key);
+  }
+});
+
+test('exercises stamped before slip pairs joined the waiting list enrol no slip pair', () => {
   const tr = FT.trainer.create({ seed: 4 });
   const raws = [1, 2, 3].map((d) => typeRecurringSlips(tr, 'relaxed', Date.UTC(2026, 0, d)).raw);
-  const pairs = (t) => Object.values(t.profile().effect.items).filter((i) => i.kind === 'pair');
-  assert.deepEqual(plain(pairs(tr)), []);
-  const withPairs = FT.trainer.rebuild(raws.map((r) => ({ ...r, waitingList: FT.effect.PAIRS_FROM })), { seed: 4 });
-  const items = withPairs.profile().effect.items;
-  assert.equal(items[itemOf.pair('e', 'i')].day, FT.days.number(Date.UTC(2026, 0, 2)));
-  assert.equal(items[itemOf.pair('o', 'u')].day, FT.days.number(Date.UTC(2026, 0, 2)));
+  const rebuilt = FT.trainer.rebuild(raws.map((r) => ({ ...r, waitingList: FT.effect.PAIRS_FROM - 1 })), { seed: 4 });
+  assert.ok(rebuilt.confirmedPairs().length > 0);
+  assert.deepEqual(plain(Object.values(rebuilt.profile().effect.items).filter((i) => i.kind === 'pair')), []);
 });
 
 test('a sequence’s days before are what the evidence measured of it in the two weeks up to and with its confirmation', () => {

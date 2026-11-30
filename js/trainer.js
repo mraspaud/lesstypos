@@ -61,10 +61,15 @@
       }, o);
     }
     // The confirmed slip pairs in training: not those waiting their turn
-    // (FT.effect), which get no contrast words.
+    // (FT.effect), which get no contrast words. A pair confirmed before slip
+    // pairs joined the waiting list is enrolled by the next exercise, so it
+    // waits already as the waiting list will draw it.
     function contrastPairs() {
-      var waiting = effect.waitingNow(FT.days.number(now()));
-      return subs.confirmedPairs().filter(function (r) { return waiting.indexOf(FT.effect.itemKey.pair(r.expected, r.actual)) < 0; });
+      var waiting = effect.waitingNow(FT.days.number(now())), enrolled = effect.items();
+      return subs.confirmedPairs().filter(function (r) {
+        var key = FT.effect.itemKey.pair(r.expected, r.actual);
+        return enrolled[key] ? waiting.indexOf(key) < 0 : !FT.effect.waits(key);
+      });
     }
 
     // The raw record of an exercise (its identity fixed here); processing it

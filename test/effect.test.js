@@ -25,8 +25,9 @@ test('whether an item waits depends on its key only, so a rebuild draws the same
   assert.deepEqual(keys.map((k) => again.effect.waits(k)), keys.map((k) => FT.effect.waits(k)));
 });
 
-test('the waiting list enrols sequences only, so far: slip pairs wait for contrast training', () => {
-  assert.deepEqual([...FT.effect.KINDS], ['sequence']);
+test('the waiting list enrols sequences and, now that contrast words train them, slip pairs', () => {
+  assert.equal(FT.effect.WAITING_LIST, FT.effect.PAIRS_FROM);
+  assert.deepEqual([...FT.effect.KINDS], ['sequence', 'pair']);
   assert.deepEqual([...FT.effect.create().report(0).measures.map((m) => m.kind)], ['sequence', 'sequence', 'pair']);
 });
 
@@ -55,6 +56,11 @@ test('an exercise’s slips are measured on the words the trainer did not choose
 test('a keystroke is measured when it was typed in a measured word', () => {
   assert.deepEqual(['random', 'frontier', 'prose', 'target', 'maintenance', null].map((source) => FT.effect.measuredRecord({ source })),
     [true, true, true, false, false, false]);
+});
+
+test('an exercise counts the presses of each key in the words chosen to practise something', () => {
+  const seen = exercise([['cat', 'target'], ['tan', 'maintenance'], ['cat', 'random'], ['at', 'prose']], 'cat tan cat at ');
+  assert.deepEqual({ ...seen.practisedPresses }, { c: 1, a: 2, t: 2, n: 1, ' ': 2 });
 });
 
 test('an exercise counts the words chosen for each sequence', () => {
@@ -194,6 +200,20 @@ test('each side shows how much its items were practised: their keystrokes in cho
   const errors = measureNamed(effect.report(1 + DAYS), 'errors');
   assert.equal(errors.trained.practice, 30);
   assert.equal(errors.waiting.practice, 1);
+});
+
+test('a slip pair’s practice is the presses of its intended key in chosen words over its period, per item', () => {
+  const effect = effectMeasure(), measured = { presses: { t: 40, l: 40 }, slips: {} };
+  const enrol = (expected, waits) => effect.enrol({ kind: 'pair', expected, actual: 'z' }, 1, waits);
+  effect.observe(measured, 0);
+  enrol('t', false); enrol('l', false); enrol('s', true);
+  effect.observe({ ...measured, practisedPresses: { t: 30, l: 10, s: 4 } }, 5);
+  effect.observe({ ...measured, practisedPresses: { t: 30 } }, 1 + DAYS);   // after the period
+  const practice = (expected) => effect.items()[FT.effect.itemKey.pair(expected, 'z')].practice;
+  assert.deepEqual([practice('t'), practice('l'), practice('s')], [30, 10, 4]);
+  const slips = measureNamed(effect.report(1 + DAYS), 'slips');
+  assert.equal(slips.trained.n, 2);
+  assert.equal(slips.trained.practice, 20);
 });
 
 test('errors are compared on the sequences confirmed for errors, time on those confirmed as slower; one confirmed for both counts in both', () => {
