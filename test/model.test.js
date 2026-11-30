@@ -257,6 +257,13 @@ test('among thousands of noisy contexts, an error-prone trigram is still flagged
   assert.ok(weakKeys(m).includes('str'), JSON.stringify(m.explain('str', { day: NOISE_SESSIONS })));
 });
 
+test('a trigram ×1.2 slower, with plenty of evidence, is in the set: slower by enough to matter', () => {
+  const slightlySlowStr = (ctx, ch) => (ch === 'r' && ctx.endsWith('st') ? { log: Math.log(1.2) } : null);
+  const m = train(FT.model.create(), { words: STR_WORDS, count: 400, rule: slightlySlowStr, seed: 10, sessions: 10 });
+  const str = m.explain('str', { day: 10 });
+  assert.equal(str.state, 'hesitant', JSON.stringify(str));
+});
+
 test('among thousands of noisy contexts, a slow trigram is still flagged as hesitant', () => {
   const m = noisy(1000, { extra: STR_WORDS, rule: slowStr });
   assert.ok(hesitantKeys(m).includes('str'), JSON.stringify(m.explain('str', { day: NOISE_SESSIONS })));
