@@ -42,10 +42,26 @@
       fcache.set(key, f);
       return f;
     }
+    // Minimal pairs for a slip, `typed` where `intended` was due: the words
+    // holding `intended` that become another word when one occurrence of it
+    // is replaced by `typed` (the same position, the same neighbours), both
+    // among the `ranks` most common words. Each: { word, partner, rank (the
+    // rarer of the two) }, the most common first.
+    function minimalPairs(intended, typed, ranks) {
+      var limit = Math.min(ranks, words.length), out = [];
+      for (var i = 0; i < limit; i++) {
+        var w = words[i];
+        for (var at = w.indexOf(intended); at >= 0; at = w.indexOf(intended, at + 1)) {
+          var partner = w.slice(0, at) + typed + w.slice(at + intended.length), r = rank.has(partner) ? rank.get(partner) : -1;
+          if (r >= 0 && r < limit) out.push({ word: w, partner: partner, rank: Math.max(i, r) });
+        }
+      }
+      return out.sort(function (a, b) { return a.rank - b.rank; });
+    }
     return {
       words: words, zipf: zipf || null, size: words.length,
       rankOf: function (w) { return rank.has(w) ? rank.get(w) : -1; },
-      containing: containing, split: split, freq: freq,
+      containing: containing, split: split, freq: freq, minimalPairs: minimalPairs,
       freqWeight: function (key) { return 1 + Math.log10(1 + freq(key)); },
     };
   }
