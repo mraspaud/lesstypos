@@ -56,7 +56,7 @@ test('mastered needs checks passed on at least 2 separate days, the last a week 
   const onSchedule = afterEach({ name: 'consolidating', interval: 1, due: 11 }, [11, 13, 17, 25].map(goodOn));
   assert.deepEqual(onSchedule.map((s) => s.name), ['consolidating', 'consolidating', 'consolidating', 'mastered']);
   const weekApart = after({ name: 'consolidating', interval: 1, due: 11 }, [goodOn(11), goodOn(18)]);
-  assert.deepEqual([weekApart.name, weekApart.interval], ['mastered', 4]);
+  assert.deepEqual([weekApart.name, weekApart.interval], ['mastered', 14]);
   const sixDaysApart = after({ name: 'consolidating', interval: 1, due: 11 }, [goodOn(11), goodOn(17)]);
   assert.equal(sixDaysApart.name, 'consolidating');
 });
@@ -71,6 +71,21 @@ test('a failed check on its due day sends it back to improving', () => {
     const n = next({ name, interval: 4, due: 10 }, { ...goodOn(10), suspect: true });
     assert.deepEqual([n.name, n.regressed], ['improving', true], name);
   }
+});
+
+// Functionality: an overdue check counts the real gap (user decision). A
+// stage due on `due` after `interval` days was last checked, or started
+// consolidating, on due - interval.
+test('a check passed after a long absence is next due after twice the days actually elapsed', () => {
+  const late = next({ name: 'consolidating', interval: 2, due: 13 }, goodOn(41));
+  assert.deepEqual([late.interval, late.due], [60, 101]);
+  const lateFirst = next({ name: 'consolidating', interval: 1, due: 11 }, goodOn(20));
+  assert.deepEqual([lateFirst.interval, lateFirst.due], [20, 40]);
+});
+
+test('a check failed after a long absence still sends it back to improving', () => {
+  const n = next({ name: 'consolidating', interval: 2, due: 13 }, { ...goodOn(41), suspect: true });
+  assert.deepEqual([n.name, n.regressed], ['improving', true]);
 });
 
 test('a credible deficit sends any stage back to weak', () => {

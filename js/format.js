@@ -50,7 +50,7 @@
   }
   function statusLegend() {
     return '<b>In training</b>: practised often. <b>Improving</b>: no longer worse, still practised. ' +
-      '<b>Consolidating</b>: checked again after ' + checkIntervals() + '… days; several exercises on one day count as one day. ' +
+      '<b>Consolidating</b>: checked again after ' + checkIntervals() + '… days: each passed check doubles the days since the last check, so a check passed after a break waits twice that break; several exercises on one day count as one day. ' +
       '<b>Mastered</b>: passed a check at least ' + FT.stages.DEFAULTS.masterySpanDays + ' days after its first passed check, so on at least 2 separate days; ' +
       'on schedule that is the 4th check, after about two weeks of passed checks. Checked rarely. ' +
       '<b>Slower</b> or <b>more errors</b>: credibly worse than the shorter sequence in other words, in at least ' + FT.model.DEFAULTS.minSessions + ' sessions. ' +

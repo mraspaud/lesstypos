@@ -57,11 +57,15 @@
     return passedCheck(stage, obs.day, c);
   }
 
-  // A context that passed its check on day: due again after twice the
-  // interval. A due day is always a later day, so each pass is on a day of
-  // its own.
+  // A context that passed its check on day: due again after twice the days
+  // since its last check (or since consolidation started), at least twice
+  // the planned interval, so a check passed after a long absence waits long
+  // too (user decision, as in SM-2 and Anki, which count the real gap; a
+  // design choice here). A due day is always a later day, so each pass is on
+  // a day of its own.
   function passedCheck(stage, day, c) {
-    var interval = stage.interval * 2, firstPassed = FT.valueOr(stage.firstPassed, day);
+    var lastChecked = stage.due - stage.interval;
+    var interval = 2 * Math.max(stage.interval, day - lastChecked), firstPassed = FT.valueOr(stage.firstPassed, day);
     var mastered = day - firstPassed >= c.masterySpanDays;
     return { name: mastered ? 'mastered' : 'consolidating', interval: interval, due: day + interval, firstPassed: firstPassed };
   }
