@@ -105,6 +105,8 @@
       var m = measure(raw, model.evaluate({ day: raw.day }));
       var summary = describe(raw, m);
       var outcome = learn(raw, session, m, summary);
+      // Observed before the items it confirms are enrolled: the exercise that
+      // confirms an item is among its days before, as in the model's evidence.
       if (outcome.split) observeEffect(raw, m, outcome.split);
       if (FT.effect.drawsFor('sequence', raw.waitingList)) enrolNewSequences(raw, outcome);
       if (feeds(raw.type, 'substitutions')) enrolNewPairs(raw);
