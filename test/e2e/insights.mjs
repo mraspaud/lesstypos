@@ -220,7 +220,8 @@ export default async function insights() {
   });
 
   await step('Errors marks a pair confirmed more often than chance, not a pair seen in one session only, and keeps space slips apart', async () => {
-    await seedExercises(page, { count: 3, words: 120, slips: 0.01, confusions: { e: 'w', u: ' ' }, confusionRate: 0.15, seed: 11 });
+    // o is common enough that its space slips clear the page's minimum in every seeded vocabulary
+    await seedExercises(page, { count: 3, words: 160, slips: 0.01, confusions: { e: 'w', o: ' ' }, confusionRate: 0.15, seed: 11 });
     await seedExercises(page, { count: 1, words: 120, slips: 0.01, confusions: { a: 'q' }, confusionRate: 0.3, seed: 12 });
     await nav(page, 'insights/errors');
     const slipRow = (intended, typed) => page.locator('#slips tbody tr').filter({ has: page.locator('td:nth-child(1)', { hasText: new RegExp('^' + intended + '$') }) })
@@ -229,10 +230,10 @@ export default async function insights() {
     assert.match(await slipRow('e', 'w').locator('.pill.confirmed').getAttribute('title'), /more often than chance for these two keys/i);
     assert.equal(await slipRow('a', 'q').count(), 1);                   // shown, as often as e for w
     assert.equal(await slipRow('a', 'q').locator('.pill.confirmed').count(), 0);
-    assert.equal(await slipRow('u', '\u2423').count(), 0);
+    assert.equal(await slipRow('o', '\u2423').count(), 0);
     assert.equal(await isOpen(page, 'apart'), false);
     await page.locator('#apart > summary').click();
-    assert.match(await page.locator('#apart tbody tr', { hasText: 'space' }).first().textContent(), /u.*\u2423/);
+    assert.match(await page.locator('#apart tbody tr', { hasText: 'space' }).first().textContent(), /o.*\u2423/);
   });
 
   await step('with a layout, the summary of an exercise has a heatmap under Details', async () => {

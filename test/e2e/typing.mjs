@@ -146,7 +146,8 @@ export default async function typing() {
   });
 
   await step('a space before the end of a word stays in it as a red letter; Backspace fixes it', async () => {
-    await startExercise(page, 'relaxed', { minutes: 1 });
+    const text = { id: 'early-space', title: 'Early space', words: ['word', 'after', 'that', 'comes', 'next'], pos: 0 };
+    await startExercise(page, 'prose', { text });   // a word of several letters, whatever the vocabulary draws
     const first = page.locator('.w').first();
     const word = await first.textContent();
     await page.keyboard.type(word.slice(0, -1) + ' ', { delay: 20 });
