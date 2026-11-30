@@ -186,7 +186,7 @@ test('a slower context left out of the set stays emerging when a longer context 
   const ev = judgedWith(nAfterR({ p: 0.3, log: slower }, { p: 0.01, log: slower }));
   assert.equal(ev.get('urn').state, 'weak');
   assert.deepEqual(plain(ev.get('rn').explainedBy), ['urn']);
-  assert.equal(ev.get('rn').outsideFdrSet, true);
+  assert.equal(ev.get('rn').unconfirmed.time, 'set');
   assert.equal(ev.get('rn').state, 'emerging');
 });
 
@@ -229,6 +229,29 @@ test('the contexts finally flagged keep a posterior FDR of at most 5% of each ki
   assert.ok(all.some((c) => c.explainedBy));
   assert.ok(posteriorFdr(all.filter((c) => c.hesitant), 'pSlowerMatters') <= 0.05);
   assert.ok(posteriorFdr(all.filter((c) => c.weak), 'pWorseMatters') <= 0.05);
+});
+
+// Functionality: the explanation of a context's judgement says, for errors
+// and for time apart, which deficit is not yet confirmed and why: seen in
+// too few sessions, or left out of its kind's set (with the probability of
+// a deficit that matters, which the set reads).
+test('a context slower in every session and with more errors in one only is said to have its errors not yet replicated', () => {
+  const errAndSlowStr = (ctx, ch) => (ch === 'r' && ctx.endsWith('st') ? { log: Math.log(2), p: 0.3 } : null);
+  const m = train(FT.model.create(), { words: STR_WORDS, count: 400, rule: errAndSlowStr, seed: 10 });
+  train(m, { words: STR_WORDS, count: 400, rule: slowStr, seed: 11, first: 2, sessions: 2, dayOf: (i) => i + 1 });
+  const str = m.explain('str', { day: 2 });
+  assert.equal(str.state, 'hesitant');
+  assert.deepEqual(plain(str.unconfirmed), { errors: 'sessions', time: null });
+});
+
+test('a context left out of the set is said to be so for that kind, with the probability its set read', () => {
+  const m = noisy(2000, { rule: errorNoise });
+  const left = judgedAtEnd(m).map((c) => m.explain(c.key, { day: NOISE_SESSIONS })).filter((x) => x.outsideFdrSet);
+  assert.ok(left.length > 0);
+  left.forEach((x) => {
+    assert.equal(x.unconfirmed.errors, 'set', x.key);
+    assert.ok(x.pWorseMatters < 0.95 && x.pWorseMatters < x.pWorse, x.key);
+  });
 });
 
 test('a deficit seen in one session only is not said to be left out of the set', () => {

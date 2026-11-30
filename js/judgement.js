@@ -15,7 +15,8 @@
 // Replication (design choice, user decision): a context is flagged only when
 // the deficit also shows in at least `minSessions` separate sessions (each with
 // >= minSessionN observations, compared with the parent in the same session).
-// Credible but unreplicated deficits are reported as 'emerging'.
+// Credible but unreplicated deficits are reported as 'emerging', for each
+// measure apart (unconfirmed: 'sessions').
 // Multiplicity: thousands of contexts are judged at once, so the weak and
 // the hesitant ones are each flagged only as a posterior FDR set (Newton et
 // al. 2004; Müller, Parmigiani & Rice 2006; FT.stats.posteriorFdrSet) at
@@ -23,7 +24,7 @@
 // matter (the excess the single test asks for), among the replicated ones,
 // before parents are explained away by the children still flagged (design
 // choice: as the slip pairs, FT.subs). The others are reported as
-// 'emerging'.
+// 'emerging' (unconfirmed: 'set').
 // Late keys (design choice): a key the keyboard sends late (FT.keyevents.lateKeys)
 // has shifted timestamps. Its longer contexts are judged against a parent
 // ending on the same key, so the shift cancels; the single key is judged
@@ -225,14 +226,23 @@
       if (!(c.weak || c.hesitant)) { c.errSessions = c.latSessions = null; return; }
       var r = replication(state, cfg, k, c.parent, pooled);
       c.errSessions = r.err; c.latSessions = r.lat;
-      var w = c.weak && r.err >= cfg.minSessions, h = c.hesitant && r.lat >= cfg.minSessions;
-      if ((c.weak && !w) || (c.hesitant && !h)) c.emerging = !(w || h);
-      c.weak = w; c.hesitant = h;
+      var replicated = { errors: r.err >= cfg.minSessions, time: r.lat >= cfg.minSessions };
+      KINDS.forEach(function (kind) {
+        if (!c[kind.flag] || replicated[kind.measure]) return;
+        c[kind.flag] = false; unconfirmed(c, kind, 'sessions');
+      });
     });
   }
 
-  // Each kind of flag, with the probability its posterior FDR set reads.
-  var KINDS = [{ flag: 'weak', matters: 'pWorseMatters' }, { flag: 'hesitant', matters: 'pSlowerMatters' }];
+  // Each kind of flag, the measure it is on and the probability its
+  // posterior FDR set reads.
+  var KINDS = [{ flag: 'weak', measure: 'errors', matters: 'pWorseMatters' }, { flag: 'hesitant', measure: 'time', matters: 'pSlowerMatters' }];
+  // A deficit credible on its own but not confirmed: seen in too few
+  // sessions, or outside its kind's set.
+  function unconfirmed(c, kind, why) {
+    c.unconfirmed = c.unconfirmed || { errors: null, time: null };
+    c.unconfirmed[kind.measure] = why;
+  }
   // The contexts outside the posterior FDR set of a kind are not flagged for
   // it; credible on their own, they are emerging unless flagged for the
   // other kind (labelStates). Returns each set's bar, the smallest
@@ -243,7 +253,7 @@
       var flagged = all.filter(function (c) { return c[kind.flag]; });
       var bar = bars[kind.flag] = S.posteriorFdrCutoff(flagged.map(function (c) { return c[kind.matters]; }), FDR_Q);
       flagged.forEach(function (c) {
-        if (c[kind.matters] < bar) { c[kind.flag] = false; c.outsideFdrSet = true; }
+        if (c[kind.matters] < bar) { c[kind.flag] = false; unconfirmed(c, kind, 'set'); }
       });
     });
     return bars;
@@ -252,9 +262,9 @@
   // A flagged parent whose deficit is accounted for by its flagged children
   // is not flagged itself. Highest order first. It stays flagged only if its
   // other keystrokes pass the single test and reach the bar of its kind's
-  // posterior FDR set (bars), and its flag then rests on their probability;
-  // credible on them but below the bar, it is emerging, as the contexts left
-  // out of the set.
+  // posterior FDR set (bars); credible on them but below the bar, it is
+  // emerging, as the contexts left out of the set. Either way its judgement
+  // for that kind then rests on their probability.
   function explainAway(state, cfg, out, agg, hypers, day, bars) {
     var flagged = function (c) { return c && (c.weak || c.hesitant); };
     for (var order = E.MAX_ORDER; order >= 2; order--) {
@@ -271,21 +281,22 @@
         var r = judge(rest, p.parentErrorRate, p.parentMu, hypers[order - 1], cfg);
         KINDS.forEach(function (kind) {
           if (!p[kind.flag]) return;
-          if (r[kind.flag] && r[kind.matters] >= bars[kind.flag]) { p[kind.matters] = r[kind.matters]; return; }
+          if (r[kind.flag]) p[kind.matters] = r[kind.matters];
+          if (r[kind.flag] && p[kind.matters] >= bars[kind.flag]) return;
           p[kind.flag] = false; p.explainedBy = kids;
-          if (r[kind.flag]) p.outsideFdrSet = true;
+          if (r[kind.flag]) unconfirmed(p, kind, 'set');
         });
       });
     }
   }
 
-  // Credible but not confirmed (emerging): unreplicated, or slower outside
-  // the FDR set, and not flagged otherwise, also once explained away.
+  // Credible but not confirmed (emerging): unreplicated, or outside its
+  // kind's FDR set, and not flagged otherwise, also once explained away.
   function labelStates(out) {
     Object.keys(out).forEach(function (k) {
       var c = out[k];
       c.state = c.insufficient ? 'insufficient' : c.redundant ? 'redundant'
-        : c.weak ? 'weak' : c.hesitant ? 'hesitant' : c.emerging || c.outsideFdrSet ? 'emerging' : 'ok';
+        : c.weak ? 'weak' : c.hesitant ? 'hesitant' : c.unconfirmed ? 'emerging' : 'ok';
     });
   }
 
@@ -296,15 +307,18 @@
     if (!c) return null;
     return {
       key: key, parent: c.parent, order: c.order, state: c.state, stage: ctx.stage,
-      n: c.n, errors: c.errors, errorRate: c.errorRate, parentErrorRate: c.parentErrorRate, pWorse: c.pWorse,
-      latency: { n: c.latN, ratio: Math.exp(c.mu), parentRatio: Math.exp(c.parentMu), relative: c.latRel, pSlower: c.pSlower },
-      explainedBy: c.explainedBy || null, redundant: !!c.redundant, lateKey: !!c.lateKey, outsideFdrSet: !!c.outsideFdrSet,
+      n: c.n, errors: c.errors, errorRate: c.errorRate, parentErrorRate: c.parentErrorRate, pWorse: c.pWorse, pWorseMatters: c.pWorseMatters,
+      latency: { n: c.latN, ratio: Math.exp(c.mu), parentRatio: Math.exp(c.parentMu), relative: c.latRel, pSlower: c.pSlower, pSlowerMatters: c.pSlowerMatters },
+      explainedBy: c.explainedBy || null, redundant: !!c.redundant, lateKey: !!c.lateKey,
+      unconfirmed: unconfirmedOf(c), outsideFdrSet: unconfirmedOf(c).errors === 'set' || unconfirmedOf(c).time === 'set',
       sessionsWithDeficit: Math.max(c.errSessions || 0, c.latSessions || 0),
       errorSessions: c.errSessions, latencySessions: c.latSessions, minSessions: cfg.minSessions,
       examples: ctx.examples.slice().reverse(),
       sessions: ctx.buckets.reduce(function (n, b) { return n + E.sessionsIn(b); }, 0),
     };
   }
+
+  function unconfirmedOf(c) { return c.unconfirmed || { errors: null, time: null }; }
 
   FT.judgement = { evaluate: evaluate, explain: explain };
 })(globalThis.FT);
