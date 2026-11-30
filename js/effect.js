@@ -32,7 +32,7 @@
   // options) }. Returns { sequences: { key: [keystrokes, errors, timed,
   // sum of log time ratios] }, presses: { intended key: presses },
   // slips: { pair item key: slips } }.
-  function observe(m) {
+  function tally(m) {
     var inMeasured = m.words.map(measured);
     return Object.assign({ sequences: sequenceTally(m.records, inMeasured) },
       slipTally(m.analyses.filter(function (an, i) { return inMeasured[i]; }), m.options));
@@ -106,14 +106,16 @@
   function create(stored) {
     var st = Object.assign({ recent: {}, items: {} }, stored);
 
-    // One exercise's tally (observe), on its day: kept for the items
+    // One exercise's tally (FT.effect.tally), on its day: kept for the items
     // confirmed later, and counted after the items in their period.
-    function add(tally, day) {
-      addInto(st.recent[day] || (st.recent[day] = emptyTally()), tally);
+    function observe(seen, day) {
+      addInto(st.recent[day] || (st.recent[day] = emptyTally()), seen);
       Object.keys(st.recent).forEach(function (d) { if (+d <= day - WAITING_DAYS) delete st.recent[d]; });
       Object.keys(st.items).forEach(function (k) {
         var item = st.items[k];
-        if (within(day, item)) item.after = item.after.map(function (x, i) { return x + seenOf(item, tally)[i]; });
+        if (!within(day, item)) return;
+        var more = seenOf(item, seen);
+        item.after = item.after.map(function (x, i) { return x + more[i]; });
       });
     }
     // A newly confirmed item ({ kind: 'sequence', key } or { kind: 'pair',
@@ -155,10 +157,10 @@
         difference: enough ? FT.stats.bootstrapDifference(trained.changes, waiting.changes, rng, CONFIDENCE) : null };
     }
 
-    return { observe: add, enrol: enrol, waitingNow: waitingNow, report: report,
+    return { observe: observe, enrol: enrol, waitingNow: waitingNow, report: report,
       items: function () { return st.items; }, toJSON: function () { return st; } };
   }
 
   FT.effect = { WAITING_DAYS: WAITING_DAYS, MIN_EACH: MIN_EACH, MIN_KEYSTROKES: MIN_KEYSTROKES, MIN_TIMED: MIN_TIMED, MIN_PRESSES: MIN_PRESSES, CONFIDENCE: CONFIDENCE,
-    itemKey: itemKey, waits: waits, observe: observe, create: create };
+    itemKey: itemKey, waits: waits, tally: tally, create: create };
 })(globalThis.FT);

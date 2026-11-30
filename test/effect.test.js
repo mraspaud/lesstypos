@@ -36,7 +36,7 @@ const { typedWords } = require('./helpers/typing');
 function exercise(words, script) {
   const typed = typedWords(FT, words.map(([word, source]) => ({ word, source })), script);
   const analyses = FT.align.analyzeWords(typed, {});
-  return FT.effect.observe({ words: typed, analyses, records: FT.timing.extract(typed, analyses).records, options: {} });
+  return FT.effect.tally({ words: typed, analyses, records: FT.timing.extract(typed, analyses).records, options: {} });
 }
 
 test('an exercise is measured on the words the trainer did not choose: prose, the random sample and frontier words', () => {
