@@ -143,13 +143,9 @@
       feeds: { sequences: true, substitutions: true, slipEvidence: true },
       card: function (settings, exercise) {
         var pairs = (exercise && exercise.contrast) || [];
-        if (!pairs.length) {
-          return ['Words that carry the sequences in your focus list. Your normal, relaxed pace; keep the rhythm even.',
-            'It gives the sequences you are training many varied repetitions.'];
-        }
         var slips = pairs.map(function (p) { return p.typed + ' for ' + p.intended; }).join(', ');
-        return ['Words that carry the sequences in your focus list. Your normal, relaxed pace; keep the rhythm even. ' + CONTRAST_GOAL,
-          'It gives the sequences you are training many varied repetitions, and mixes in words that differ only where you slip (' + slips + ').'];
+        return ['Words that carry the sequences in your focus list. Your normal, relaxed pace; keep the rhythm even.' + (pairs.length ? ' ' + CONTRAST_GOAL : ''),
+          'It gives the sequences you are training many varied repetitions' + (pairs.length ? ', and mixes in words that differ only where you slip (' + slips + ')' : '') + '.'];
       },
     },
   };
