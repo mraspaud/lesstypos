@@ -99,7 +99,7 @@
       var m = measure(raw, model.evaluate({ day: raw.day }));
       var summary = describe(raw, m);
       var outcome = learn(raw, session, m, summary);
-      if (outcome.measured) effect.observe(Object.assign(FT.effect.tally({ words: m.words, analyses: m.analyses, options: m.options }), { sequences: outcome.measured.measured }), raw.day);
+      if (outcome.measured) effect.observe(Object.assign(FT.effect.tally({ words: m.words, analyses: m.analyses, options: m.options }), { sequences: outcome.measured.measured, practice: outcome.measured.chosen }), raw.day);
       if (raw.waitingList) enrolConfirmed(raw, outcome);
       withOutcome(summary, outcome, difficulty.state().frontier);
       var entry = historyEntry(raw, m, summary);

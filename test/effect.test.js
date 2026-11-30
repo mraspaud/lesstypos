@@ -173,11 +173,22 @@ test('an item counts once its two weeks are over, and only with enough of it see
   assert.equal(measureNamed(effect.report(1 + DAYS), 'errors').trained.n, 0);
 });
 
-test('a waiting item practised by choice during its period leaves the comparison', () => {
+test('a waiting item practised by choice during its period stays in the comparison (intention to treat), and is counted', () => {
   const effect = trial(), practised = drawn(true)[0];
   effect.observe(Object.assign(sequenceSeen(practised, [0, 0]), { targeted: { [practised]: 3 } }), 5);
-  assert.equal(measureNamed(effect.report(1 + DAYS), 'errors').waiting.n, 15);
-  assert.equal(measureNamed(trial().report(1 + DAYS), 'errors').waiting.n, 16);
+  const waiting = measureNamed(effect.report(1 + DAYS), 'errors').waiting;
+  assert.equal(waiting.n, 16);
+  assert.equal(waiting.practised, 1);
+  assert.equal(measureNamed(trial().report(1 + DAYS), 'errors').waiting.practised, 0);
+});
+
+test('each side shows how much its items were practised: their keystrokes in chosen words over their period, per item', () => {
+  const effect = trial({ trained: 16, waiting: 16 });
+  drawn(false).slice(0, 16).forEach((key, i) => effect.observe({ ...sequenceSeen(key, [0, 0]), practice: { [key]: i % 2 ? 40 : 20 } }, 5));
+  effect.observe({ ...sequenceSeen(drawn(true)[0], [0, 0]), practice: { [drawn(true)[0]]: 16 } }, 5);
+  const errors = measureNamed(effect.report(1 + DAYS), 'errors');
+  assert.equal(errors.trained.practice, 30);
+  assert.equal(errors.waiting.practice, 1);
 });
 
 test('errors are compared on the sequences confirmed for errors, time on those confirmed as slower; one confirmed for both counts in both', () => {

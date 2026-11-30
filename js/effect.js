@@ -108,21 +108,24 @@
   function create(stored, evidence) {
     var st = Object.assign({ recent: {}, items: {} }, stored);
 
-    // One exercise, on its day: seen: { sequences (its measured split,
-    // FT.evidence), and tally's presses, slips and targeted }. Its presses
-    // and slips are kept for the slip pairs confirmed later, and it counts
-    // after the items in their period. A waiting item practised by choice
-    // in its period (a sequence pinned by the typist) is no longer
-    // untrained, so it leaves the comparison.
+    // One exercise, on its day: seen: { sequences (its measured split) and
+    // practice (keystrokes in chosen words), both FT.evidence's, and tally's
+    // presses, slips and targeted }. Its presses and slips are kept for the
+    // slip pairs confirmed later, and it counts after the items in their
+    // period. A waiting sequence chosen by the typist in its period (pinned)
+    // is marked practised: it stays in the comparison as drawn (intention to
+    // treat), and the report counts it.
     function observe(seen, day) {
-      var targeted = seen.targeted || {};
+      var targeted = seen.targeted || {}, practice = seen.practice || {};
       addInto(st.recent[day] || (st.recent[day] = emptyDay()), seen);
       Object.keys(st.recent).forEach(function (d) { if (+d <= day - WAITING_DAYS) delete st.recent[d]; });
       Object.keys(st.items).forEach(function (k) {
         var item = st.items[k];
         if (!within(day, item)) return;
         item.after = sum(item.after, seenOf(item, seen)).map(round);
-        if (item.waits && item.kind === 'sequence' && targeted[item.key]) item.practised = true;
+        if (item.kind !== 'sequence') return;
+        item.practice += practice[item.key] || 0;
+        if (item.waits && targeted[item.key]) item.practised = true;
       });
     }
     // A newly confirmed item ({ kind: 'sequence', key, reasons (the measures
@@ -136,6 +139,7 @@
       var item = Object.assign({}, spec, { day: day, waits: !!waits });
       item.before = beforeOf(item, day - WAITING_DAYS, day);
       item.after = item.before.map(function () { return 0; });
+      if (item.kind === 'sequence') item.practice = 0;
       return (st.items[key] = item);
     }
     function beforeOf(item, from, to) {
@@ -161,11 +165,17 @@
     }
     function comparison(m, over) {
       var counted = over.filter(function (item) {
-        return item.kind === m.kind && (m.kind !== 'sequence' || item.reasons.indexOf(m.measure) >= 0) && !item.practised && m.enough(item.before) && m.enough(item.after);
+        return item.kind === m.kind && (m.kind !== 'sequence' || item.reasons.indexOf(m.measure) >= 0) && m.enough(item.before) && m.enough(item.after);
       });
+      // Each side: its items' changes, how many the typist practised by
+      // choice, and their mean keystrokes in chosen words (a manipulation
+      // check: training should give the trained side far more).
       var arm = function (waiting) {
-        var changes = counted.filter(function (item) { return item.waits === waiting; }).map(function (item) { return m.value(item.after) - m.value(item.before); });
-        return { n: changes.length, change: FT.stats.mean(changes), changes: changes };
+        var items = counted.filter(function (item) { return item.waits === waiting; });
+        var changes = items.map(function (item) { return m.value(item.after) - m.value(item.before); });
+        return { n: changes.length, change: FT.stats.mean(changes), changes: changes,
+          practised: items.filter(function (item) { return item.practised; }).length,
+          practice: m.kind === 'sequence' ? FT.stats.mean(items.map(function (item) { return item.practice; })) : null };
       };
       var trained = arm(false), waiting = arm(true), enough = trained.n >= MIN_EACH && waiting.n >= MIN_EACH;
       return { measure: m.measure, trained: trained, waiting: waiting, enough: enough,

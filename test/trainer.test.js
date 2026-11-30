@@ -200,15 +200,16 @@ function againFrom(raw, source, hours) {
   return again;
 }
 
-test('words chosen for a target never reach an item’s measure; measured words do', () => {
+test('words chosen for a target never reach an item’s measure, only its practice; measured words do', () => {
   const { tr, raws } = trainedWithSlips(2), text = raws[5].words.map((w) => w.target).join(' ');
   const [id, item] = Object.entries(tr.profile().effect.items).find(([, i]) => i.kind === 'sequence' && text.includes(i.key));
-  const after = () => plain(tr.profile().effect.items[id].after);
-  const before = after();
+  const now = () => plain(tr.profile().effect.items[id]);
+  const before = now();
   tr.process(againFrom(raws[5], 'target', 1));
-  assert.deepEqual(after(), before, item.key);
+  assert.deepEqual(now().after, before.after, item.key);
+  assert.ok(now().practice > (before.practice || 0), item.key);
   tr.process(againFrom(raws[5], 'random', 2));
-  assert.ok(after()[0] > before[0], item.key);
+  assert.ok(now().after[0] > before.after[0], item.key);
 });
 
 test('the trainer reports the effect measure for today', () => {
