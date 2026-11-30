@@ -67,6 +67,16 @@ test('a pair with enough minimal pairs needs no other words', () => {
   assert.ok(set.words.every((w) => w.partners.length > 0));
 });
 
+test('names and two spellings of one word are never contrast words', () => {
+  const words = plain(FT.contrast.wordsFor(english, confirmed('s', 'c')).words.map((w) => w.word));
+  ['some', 'come', 'same', 'came', 'sell', 'cell'].forEach((w) => assert.ok(words.includes(w), w));
+  ['san', 'defense', 'defence'].forEach((w) => assert.ok(!words.includes(w), w));
+  const z = plain(FT.contrast.wordsFor(FT.corpus.fromList(['realise', 'realize', 'sip', 'zip', 'sap', 'zap']), confirmed('s', 'z')).words.map((w) => w.word));
+  assert.deepEqual(z, ['sip', 'zip', 'sap', 'zap']);
+  const n = plain(FT.contrast.wordsFor(english, confirmed('t', 'n')).words.map((w) => w.word));
+  ['ben', 'san'].forEach((w) => assert.ok(!n.includes(w), w));
+});
+
 test('a slip of a capital finds the same words: the corpus is in lowercase', () => {
   assert.deepEqual(plain(FT.contrast.wordsFor(english, confirmed('T', 'D')).words), plain(FT.contrast.wordsFor(english, confirmed('t', 'd')).words));
 });
