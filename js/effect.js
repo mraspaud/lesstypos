@@ -31,11 +31,16 @@
   // m: { words, analyses, records (FT.timing.extract), options (the analysis
   // options) }. Returns { sequences: { key: [keystrokes, errors, timed,
   // sum of log time ratios] }, presses: { intended key: presses },
-  // slips: { pair item key: slips } }.
+  // slips: { pair item key: slips }, chosen: { sequence: words chosen for it } }.
   function tally(m) {
     var inMeasured = m.words.map(measured);
-    return Object.assign({ sequences: sequenceTally(m.records, inMeasured) },
+    return Object.assign({ sequences: sequenceTally(m.records, inMeasured), chosen: chosenFor(m.words) },
       slipTally(m.analyses.filter(function (an, i) { return inMeasured[i]; }), m.options));
+  }
+  function chosenFor(words) {
+    var out = {};
+    words.forEach(function (w) { if (w.meta && w.meta.target) out[w.meta.target] = (out[w.meta.target] || 0) + 1; });
+    return out;
   }
   // Each keystroke counts for its contexts (FT.evidence) that lie wholly in
   // measured words; its time is its clean log ratio to the exercise's typical
@@ -109,14 +114,19 @@
     var st = Object.assign({ recent: {}, items: {} }, stored);
 
     // One exercise's tally (FT.effect.tally), on its day: kept for the items
-    // confirmed later, and counted after the items in their period.
+    // confirmed later, and counted after the items in their period. A
+    // waiting item practised by choice in its period (a sequence pinned by
+    // the typist) is no longer untrained, so it leaves the comparison.
     function observe(seen, day) {
+      var chosen = seen.chosen || {};
       seen = addInto(emptyTally(), seen);
       addInto(st.recent[day] || (st.recent[day] = emptyTally()), seen);
       Object.keys(st.recent).forEach(function (d) { if (+d <= day - WAITING_DAYS) delete st.recent[d]; });
       Object.keys(st.items).forEach(function (k) {
         var item = st.items[k];
-        if (within(day, item)) item.after = sum(item.after, seenOf(item, seen));
+        if (!within(day, item)) return;
+        item.after = sum(item.after, seenOf(item, seen));
+        if (item.waits && item.kind === 'sequence' && chosen[item.key]) item.practised = true;
       });
     }
     // A newly confirmed item ({ kind: 'sequence', key } or { kind: 'pair',
@@ -147,7 +157,7 @@
       };
     }
     function comparison(m, over, index) {
-      var counted = over.filter(function (item) { return item.kind === m.kind && m.enough(item.before) && m.enough(item.after); });
+      var counted = over.filter(function (item) { return item.kind === m.kind && !item.practised && m.enough(item.before) && m.enough(item.after); });
       var arm = function (waiting) {
         var changes = counted.filter(function (item) { return item.waits === waiting; }).map(function (item) { return m.value(item.after) - m.value(item.before); });
         return { n: changes.length, change: FT.stats.mean(changes), changes: changes };

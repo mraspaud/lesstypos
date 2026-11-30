@@ -34,7 +34,7 @@ test('a sequence and a slip pair have keys of their own', () => {
 // Words as an exercise typed them: [target, source] each, typed by script.
 const { typedWords } = require('./helpers/typing');
 function exercise(words, script) {
-  const typed = typedWords(FT, words.map(([word, source]) => ({ word, source })), script);
+  const typed = typedWords(FT, words.map(([word, source, target]) => ({ word, source, target })), script);
   const analyses = FT.align.analyzeWords(typed, {});
   return FT.effect.tally({ words: typed, analyses, records: FT.timing.extract(typed, analyses).records, options: {} });
 }
@@ -60,6 +60,11 @@ test('the time of a measured keystroke is its clean interval against the exercis
   const [, , timed, logSum] = seen.sequences.at;
   assert.equal(timed, 3);
   assert.ok(Math.abs(logSum) < 1e-9);             // every interval alike: the typical one
+});
+
+test('an exercise counts the words chosen for each sequence', () => {
+  const seen = exercise([['tin', 'target', 'in'], ['pin', 'target', 'in'], ['tin', 'maintenance', 'ti'], ['at', 'random']], 'tin pin tin at ');
+  assert.deepEqual({ ...seen.chosen }, { in: 2, ti: 1 });
 });
 
 // ---------- trained against waiting ----------
@@ -149,6 +154,13 @@ test('an item counts once its two weeks are over, and only with enough of it see
   const effect = FT.effect.create();
   sequencePeriod(effect, drawn(false)[0], 1, [FT.effect.MIN_KEYSTROKES - 1, 2], [100, 5]);
   assert.equal(measureNamed(effect.report(1 + DAYS), 'errors').trained.n, 0);
+});
+
+test('a waiting item practised by choice during its period leaves the comparison', () => {
+  const effect = trial(), practised = drawn(true)[0];
+  effect.observe(Object.assign(sequenceSeen(practised, [0, 0]), { chosen: { [practised]: 3 } }), 5);
+  assert.equal(measureNamed(effect.report(1 + DAYS), 'errors').waiting.n, 7);
+  assert.equal(measureNamed(trial().report(1 + DAYS), 'errors').waiting.n, 8);
 });
 
 test('the report counts the items trained and waiting, and those still waiting their turn', () => {
