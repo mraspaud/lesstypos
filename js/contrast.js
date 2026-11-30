@@ -58,7 +58,7 @@
   // the reach is RANKS). Returns { intended, typed, words: [{ word,
   // partners (the words it differs from only at the slip), rank }] }.
   function wordsFor(corpus, pair, opts) {
-    var intended = fold(pair).intended, typed = fold(pair).typed;
+    var folded = fold(pair), intended = folded.intended, typed = folded.typed;
     var words = [], byWord = {};
     function add(word) {
       if (!byWord[word]) words.push(byWord[word] = { word: word, partners: [], rank: corpus.rankOf(word) });
