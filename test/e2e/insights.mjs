@@ -203,19 +203,36 @@ export default async function insights() {
     if (shots) await page.screenshot({ path: shots + '/heatmap.png', fullPage: true });
   });
 
-  await step('Errors gives slip rates per press with the counts beside them, marks confirmed pairs, and folds letters typed early apart', async () => {
+  await step('Errors gives slip rates per press with the counts beside them, and folds letters typed early apart, out of the list', async () => {
     await seedExercises(page, { count: 2, words: 120, slips: 0.01, early: 0.1, seed: 9 });
     await nav(page, 'insights/errors');
     const table = page.locator('#slips');
     assert.deepEqual(await headings(page, '#slips'), ['Intended', 'Typed', 'Kind', 'Rate per press', 'Times', 'Recent examples']);
     assert.match(await table.locator('tbody tr td.num').first().getAttribute('title'), /^[\d.]+ of \d+ presses of /);
     assert.match(await table.locator('tbody tr td').nth(4).textContent(), /^[\d.]+ of \d+$/);
-    assert.ok(await table.locator('.pill.confirmed').count() >= 1);
     assert.equal(await isOpen(page, 'premature'), false);             // folded away by default
     await page.locator('#premature > summary').click();
     assert.ok(await page.locator('#premature tbody tr').count() >= 1);
     assert.match(await page.locator('#premature').textContent(), /later in the word/);
+    // the seeded slips other than the early letters all type z (x for a z)
+    assert.deepEqual((await table.locator('tbody tr td:nth-child(2)').allTextContents()).filter((typed) => typed !== 'z' && typed !== 'x'), []);
     if (shots) await page.screenshot({ path: shots + '/errors.png', fullPage: true });
+  });
+
+  await step('Errors marks a pair confirmed more often than chance, not a pair seen in one session only, and keeps space slips apart', async () => {
+    await seedExercises(page, { count: 3, words: 120, slips: 0.01, confusions: { e: 'w', u: ' ' }, confusionRate: 0.15, seed: 11 });
+    await seedExercises(page, { count: 1, words: 120, slips: 0.01, confusions: { a: 'q' }, confusionRate: 0.3, seed: 12 });
+    await nav(page, 'insights/errors');
+    const slipRow = (intended, typed) => page.locator('#slips tbody tr').filter({ has: page.locator('td:nth-child(1)', { hasText: new RegExp('^' + intended + '$') }) })
+      .filter({ has: page.locator('td:nth-child(2) .seq', { hasText: new RegExp('^' + typed + '$') }) });
+    assert.equal(await slipRow('e', 'w').locator('.pill.confirmed').count(), 1);
+    assert.match(await slipRow('e', 'w').locator('.pill.confirmed').getAttribute('title'), /more often than chance for these two keys/i);
+    assert.equal(await slipRow('a', 'q').count(), 1);                   // shown, as often as e for w
+    assert.equal(await slipRow('a', 'q').locator('.pill.confirmed').count(), 0);
+    assert.equal(await slipRow('u', '\u2423').count(), 0);
+    assert.equal(await isOpen(page, 'apart'), false);
+    await page.locator('#apart > summary').click();
+    assert.match(await page.locator('#apart tbody tr', { hasText: 'space' }).first().textContent(), /u.*\u2423/);
   });
 
   await step('with a layout, the summary of an exercise has a heatmap under Details', async () => {

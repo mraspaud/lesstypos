@@ -179,6 +179,13 @@
           return H.row([H.cell(seq(r.expected)), H.cell(seq(r.actual))].concat(slipRate(r), [H.cell(esc(recentContexts(r)), 'ex')]));
         })), { id: 'premature', className: 'stack' });
     }
+    var apart = app.trainer.slipsApart().filter(function (r) { return r.count >= 2; }).slice(0, 20);
+    if (apart.length) {
+      html += H.disclosure('Capitals, punctuation and spaces <span class="muted">\u00b7 ' + apart.length + ' pairs</span>', '<p class="muted">A letter in the wrong case, a slip on punctuation or another symbol, and a space or line break typed for something else, or something else for it. They are kept out of the list above and are never confirmed.</p>' +
+        H.table(['Kind', 'Intended', 'Typed', 'Rate per press', 'Times', 'Recent examples'], apart.map(function (r) {
+          return H.row([H.cell(APART_KIND[r.kind]), H.cell(seq(r.expected)), H.cell(seq(r.actual))].concat(slipRate(r), [H.cell(esc(recentContexts(r)), 'ex')]));
+        })), { id: 'apart', className: 'stack' });
+    }
     var swaps = app.trainer.swaps({ minOpp: 10 }).filter(function (r) { return r.count >= 2; }).slice(0, 20);
     if (swaps.length) {
       html += '<section class="stack" id="swaps"><h3>Swapped letters</h3><p class="muted">Two neighbouring letters typed in the wrong order (a transposition, one of the error classes of Salthouse 1986). Each swap counts as one error. Rates are per occurrence of the intended pair.</p>' +
@@ -190,6 +197,7 @@
     U.paint(html);
     if (layout) FT.chart.heatmap(document.getElementById('hmall'), FT.layout.grid(layout), FT.progress.sumKeys(app.trainer.history()));
   }
+  var APART_KIND = { case: 'capital', symbol: 'punctuation or symbol', separator: 'space or line break' };
   // A slip pair's rate per press, the raw counts in its tooltip and beside it.
   function slipRate(r) {
     var times = slipCount(r.count) + ' of ' + r.opportunities;
