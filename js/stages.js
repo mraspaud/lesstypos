@@ -11,7 +11,7 @@
 
   // obs: { flagged, suspect, localN, localWords, session, day, waits (drawn
   // for the waiting list) }
-  var STAGE_CFG = { reviewN: 10, reviewWords: 3, masteredInterval: 8 };
+  var STAGE_CFG = { reviewN: 10, reviewWords: 3, masteryPasses: 2, masterySpanDays: 7 };
   function next(stage, obs, cfg) {
     var c = Object.assign({}, STAGE_CFG, cfg && cfg.stages);
     var name = stage ? stage.name : null;
@@ -38,8 +38,9 @@
     // consolidating / mastered
     if (obs.day < stage.due || !reviewed) return stage;
     if (obs.suspect) return { name: 'improving', regressed: true };
-    var interval = stage.interval * 2;
-    return { name: interval >= c.masteredInterval ? 'mastered' : 'consolidating', interval: interval, due: obs.day + interval };
+    var interval = stage.interval * 2, passes = (stage.passes || 0) + 1, firstPassed = FT.valueOr(stage.firstPassed, obs.day);
+    var mastered = passes >= c.masteryPasses && obs.day - firstPassed >= c.masterySpanDays;
+    return { name: mastered ? 'mastered' : 'consolidating', interval: interval, due: obs.day + interval, passes: passes, firstPassed: firstPassed };
   }
 
   var DEMAND = { waiting: 0, weak: 1, improving: 0.6, consolidating: 0.3, mastered: 0.15 };

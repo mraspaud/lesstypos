@@ -12,8 +12,9 @@ const FT = load();
 const next = (stage, obs) => plain(FT.stages.next(stage, Object.assign(
   { flagged: false, suspect: false, localN: 0, localWords: 0, session: 10, day: 10 }, obs)));
 const GOOD = { localN: 12, localWords: 4 };
-// A context's stage after a session with each of these observations, in order.
-const after = (stage, observations) => observations.reduce((s, obs) => next(s, obs), stage);
+// A context's stages after sessions with each of these observations, in order.
+const afterEach = (stage, observations) => observations.map((obs) => (stage = next(stage, obs)));
+const after = (stage, observations) => afterEach(stage, observations).pop();
 const goodOn = (day) => ({ ...GOOD, day });
 const sessionsOn = (day, count) => Array.from({ length: count }, (_, i) => ({ ...goodOn(day), session: 10 + i }));
 
@@ -54,6 +55,15 @@ test('successful checks on separate days double the interval, in days', () => {
   }
   assert.deepEqual(seen.map(([interval]) => interval), [2, 4, 8, 16]);
   assert.deepEqual(seen.map(([, due]) => due), [13, 17, 25, 41]);
+});
+
+test('mastered needs checks passed on at least 2 separate days, the last a week or more after the first', () => {
+  const onSchedule = afterEach({ name: 'consolidating', interval: 1, due: 11 }, [11, 13, 17, 25].map(goodOn));
+  assert.deepEqual(onSchedule.map((s) => s.name), ['consolidating', 'consolidating', 'consolidating', 'mastered']);
+  const weekApart = after({ name: 'consolidating', interval: 1, due: 11 }, [goodOn(11), goodOn(18)]);
+  assert.deepEqual([weekApart.name, weekApart.interval], ['mastered', 4]);
+  const sixDaysApart = after({ name: 'consolidating', interval: 1, due: 11 }, [goodOn(11), goodOn(17)]);
+  assert.equal(sixDaysApart.name, 'consolidating');
 });
 
 test('before its due day, a consolidating context is left alone', () => {
