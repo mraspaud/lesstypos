@@ -189,9 +189,10 @@ test('a confirmed slip pair is enrolled once, on the day it was confirmed, waiti
 
 // Three days of e typed as i and o as u, confirmed on the second, each
 // exercise stamped with the waiting list given for its day.
-function pairsStamped(waitingLists) {
+// meta: what each word was chosen for, if anything.
+function pairsStamped(waitingLists, meta = null) {
   const tr = FT.trainer.create({ seed: 4 });
-  const raws = [1, 2, 3].map((d) => typeRecurringSlips(tr, 'relaxed', Date.UTC(2026, 0, d)).raw);
+  const raws = [1, 2, 3].map((d) => finishTyped(FT, tr, recurringSlips(), 'relaxed', Date.UTC(2026, 0, d), meta).raw);
   return FT.trainer.rebuild(raws.map((r, i) => ({ ...r, waitingList: waitingLists[i] })), { seed: 4, now: () => Date.UTC(2026, 0, 4) });
 }
 const BEFORE_PAIRS = FT.effect.JOINED.pair - 1, EI_OU = [itemOf.pair('e', 'i'), itemOf.pair('o', 'u')];
@@ -207,6 +208,13 @@ test('slip pairs confirmed before they joined the waiting list train, outside th
 test('slip pairs first confirmed by an exercise stamped with the waiting list are drawn, on the day of their confirmation', () => {
   const items = pairsStamped([BEFORE_PAIRS, FT.effect.JOINED.pair, FT.effect.JOINED.pair]).profile().effect.items;
   EI_OU.forEach((key) => assert.deepEqual([items[key].day, items[key].waits], [FT.days.number(Date.UTC(2026, 0, 2)), FT.effect.waits(key)], key));
+});
+
+test('the exercise that confirms a slip pair counts among its days before, not after', () => {
+  const items = pairsStamped([BEFORE_PAIRS, FT.effect.JOINED.pair, FT.effect.JOINED.pair], { source: 'frontier' }).profile().effect.items;
+  const { before, after } = items[itemOf.pair('e', 'i')];   // confirmed on day 2; the same typing on days 1, 2 and 3
+  assert.ok(after[0] > 0 && after[1] > 0, JSON.stringify(after));
+  assert.deepEqual(plain(before), plain(after.map((x) => 2 * x)));
 });
 
 test('a sequence’s days before are what the evidence measured of it in the two weeks up to and with its confirmation', () => {
