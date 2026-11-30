@@ -23,10 +23,11 @@
   // shares are design choices.
   var DEFAULT_SHARES = { random: 0.2, target: 0.3, maintenance: 0.1 };
   // Design choices: the difficulty distribution (see above), how many recent
-  // words a frontier word avoids and how hard it tries, the training targets
-  // used at once, and how far past the frontier a carrier may come from.
+  // words a frontier word avoids and how hard it tries, and how far past the
+  // frontier a carrier may come from. The exercise chooses the targets
+  // (FT.stages.forExercise).
   var IN_RANGE = 0.9, LOOK_AHEAD = 0.5;
-  var RECENT_WORDS = 30, FRONTIER_TRIES = 8, TARGETS_USED = 10;
+  var RECENT_WORDS = 30, FRONTIER_TRIES = 8;
   var CARRIER_REACH = 1.5, CARRIER_MIN_RANK = 3000, CARRIERS_REMEMBERED = 4;
   // Design choices: the share of target slots that go to contrast words when
   // there are sequences to train too, how many words before a contrast word
@@ -157,7 +158,7 @@
 
     function next(n, ctx) {
       var R = Math.max(ctx.frontier || 200, 10);
-      var targets = (ctx.targets || []).slice(0, TARGETS_USED);
+      var targets = ctx.targets || [];
       var training = targets.filter(function (t) { return !t.due; });
       var maint = targets.filter(function (t) { return t.due; });
       var contrast = ctx.contrast || [];

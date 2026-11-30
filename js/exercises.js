@@ -5,7 +5,7 @@
   var BURST_ROUND_MS = 15000, BURST_REST_MS = 10000, BENCHMARK_TRIALS = 3, BENCHMARK_MINUTES = 1;
   // Benchmark: a fresh, unbiased sample of the most common words.
   var BENCHMARK_RANKS = 5000;
-  var FAMILIAR_FLOOR = 60, FIRST_BATCH = 400, MAX_TARGETS = 10;
+  var FAMILIAR_FLOOR = 60, FIRST_BATCH = 400;
   var FAMILIAR_SHARES = { random: 0.2, target: 0, maintenance: 0 };
   var TARGETED_SHARES = { random: 0.2, target: 0.5, maintenance: 0.15 };
   // Sequences chosen by the user replace the model's targets and get a larger
@@ -23,10 +23,10 @@
       var pinned = def.targets && o.pinned && o.pinned.length;
       var shares = def.shares, targets = [], contrast = [];
       if (pinned) {
-        targets = o.pinned.map(function (k) { return { key: k, priority: 1, stage: 'weak' }; });
+        targets = FT.stages.forExercise(o.pinned.map(function (k) { return { key: k, priority: 1, stage: 'weak' }; }));
         shares = PINNED_SHARES;
       } else if (def.targets) {
-        targets = ctx.trainingTargets().slice(0, MAX_TARGETS);
+        targets = FT.stages.forExercise(ctx.trainingTargets());
       }
       if (def.contrast && !pinned) contrast = contrastSets(ctx);
       var frontier = def.familiar ? Math.max(def.familiar * ctx.frontier, FAMILIAR_FLOOR) : ctx.frontier;

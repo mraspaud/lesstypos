@@ -123,3 +123,33 @@ test('restarting a benchmark gives a fresh sample', () => {
   const b = tr.newExercise({ type: 'benchmark' }).words.slice(0, 20).map((w) => w.word).join(' ');
   assert.notEqual(a, b);
 });
+
+// Functionality: the targets of an exercise. Errors come first (user
+// decision), but many sequences with more errors must not crowd out the due
+// reviews or every slower sequence: due reviews and the others are chosen
+// apart, and the others keep a few places beside the ones with more errors.
+const targetOf = (key, stage, { errors = false, due = false, priority = 1 } = {}) => ({ key, stage, errors, due, priority, excess: 0.5 });
+const exerciseTargets = (targets) => FT.exercises.build({ corpus: FT.corpus.get('en'), frontier: 2000, nextSeed: () => 1,
+  trainingTargets: () => targets, contrastPairs: () => [] }, { type: 'targeted' });
+const MANY_ERRORS = ['th', 'he', 'in', 'er', 'an', 're', 'on', 'at', 'en', 'nd', 'ti', 'es'].map((k) => targetOf(k, 'weak', { errors: true }));
+const DUE_REVIEW = targetOf('or', 'consolidating', { due: true, priority: 0.3 });
+const SLOWER = targetOf('ing', 'weak'), IMPROVING = targetOf('te', 'improving', { priority: 0.6 });
+
+test('many sequences with more errors leave the due review and the slower sequences in the exercise', () => {
+  const ex = exerciseTargets([...MANY_ERRORS, SLOWER, IMPROVING, DUE_REVIEW]);
+  const keys = ex.targets.map((t) => t.key);
+  for (const k of ['or', 'ing', 'te']) assert.ok(keys.includes(k), k);
+  assert.ok(ex.words.some((w) => w.source === 'maintenance' && w.target === 'or'));
+  assert.ok(ex.words.some((w) => w.source === 'target' && w.target === 'ing'));
+});
+
+test('the places one kind of sequence cannot fill go to the other kind', () => {
+  const manySlower = MANY_ERRORS.map((t) => ({ ...t, key: t.key + ' ', errors: false }));
+  const keysOf = (targets) => exerciseTargets(targets).targets.map((t) => t.key);
+  const fewOthers = keysOf([...MANY_ERRORS, SLOWER]);
+  assert.equal(fewOthers.length, 10);
+  assert.ok(fewOthers.includes('ing'));
+  const fewErrors = keysOf([...MANY_ERRORS.slice(0, 2), ...manySlower]);
+  assert.equal(fewErrors.length, 10);
+  assert.ok(fewErrors.includes('th') && fewErrors.includes('he'));
+});
