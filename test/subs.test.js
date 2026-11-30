@@ -86,6 +86,13 @@ test('letters swapped around the letter between are a swap of the three letters,
   assert.equal(plain(s.swaps({ minOpp: 1 })[0].examples[0]).context, '[liv]ing');
 });
 
+test('letters swapped around a declared th key are a swap across that key, left in the text or not', () => {
+  const s = FT.subs.create();
+  feed(s, [['other', 'e[th]or'], ['other', 'e[th]o<<<<other'], ['the', 'the']], { macros: ['th'] });
+  assert.deepEqual(swapRows(s), [['othe', 'etho', 2, 2]]);
+  assert.equal(s.matrix({ minOpp: 1 }).length, 0);
+});
+
 // Functionality: opportunities count per press of the intended key. A
 // declared multi-letter key is a key of its own, so a th press is not an
 // opportunity to type t, and a slip on it is a slip of the th key.

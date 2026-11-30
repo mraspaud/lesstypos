@@ -32,6 +32,11 @@ test('first-attempt accuracy counts corrected errors', () => {
   near(m.finalAccuracy, 1);
 });
 
+test('first-attempt accuracy counts letters swapped around the one between as one error', () => {
+  const m = FT.metrics.summarize([FT.align.analyzeWord('living, ', stream('vil<<<living, '))], { durationMs: 60000 });
+  near(m.firstAttemptAccuracy, 7 / 8);
+});
+
 test('wpm counts correct characters in five-character words; raw counts all keystrokes', () => {
   const words = [];
   for (let i = 0; i < 10; i++) words.push(FT.align.analyzeWord('abcd ', stream('abcd ')));
