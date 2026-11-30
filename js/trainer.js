@@ -8,15 +8,18 @@
   function uid() { return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
   // A session, for the sequence statistics, is one programme run or one
-  // standalone exercise (user decision). Only exercises that feed the
-  // sequence model advance the clock.
+  // standalone exercise (user decision), on one local day: a run that
+  // crosses midnight starts a new session, so a consolidation check
+  // (FT.stages) sees only its own day's typing (design choice). Only
+  // exercises that feed the sequence model advance the clock.
   function sessionClock(saved) {
-    var count = saved.sessionCount || 0, lastRun = saved.lastRun || null;
-    function sessionFor(run) { return run && run === lastRun ? count : count + 1; }
+    var count = saved.sessionCount || 0, lastRun = saved.lastRun || null, lastDay = FT.valueOr(saved.lastRunDay, null);
+    function sessionFor(run, day) { return run && run === lastRun && day === lastDay ? count : count + 1; }
     return {
-      advance: function (run) { count = sessionFor(run); lastRun = run; return count; },
+      advance: function (run, day) { count = sessionFor(run, day); lastRun = run; lastDay = day; return count; },
       sessionCount: function () { return count; },
       lastRun: function () { return lastRun; },
+      lastRunDay: function () { return lastDay; },
     };
   }
 
@@ -99,7 +102,7 @@
     // rebuilds the same profile.
     function process(raw) {
       var moment = fluencyMoment(raw.type), index = moment === 'before' ? fluencyIndex(raw) : null;
-      var session = feeds(raw.type, 'sequences') ? clock.advance(raw.run || raw.id) : clock.sessionCount();
+      var session = feeds(raw.type, 'sequences') ? clock.advance(raw.run || raw.id, raw.day) : clock.sessionCount();
       if (raw.vocab) applyVocabulary(raw.vocab);
       var m = measure(raw, model.evaluate({ day: raw.day }));
       var summary = describe(raw, m);
@@ -308,7 +311,7 @@
       // Is training helping? Trained against waiting items, today (FT.effect).
       effect: function () { return effect.report(FT.days.number(now())); },
       profile: function () {
-        return { lang: lang, modelVersion: FT.MODEL_VERSION, sessionCount: clock.sessionCount(), lastRun: clock.lastRun(), model: model.toJSON(), subs: subs.toJSON(),
+        return { lang: lang, modelVersion: FT.MODEL_VERSION, sessionCount: clock.sessionCount(), lastRun: clock.lastRun(), lastRunDay: clock.lastRunDay(), model: model.toJSON(), subs: subs.toJSON(),
           difficulty: difficulty.toJSON(), bursts: bursts.toJSON(), effect: effect.toJSON(), history: history };
       },
     };
