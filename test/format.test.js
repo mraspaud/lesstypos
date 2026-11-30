@@ -34,11 +34,17 @@ test('stages and judgements have distinct, plain labels', () => {
   assert.equal(FT.fmt.stageLabel('mastered'), 'mastered');
   assert.equal(FT.fmt.stateLabel('weak'), 'more errors');
   assert.equal(FT.fmt.stateLabel('hesitant'), 'slower');
-  assert.equal(FT.fmt.stateLabel('emerging'), 'seen in 1 session');
+  assert.equal(FT.fmt.stateLabel('emerging'), 'not yet confirmed');
   assert.match(FT.fmt.stagePill('weak'), /class="pill weak"[^>]*>in training</);
   assert.match(FT.fmt.statePill('hesitant'), />slower</);
   const legend = FT.fmt.statusLegend().toLowerCase();
-  for (const w of ['in training', 'improving', 'consolidating', 'mastered', 'slower', 'more errors', 'seen in 1 session']) assert.ok(legend.includes(w), w);
+  for (const w of ['in training', 'improving', 'consolidating', 'mastered', 'slower', 'more errors', 'not yet confirmed']) assert.ok(legend.includes(w), w);
+});
+
+// A sequence worse so far but not confirmed: seen in 1 session only, or
+// replicated but outside the posterior FDR set of the slower ones (FT.judgement).
+test('the legend says a sequence is not yet confirmed when seen in 1 session only or not yet clearly enough', () => {
+  assert.match(FT.fmt.statusLegend(), /<b>Not yet confirmed<\/b>: worse so far, but seen in 1 session only, or not yet clearly enough among the many sequences judged at once\./);
 });
 
 test('a sequence on the waiting list is labelled waiting its turn, and the legend says why and what follows', () => {

@@ -114,7 +114,10 @@
       : 'Typed in ×' + fix(why.latency.relative, 2) + ' the time of ' + parent + ' elsewhere (' + fix(why.latency.n) + ' timed keystrokes). ' +
         'Probability that it is genuinely slower: ' + pct(why.latency.pSlower, 0) + '.']);
     lines.push(['Evidence', fix(why.n) + ' recency-weighted observations across ' + why.sessions + ' session' + (why.sessions === 1 ? '' : 's') + '.']);
-    if (why.state === 'emerging') {
+    if (why.state === 'emerging' && why.outsideFdrSet) {
+      lines.push(['Confirmation', 'Slower than ' + parent + ' in ' + why.latencySessions + ' separate sessions, but not yet clearly slower by enough to matter: ' +
+        'among the thousands of sequences judged at once, a few look slower by chance, so only the clearest are trained.']);
+    } else if (why.state === 'emerging') {
       lines.push(['Confirmation', 'Seen in ' + why.sessionsWithDeficit + ' session' + (why.sessionsWithDeficit === 1 ? '' : 's') + ' so far; it needs ' + why.minSessions +
         ' separate sessions before it is trained, so one unusual session cannot fill the training list.']);
     } else if (why.state === 'weak' || why.state === 'hesitant') {

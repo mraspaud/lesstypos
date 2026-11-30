@@ -155,6 +155,22 @@ test('pure noise over thousands of contexts flags no context as hesitant', () =>
   assert.deepEqual(plain(flagged), []);
 });
 
+test('a replicated slower context left out of the set is emerging, and its explanation says why', () => {
+  const m = train(FT.model.create(), { words: NOISE_WORDS, count: 400, seed: 1000, sessions: 10 });
+  const left = Object.keys(m.evaluate({ day: 10 }).all).map((k) => m.explain(k, { day: 10 })).filter((x) => x.outsideFdrSet);
+  assert.ok(left.length > 0);
+  left.forEach((x) => {
+    assert.equal(x.state, 'emerging');
+    assert.ok(x.latencySessions >= x.minSessions, x.key);
+  });
+});
+
+test('a deficit seen in one session only is not said to be left out of the set', () => {
+  const m = FT.model.create();
+  m.ingest(records(RN_WORDS, 1500, errRn, 300), { session: 1, day: 0 });
+  assert.equal(m.explain('rn', { day: 0 }).outsideFdrSet, false);
+});
+
 test('among thousands of noisy contexts, a slow trigram is still flagged as hesitant', () => {
   const m = train(FT.model.create(), { words: [...NOISE_WORDS, ...STR_WORDS], count: 400, rule: slowStr, seed: 1000, sessions: 10 });
   assert.ok(hesitantKeys(m, 10).includes('str'), JSON.stringify(m.explain('str', { day: 10 })));

@@ -229,7 +229,7 @@
     S.posteriorFdrSet(candidates.map(function (k) { return out[k].pSlowerMatters; }), FDR_Q).forEach(function (selected, i) {
       var c = out[candidates[i]];
       if (selected) return;
-      c.hesitant = false;
+      c.hesitant = false; c.outsideFdrSet = true;
       if (!c.weak) c.emerging = true;
     });
   }
@@ -273,7 +273,7 @@
       key: key, parent: c.parent, order: c.order, state: c.state, stage: ctx.stage,
       n: c.n, errors: c.errors, errorRate: c.errorRate, parentErrorRate: c.parentErrorRate, pWorse: c.pWorse,
       latency: { n: c.latN, ratio: Math.exp(c.mu), parentRatio: Math.exp(c.parentMu), relative: c.latRel, pSlower: c.pSlower },
-      explainedBy: c.explainedBy || null, redundant: !!c.redundant, lateKey: !!c.lateKey,
+      explainedBy: c.explainedBy || null, redundant: !!c.redundant, lateKey: !!c.lateKey, outsideFdrSet: !!c.outsideFdrSet,
       sessionsWithDeficit: Math.max(c.errSessions || 0, c.latSessions || 0),
       errorSessions: c.errSessions, latencySessions: c.latSessions, minSessions: cfg.minSessions,
       examples: ctx.examples.slice().reverse(),
