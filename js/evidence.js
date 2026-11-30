@@ -141,7 +141,7 @@
     var lat = latencyStats(counted.measured.latencies);
     return [counted.measured.count, counted.measured.errors, lat.count, lat.sum];
   }
-  function addToContext(c, counted, session, day, cfg, chosen) {
+  function addToContext(c, counted, session, day, cfg, measured) {
     var lat = latencyStats(counted.latencies), words = Object.keys(counted.words);
     var last = c.buckets[c.buckets.length - 1];
     if (last && last.session === session && last.block == null) {
@@ -153,7 +153,7 @@
       c.buckets.push(last = { session: session, day: day, count: counted.count, errors: counted.errors,
         latencyCount: lat.count, latencySum: lat.sum, latencySquares: lat.squares, distinctWords: words.length });
     }
-    if (chosen) addChosen(last, [counted.count - chosen[0], counted.errors - chosen[1], lat.count - chosen[2], lat.sum - chosen[3]]);
+    if (measured) addChosen(last, [counted.count - measured[0], counted.errors - measured[1], lat.count - measured[2], lat.sum - measured[3]]);
     for (var x = 0; x < words.length; x++) {
       var idx = c.examples.indexOf(words[x]);
       if (idx >= 0) c.examples.splice(idx, 1);

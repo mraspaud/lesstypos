@@ -99,7 +99,7 @@
       var m = measure(raw, model.evaluate({ day: raw.day }));
       var summary = describe(raw, m);
       var outcome = learn(raw, session, m, summary);
-      if (outcome.measured) effect.observe(Object.assign(FT.effect.tally({ words: m.words, analyses: m.analyses, options: m.options }), { sequences: outcome.measured.measured, practice: outcome.measured.chosen }), raw.day);
+      if (outcome.split) observeEffect(raw, m, outcome.split);
       if (raw.waitingList) enrolConfirmed(raw, outcome);
       withOutcome(summary, outcome, difficulty.state().frontier);
       var entry = historyEntry(raw, m, summary);
@@ -107,6 +107,13 @@
       if (moment === 'after') index = fluencyIndex(raw);
       FT.history.withFluency(entry, index);
       return summary;
+    }
+
+    // What an exercise shows of the enrolled items (FT.effect): its slips and
+    // targets, and its sequences as the evidence measured them (split).
+    function observeEffect(raw, m, split) {
+      var seen = FT.effect.tally({ words: m.words, analyses: m.analyses, options: m.options });
+      effect.observe(Object.assign(seen, { sequences: split.measured, practice: split.chosen }), raw.day);
     }
 
     // The items confirmed by a stamped exercise join the effect measure
@@ -216,7 +223,7 @@
     function learn(raw, session, m, description) {
       var outcome = { stageChanges: [], difficulty: null };
       if (feeds(raw.type, 'sequences')) {
-        outcome.measured = model.ingest(m.tm.records, { session: session, day: raw.day, late: m.late, measured: FT.effect.measuredRecord });
+        outcome.split = model.ingest(m.tm.records, { session: session, day: raw.day, late: m.late, measured: FT.effect.measuredRecord });
         outcome.stageChanges = model.endSession({ session: session, day: raw.day, drawable: !!raw.waitingList, waits: sequenceWaits });
       }
       if (feeds(raw.type, 'substitutions')) subs.ingest(m.analyses, {

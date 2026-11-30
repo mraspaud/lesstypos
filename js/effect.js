@@ -101,6 +101,9 @@
     { measure: 'time', kind: 'sequence', enough: function (v) { return v[2] >= MIN_TIMED; }, value: function (v) { return v[3] / v[2]; } },
     { measure: 'slips', kind: 'pair', enough: function (v) { return v[0] >= MIN_PRESSES; }, value: function (v) { return v[1] / v[0]; } },
   ];
+  function measuredOn(m, item) {
+    return item.kind === m.kind && (item.kind !== 'sequence' || item.reasons.indexOf(m.measure) >= 0) && m.enough(item.before) && m.enough(item.after);
+  }
 
   // The measures of the enrolled items. Each item's period is the
   // WAITING_DAYS from its confirmation, when a waiting item waits and a
@@ -133,13 +136,12 @@
     }
     // A newly confirmed item ({ kind: 'sequence', key, reasons (the measures
     // it was confirmed on, FT.stages) } or { kind: 'pair', expected, actual }),
-    // on the day it was confirmed; waits: whether the
-    // waiting list drew it, as decided once, by the trainer. An item is
-    // enrolled once.
-    function enrol(spec, day, waits) {
+    // on the day it was confirmed; drawnToWait: whether the waiting list drew
+    // it, as decided once, by the trainer. An item is enrolled once.
+    function enrol(spec, day, drawnToWait) {
       var key = keyOf(spec);
       if (st.items[key]) return st.items[key];
-      var item = Object.assign({}, spec, { day: day, waits: !!waits });
+      var item = Object.assign({}, spec, { day: day, waits: !!drawnToWait });
       item.before = beforeOf(item, day - WAITING_DAYS, day);
       item.after = item.before.map(function () { return 0; });
       if (item.kind === 'sequence') item.practice = 0;
@@ -167,9 +169,7 @@
       };
     }
     function comparison(m, over) {
-      var counted = over.filter(function (item) {
-        return item.kind === m.kind && (m.kind !== 'sequence' || item.reasons.indexOf(m.measure) >= 0) && m.enough(item.before) && m.enough(item.after);
-      });
+      var counted = over.filter(function (item) { return measuredOn(m, item); });
       // Each side: its items' changes, how many the typist practised by
       // choice, and their mean keystrokes in chosen words (a manipulation
       // check: training should give the trained side far more).
