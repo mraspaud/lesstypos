@@ -122,7 +122,7 @@
     }
     lines.push(['Judgement', FT.fmt.statePill(why.state) + (why.redundant ? ': every occurrence also belongs to ' + parent + ', so it is judged there.' : '') +
       (why.explainedBy ? ': the difficulty is explained by ' + why.explainedBy.map(seq).join(', ') + '.' : '')]);
-    if (why.stage) lines.push(['Training', FT.fmt.stagePill(why.stage.name) + (why.stage.joins ? ' until ' + esc(joinDate(why.stage.joins)) + ', then trained. Practising it yourself before then takes it out of the comparison under Progress: Is training helping?' : '') +
+    if (why.stage) lines.push(['Training', FT.fmt.stagePill(why.stage.name) + (why.stage.joins ? ' until ' + esc(joinDate(why.stage.joins)) + ', then trained. If you practise it yourself before then, it stays in the comparison under Progress: Is training helping?, counted as practised by you.' : '') +
       (why.stage.due ? ' next check from session ' + why.stage.due : '') + (why.stage.regressed ? ', returned after a failed check' : '')]);
     if (app.layout) { var movementType = movement(k); if (movementType) lines.push(['Movement', esc(movementType)]); }
     lines.push(['Seen in', esc(why.examples.join(', '))]);
@@ -388,36 +388,48 @@
         'Tags that always come together, or that changed along with your progress, cannot be told apart.</p>', { id: 'conditionsabout', className: 'about' }) + '</section>';
   }
   // Is training helping? Trained items against items waiting their turn
-  // (FT.effect), folded: preliminary, and measurement only.
+  // (FT.effect), folded: preliminary, and measurement only. Only the kinds
+  // of item the waiting list enrols are shown.
   var EFFECT_MEASURES = { errors: 'Sequences: errors (first try)', time: 'Sequences: time', slips: 'Slip pairs: slips per press' };
   function effectSection(report) {
     var items = report.items, total = items.trained + items.waiting;
-    var body = '<p class="muted small">Items in training against items drawn at random to wait their turn, each over the ' + FT.effect.WAITING_DAYS + ' days after it was confirmed, ' +
-      'in the words not chosen to practise it. Below zero: fewer errors, less time or fewer slips than before.</p>' +
+    var measures = report.measures.filter(function (m) { return FT.effect.KINDS.indexOf(m.kind) >= 0; });
+    var body = '<p class="muted small">Sequences in training against sequences drawn at random to wait their turn, both those with more errors and those that are slower (the focus list trains both), ' +
+      'each over the ' + FT.effect.WAITING_DAYS + ' days after it was confirmed, in the words not chosen to practise it. Errors are compared on the sequences confirmed for errors, time on those confirmed as slower. ' +
+      'Below zero: fewer errors or less time than before.</p>' +
       (total ? '<p class="small">' + total + ' items: ' + items.trained + ' trained, ' + items.waiting + ' drawn to wait' + (items.waitingNow ? ' (' + items.waitingNow + ' waiting now)' : '') + '.</p>' +
-        H.table(['Measure', 'Trained / waiting', 'Change in training', 'Change while waiting', 'Difference'], report.measures.map(effectRow), { className: 'compact' })
+        H.table(['Measure', 'Trained / waiting', 'Change in training', 'Change while waiting', 'Difference', 'Practice per item'], measures.map(effectRow), { className: 'compact' })
         : '<p class="muted">Not enough data yet: nothing has been confirmed to compare.</p>') +
       H.disclosure('How this is measured', effectMethod(), { id: 'effectabout', className: 'about' });
     return H.disclosure('Is training helping? <span class="muted">· preliminary · ' + total + ' item' + (total === 1 ? '' : 's') + '</span>', body, { id: 'effect', className: 'stack' });
   }
-  // One measure: the items over on each side, then their changes and the
-  // difference with its interval, or that there is not enough data yet.
+  // One measure: the items over on each side (and the waiting ones you
+  // practised), then their changes, the difference with its interval and
+  // each side's practice, or that there is not enough data yet.
   function effectRow(m) {
     var change = function (x) { return esc(FT.fmt.effectChange(m.measure, x)); };
-    var cells = [H.cell(esc(EFFECT_MEASURES[m.measure])), H.cell(m.trained.n + ' / ' + m.waiting.n, 'num')];
-    if (!m.enough) return H.row(cells.concat('<td class="muted" colspan="3">not enough data yet (' + FT.effect.MIN_EACH + ' each needed)</td>'));
+    var practised = m.waiting.practised ? ' <span class="muted">(' + m.waiting.practised + ' practised by you)</span>' : '';
+    var cells = [H.cell(esc(EFFECT_MEASURES[m.measure])), H.cell(m.trained.n + ' / ' + m.waiting.n + practised, 'num')];
+    if (!m.enough) return H.row(cells.concat('<td class="muted" colspan="4">not enough data yet (' + FT.effect.MIN_EACH + ' each needed)</td>'));
     var d = m.difference, interval = ' <span class="muted">(' + change(d.low).replace(/ pts$/, '') + ' to ' + change(d.high) + ')</span>';
-    return H.row(cells.concat([H.cell(change(m.trained.change), 'num'), H.cell(change(m.waiting.change), 'num'), H.cell(change(d.difference) + interval, 'num')]));
+    return H.row(cells.concat([H.cell(change(m.trained.change), 'num'), H.cell(change(m.waiting.change), 'num'), H.cell(change(d.difference) + interval, 'num'),
+      H.cell(practice(m.trained.practice) + ' / ' + practice(m.waiting.practice), 'num')]));
   }
+  function practice(keystrokes) { return keystrokes == null ? '–' : String(Math.round(keystrokes)); }
   function effectMethod() {
     var days = FT.effect.WAITING_DAYS, each = FT.effect.MIN_EACH;
-    return '<p class="muted">A waiting-list control, a standard design in intervention studies (e.g. Cunningham, Kypri &amp; McCambridge 2013). ' +
-      'Each newly confirmed sequence or slip pair is drawn at random, from its name, to be trained at once or to wait ' + days + ' days before it is trained (your decision: half of them). ' +
-      'An item’s change is how it did in the ' + days + ' days after it was confirmed against the ' + days + ' days up to it, counted only in prose, random and frontier words, never in the words chosen to practise it. ' +
+    return '<p class="muted">A waiting-list control: a common design; it can overstate effects when people wait for help (Cunningham et al. 2013). ' +
+      'Each newly confirmed sequence, with more errors or slower, is drawn at random, from its name, to be trained at once or to wait ' + days + ' days before it is trained (your decision: half of them). ' +
+      'Slip pairs join once they get practice of their own. ' +
+      'An item’s change is how it did in the ' + days + ' days after it was confirmed against the ' + days + ' days up to it, counted only in prose, random and frontier words, never in the words chosen to practise it, ' +
+      'with the same statistics as the sequence model (errors on the first try, and the time against your typical interval, trimmed for outliers; Van Selst &amp; Jolicoeur 1994). ' +
       'Items are confirmed when they look worst, so they tend to look better afterwards anyway (regression to the mean; Barnett, van der Pols &amp; Dobson 2005): the waiting items show how much. ' +
-      'The difference is the trained items’ mean change less the waiting items’, with the range it lies in with ' + pct(FT.effect.CONFIDENCE, 0) + ' confidence (a Welch t-interval over items; Welch 1947).</p>' +
-      '<p class="muted">Preliminary. Our own choices (design choices): ' + each + ' items over on each side before a difference is shown, and ' + FT.effect.MIN_KEYSTROKES + ' keystrokes (' + FT.effect.MIN_TIMED + ' timed) of a sequence, or ' +
-      FT.effect.MIN_PRESSES + ' presses of a slip pair’s key, before and after. A waiting sequence inside a trained one is practised along with it, and slip pairs get no practice of their own yet, so the difference may understate what training does. A waiting sequence you practise yourself is left out.</p>';
+      'The difference is the trained items’ mean change less the waiting items’, with the range it lies in with ' + pct(FT.effect.CONFIDENCE, 0) + ' confidence (a Welch t-interval over items; Welch 1947). ' +
+      'A sequence and the longer ones containing it share keystrokes (he inside the), so the items are not independent and the range may be too narrow.</p>' +
+      '<p class="muted">Every item stays on the side it was drawn for (intention to treat): a waiting sequence you practise yourself is counted, not left out. ' +
+      'Practice per item is each side’s keystrokes of its items in the words chosen to practise something, over the ' + days + ' days: training should make it far larger on the trained side. ' +
+      'A waiting sequence inside a trained one is practised along with it, so the difference may understate what training does.</p>' +
+      '<p class="muted">Preliminary. Our own choices (design choices): ' + each + ' items over on each side before a difference is shown, and ' + FT.effect.MIN_KEYSTROKES + ' keystrokes (' + FT.effect.MIN_TIMED + ' timed) of a sequence before and after.</p>';
   }
   // A past exercise's summary, rebuilt from its stored record (nothing is learned).
   function openPast(id) {

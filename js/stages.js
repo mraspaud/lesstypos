@@ -4,7 +4,8 @@
 // back. The stage sets how much practice a context gets.
 // A newly confirmed context drawn for the waiting list (FT.effect) is first
 // waiting: no practice for FT.effect.WAITING_DAYS calendar days, then it
-// joins training as weak (user decision: a waiting-list control).
+// joins training (weak, or improving if no longer flagged) (user decision: a
+// waiting-list control).
 (function (FT) {
   'use strict';
 

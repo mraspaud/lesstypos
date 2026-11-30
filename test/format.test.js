@@ -41,9 +41,9 @@ test('stages and judgements have distinct, plain labels', () => {
   for (const w of ['in training', 'improving', 'consolidating', 'mastered', 'slower', 'more errors', 'seen in 1 session']) assert.ok(legend.includes(w), w);
 });
 
-test('a sequence on the waiting list is labelled waiting, and the legend says why', () => {
-  assert.equal(FT.fmt.stageLabel('waiting'), 'waiting');
-  assert.match(FT.fmt.statusLegend(), /<b>Waiting<\/b>: [^.]*not practised for 14 days/);
+test('a sequence on the waiting list is labelled waiting its turn, and the legend says why and what follows', () => {
+  assert.equal(FT.fmt.stageLabel('waiting'), 'waiting its turn');
+  assert.match(FT.fmt.statusLegend(), /<b>Waiting its turn<\/b>: [^.]*not practised for 14 days[^.]*, then joins training \(in training, or improving if no longer flagged\)/);
 });
 
 // Functionality: the change of an item on each effect measure (FT.effect),

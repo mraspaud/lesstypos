@@ -30,7 +30,7 @@
   }
 
   // One name per thing: a sequence's training stage, and the model's judgement.
-  var STAGES = { waiting: 'waiting', weak: 'in training', improving: 'improving', consolidating: 'consolidating', mastered: 'mastered' };
+  var STAGES = { waiting: 'waiting its turn', weak: 'in training', improving: 'improving', consolidating: 'consolidating', mastered: 'mastered' };
   var STATES = { weak: 'more errors', hesitant: 'slower', emerging: 'seen in 1 session', ok: 'fine',
     insufficient: 'too few yet', redundant: 'same as shorter' };
   function stageLabel(name) { return STAGES[name] || name; }
@@ -43,7 +43,7 @@
       '<b>Consolidating</b>: checked at growing intervals. <b>Mastered</b>: checked rarely. ' +
       '<b>Slower</b> or <b>more errors</b>: credibly worse than the shorter sequence in other words, in at least ' + FT.model.DEFAULTS.minSessions + ' sessions. ' +
       '<b>Seen in 1 session</b>: worse so far, waiting for a second session. ' +
-      '<b>Waiting</b>: confirmed, but drawn at random to be not practised for ' + FT.effect.WAITING_DAYS + ' days, so that training can be compared with no training (see Progress: Is training helping?).';
+      '<b>Waiting its turn</b>: confirmed, but drawn at random to be not practised for ' + FT.effect.WAITING_DAYS + ' days, so that training can be compared with no training (see Progress: Is training helping?), then joins training (in training, or improving if no longer flagged).';
   }
 
   // One sentence on the vocabulary decision of an exercise (difficulty.update).

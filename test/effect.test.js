@@ -25,6 +25,11 @@ test('whether an item waits depends on its key only, so a rebuild draws the same
   assert.deepEqual(keys.map((k) => again.effect.waits(k)), keys.map((k) => FT.effect.waits(k)));
 });
 
+test('the waiting list enrols sequences only, so far: slip pairs wait for contrast training', () => {
+  assert.deepEqual([...FT.effect.KINDS], ['sequence']);
+  assert.deepEqual([...FT.effect.create().report(0).measures.map((m) => m.kind)], ['sequence', 'sequence', 'pair']);
+});
+
 test('a sequence and a slip pair have keys of their own', () => {
   assert.notEqual(FT.effect.itemKey.sequence('tn'), FT.effect.itemKey.pair('t', 'n'));
   assert.notEqual(FT.effect.itemKey.pair('t', 'n'), FT.effect.itemKey.pair('n', 't'));

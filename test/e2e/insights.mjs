@@ -278,11 +278,12 @@ async function effectMeasure() {
     await page.locator('#effect > summary').click();
     assert.match(await page.locator('#effect').textContent(), /not enough data yet/i);
     await page.locator('#effectabout > summary').click();
-    assert.match(await page.locator('#effectabout').textContent(), /waiting-list control, a standard design in intervention studies/);
+    assert.match(await page.locator('#effectabout').textContent(), /a common design; it can overstate effects when people wait for help \(Cunningham et al\. 2013\)/);
+    assert.match(await page.locator('#effectabout').textContent(), /Welch t-interval.*not independent/);
     assert.match(await page.locator('#effectabout').textContent(), /design choice/);
   });
 
-  await step('with 15 items over on each side, it shows the change of each side and the difference in change with its interval', async () => {
+  await step('with 15 items over on each side, it shows the change of each side, the difference in change with its interval, the practice of each side and the waiting items practised by you; no slip pairs yet', async () => {
     await page.evaluate(() => {
       const FT = window.FT, app = FT.ui.app, today = FT.days.number(Date.now()), profile = JSON.parse(JSON.stringify(app.trainer.profile()));
       const items = {};
@@ -296,8 +297,10 @@ async function effectMeasure() {
     await nav(page, 'insights/progress');
     await page.locator('#effect > summary').click();
     const row = page.locator('#effect tr', { hasText: 'Sequences: errors' });
-    assert.deepEqual((await row.locator('td').allTextContents()).slice(1, 4), ['15 / 15', '−10.00 pts', '−1.00 pts']);
-    assert.match(await row.locator('td').nth(4).textContent(), /^−9\.00 pts \(−[\d.]+ to −[\d.]+ pts\)$/);
+    const cells = await row.locator('td').allTextContents();
+    assert.deepEqual([cells[1], cells[2], cells[3], cells[5]], ['15 / 15 (2 practised by you)', '−10.00 pts', '−1.00 pts', '120 / 4']);
+    assert.match(cells[4], /^−9\.00 pts \(−[\d.]+ to −[\d.]+ pts\)$/);
+    assert.equal(await page.locator('#effect tr', { hasText: 'Slip pairs' }).count(), 0);   // until slip pairs get practice of their own
     assert.match(await page.locator('#effect tr', { hasText: 'Sequences: time' }).textContent(), /not enough data yet/);
     assert.match(await page.locator('#effect').textContent(), /30 items: 15 trained, 15 drawn to wait/);
     if (shots) await page.screenshot({ path: shots + '/effect.png', fullPage: true });

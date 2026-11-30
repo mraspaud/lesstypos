@@ -1,9 +1,10 @@
-// Effect measurement: does training help? A waiting-list control, a standard
-// design in intervention studies (e.g. Cunningham, Kypri & McCambridge
-// 2013): a random half of the newly confirmed items (weak sequences and slip
-// pairs) waits WAITING_DAYS before it is trained (user decision: half, two
-// weeks), and the change of the trained items is compared with the change of
-// the waiting ones over the same days.
+// Effect measurement: does training help? A waiting-list control, a common
+// design; it can overstate effects when people wait for help (Cunningham,
+// Kypri & McCambridge 2013). A random half of the newly confirmed items waits
+// WAITING_DAYS before it is trained (user decision: half, two weeks), and the
+// change of the trained items is compared with the change of the waiting
+// ones over the same days. Items: sequences with more errors or slower (the
+// focus list trains both), and slip pairs once they get practice of their own.
 (function (FT) {
   'use strict';
   var WAITING_DAYS = 14;
@@ -12,6 +13,8 @@
   // before it keeps training. 1: sequences; slip pairs from PAIRS_FROM, once
   // contrast training gives them practice of their own.
   var WAITING_LIST = 1, PAIRS_FROM = 2;
+  // The kinds of item the waiting list enrols now.
+  var KINDS = WAITING_LIST >= PAIRS_FROM ? ['sequence', 'pair'] : ['sequence'];
 
   var itemKey = {
     sequence: function (key) { return 'sequence:' + key; },
@@ -178,7 +181,7 @@
           practice: m.kind === 'sequence' ? FT.stats.mean(items.map(function (item) { return item.practice; })) : null };
       };
       var trained = arm(false), waiting = arm(true), enough = trained.n >= MIN_EACH && waiting.n >= MIN_EACH;
-      return { measure: m.measure, trained: trained, waiting: waiting, enough: enough,
+      return { measure: m.measure, kind: m.kind, trained: trained, waiting: waiting, enough: enough,
         difference: enough ? FT.stats.welchDifference(trained.changes, waiting.changes, CONFIDENCE) : null };
     }
 
@@ -186,7 +189,7 @@
       items: function () { return st.items; }, toJSON: function () { return st; } };
   }
 
-  FT.effect = { WAITING_DAYS: WAITING_DAYS, WAITING_LIST: WAITING_LIST, PAIRS_FROM: PAIRS_FROM,
+  FT.effect = { WAITING_DAYS: WAITING_DAYS, WAITING_LIST: WAITING_LIST, PAIRS_FROM: PAIRS_FROM, KINDS: KINDS,
     MIN_EACH: MIN_EACH, MIN_KEYSTROKES: MIN_KEYSTROKES, MIN_TIMED: MIN_TIMED, MIN_PRESSES: MIN_PRESSES, CONFIDENCE: CONFIDENCE,
     itemKey: itemKey, waits: waits, measuredRecord: measuredRecord, tally: tally, create: create };
 })(globalThis.FT);
