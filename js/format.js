@@ -38,9 +38,10 @@
   function labelled(name, text) { return name ? '<span class="pill ' + esc(name) + '">' + esc(text) + '</span>' : ''; }
   function stagePill(name) { return labelled(name, stageLabel(name)); }
   function statePill(name) { return labelled(name, stateLabel(name)); }
-  // The first intervals between consolidation checks, in days: each passed check doubles it.
+  // The first intervals between consolidation checks on schedule, in days.
   function checkIntervals() {
-    return [1, 2, 4, 8].map(function (x) { return x * FT.stages.DEFAULTS.firstIntervalDays; }).join(', ');
+    var cfg = FT.stages.DEFAULTS;
+    return [0, 1, 2, 3].map(function (i) { return cfg.firstIntervalDays * Math.pow(cfg.intervalGrowth, i); }).join(', ');
   }
   // When a consolidating or mastered sequence is next checked, in days from today.
   function nextCheck(stage, today) {
