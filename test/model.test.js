@@ -143,16 +143,19 @@ test('a deficit in one session that is absent in the next is never confirmed', (
 });
 
 // Functionality: multiplicity control. Thousands of contexts are judged at
-// once, so a few pass every rule by chance; the hesitant ones are flagged
-// only as a set whose posterior expected share of contexts not slower by
-// enough to matter is at most 5% (posterior FDR; Müller, Parmigiani & Rice
-// 2006), as the slip pairs are (FT.subs).
+// once, so a few pass every rule by chance; the weak and the hesitant ones
+// are each flagged only as a set whose posterior expected share of contexts
+// not worse by enough to matter is at most 5% (posterior FDR; Müller,
+// Parmigiani & Rice 2006), as the slip pairs are (FT.subs).
 const NOISE_WORDS = randomWords(FT, 300, 5), NOISE_SESSIONS = 10;
 // NOISE_SESSIONS sessions of 400 noise words (and of extra words, timed by rule).
 const noisy = (seed, { extra = [], rule } = {}) =>
   train(FT.model.create(), { words: [...NOISE_WORDS, ...extra], count: 400, rule, seed, sessions: NOISE_SESSIONS });
 const judgedAtEnd = (m) => Object.values(m.evaluate({ day: NOISE_SESSIONS }).all);
 const hesitantKeys = (m) => judgedAtEnd(m).filter((c) => c.hesitant).map((c) => c.key);
+const weakKeys = (m) => judgedAtEnd(m).filter((c) => c.weak).map((c) => c.key);
+// Every keystroke as error-prone as every other: 5% errors.
+const errorNoise = () => ({ p: 0.05 });
 
 test('pure noise over thousands of contexts flags no context as hesitant', () => {
   assert.deepEqual(plain([1000, 2000, 3000].flatMap((seed) => hesitantKeys(noisy(seed)))), []);
@@ -184,6 +187,26 @@ test('a deficit seen in one session only is not said to be left out of the set',
   const m = FT.model.create();
   m.ingest(records(RN_WORDS, 1500, errRn, 300), { session: 1, day: 0 });
   assert.equal(m.explain('rn', { day: 0 }).outsideFdrSet, false);
+});
+
+test('pure noise in errors over thousands of contexts flags no context as weak', () => {
+  assert.deepEqual(plain([1000, 2000, 3000].flatMap((seed) => weakKeys(noisy(seed, { rule: errorNoise })))), []);
+});
+
+test('a replicated context with more errors left out of the set is emerging, and its explanation says why', () => {
+  const m = noisy(2000, { rule: errorNoise });
+  const left = judgedAtEnd(m).map((c) => m.explain(c.key, { day: NOISE_SESSIONS })).filter((x) => x.outsideFdrSet);
+  assert.ok(left.length > 0);
+  left.forEach((x) => {
+    assert.equal(x.state, 'emerging');
+    assert.ok(x.errorSessions >= x.minSessions, x.key);
+  });
+});
+
+test('among thousands of noisy contexts, an error-prone trigram is still flagged as weak', () => {
+  const errStr = (ctx, ch) => (ch === 'r' && ctx.endsWith('st') ? { p: 0.3 } : null);
+  const m = noisy(1000, { extra: STR_WORDS, rule: errStr });
+  assert.ok(weakKeys(m).includes('str'), JSON.stringify(m.explain('str', { day: NOISE_SESSIONS })));
 });
 
 test('among thousands of noisy contexts, a slow trigram is still flagged as hesitant', () => {

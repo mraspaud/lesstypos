@@ -16,13 +16,14 @@
 // the deficit also shows in at least `minSessions` separate sessions (each with
 // >= minSessionN observations, compared with the parent in the same session).
 // Credible but unreplicated deficits are reported as 'emerging'.
-// Multiplicity: thousands of contexts are judged at once, so the hesitant
-// ones are flagged only as a posterior FDR set (Newton et al. 2004; Müller,
-// Parmigiani & Rice 2006; FT.stats.posteriorFdrSet) at FDR_Q, on the
-// probability of being slower than the parent by enough to matter, among
-// the replicated ones, before parents are explained away by the children
-// still flagged (design choice: as the slip pairs, FT.subs). The others are
-// reported as 'emerging'.
+// Multiplicity: thousands of contexts are judged at once, so the weak and
+// the hesitant ones are each flagged only as a posterior FDR set (Newton et
+// al. 2004; Müller, Parmigiani & Rice 2006; FT.stats.posteriorFdrSet) at
+// FDR_Q, on the probability of being worse than the parent by enough to
+// matter (the excess the single test asks for), among the replicated ones,
+// before parents are explained away by the children still flagged (design
+// choice: as the slip pairs, FT.subs). The others are reported as
+// 'emerging'.
 // Late keys (design choice): a key the keyboard sends late (FT.keyevents.lateKeys)
 // has shifted timestamps. Its longer contexts are judged against a parent
 // ending on the same key, so the shift cancels; the single key is judged
@@ -63,10 +64,11 @@
     var pSlower = evidence.latencyCount > 0 ? S.normCdf((mu - parentMu) / sd) : 0.5;
     var insufficient = evidence.count < cfg.minN;
     var weak = !insufficient && pWorse > cfg.pFlag && rate - m >= cfg.minErrAbs && rate / m >= cfg.minErrRel;
+    var pWorseMatters = 1 - S.betaCdf(Math.min(Math.max(m + cfg.minErrAbs, m * cfg.minErrRel), 1), alpha, beta);
     var latRel = Math.exp(mu - parentMu);
     var pSlowerMatters = evidence.latencyCount > 0 ? S.normCdf((mu - parentMu - Math.log(cfg.minLatRel)) / sd) : 0;
     var hesitant = evidence.latencyCount >= cfg.minN && pSlower > cfg.pFlag && latRel >= cfg.minLatRel;
-    return { errorRate: rate, parentErrorRate: m, pWorse: pWorse, mu: mu, muSd: sd, parentMu: parentMu,
+    return { errorRate: rate, parentErrorRate: m, pWorse: pWorse, pWorseMatters: pWorseMatters, mu: mu, muSd: sd, parentMu: parentMu,
       latRel: latRel, pSlower: pSlower, pSlowerMatters: pSlowerMatters, weak: weak, hesitant: hesitant, insufficient: insufficient };
   }
 
@@ -116,15 +118,15 @@
 
   // Judgement of every context on `day`, in steps:
   //   aggregate evidence -> global prior -> judge each order against its
-  //   parent -> confirm across sessions -> keep a posterior FDR set of the
-  //   hesitant -> explain parents away -> label.
+  //   parent -> confirm across sessions -> keep a posterior FDR set of each
+  //   kind -> explain parents away -> label.
   // Reads the state, never changes it.
   function evaluate(state, cfg, day) {
     var agg = aggregateAll(state, cfg, day);
     var prior = globalPrior(agg);
     var j = judgeByOrder(state, cfg, agg, prior, day);
     confirmAcrossSessions(state, cfg, j.out);
-    keepHesitantSet(j.out);
+    keepFdrSets(j.out);
     explainAway(state, cfg, j.out, agg, j.hypers, day);
     labelStates(j.out);
     return { get: function (k) { return j.out[k]; }, all: j.out, hyper: j.hypers, global: prior,
@@ -223,14 +225,19 @@
     });
   }
 
-  // The hesitant contexts outside the posterior FDR set are not flagged for
-  // time; credible on their own, they are emerging unless weak (labelStates).
-  function keepHesitantSet(out) {
-    var hesitant = Object.keys(out).map(function (k) { return out[k]; }).filter(function (c) { return c.hesitant; });
-    S.posteriorFdrSet(hesitant.map(function (c) { return c.pSlowerMatters; }), FDR_Q).forEach(function (selected, i) {
-      if (selected) return;
-      var c = hesitant[i];
-      c.hesitant = false; c.outsideFdrSet = true;
+  // Each kind of flag, with the probability its posterior FDR set reads.
+  var KINDS = [{ flag: 'weak', matters: 'pWorseMatters' }, { flag: 'hesitant', matters: 'pSlowerMatters' }];
+  // The contexts outside the posterior FDR set of a kind are not flagged for
+  // it; credible on their own, they are emerging unless flagged for the
+  // other kind (labelStates).
+  function keepFdrSets(out) {
+    var all = Object.keys(out).map(function (k) { return out[k]; });
+    KINDS.forEach(function (kind) {
+      var flagged = all.filter(function (c) { return c[kind.flag]; });
+      S.posteriorFdrSet(flagged.map(function (c) { return c[kind.matters]; }), FDR_Q).forEach(function (selected, i) {
+        if (selected) return;
+        flagged[i][kind.flag] = false; flagged[i].outsideFdrSet = true;
+      });
     });
   }
 
