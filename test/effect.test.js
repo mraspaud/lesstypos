@@ -9,8 +9,11 @@ const { load } = require('./helpers/load');
 // waiting ones over the same days, in words the trainer did not choose.
 const FT = load();
 
-const letters = 'abcdefghijklmnopqrstuvwxyz ';
-const sequenceKeys = () => Array.from(letters).flatMap((a) => Array.from(letters).map((b) => FT.effect.itemKey.sequence(a + b)));
+const letters = Array.from('abcdefghijklmnopqrstuvwxyz ');
+const twoLetters = letters.flatMap((a) => letters.map((b) => a + b));
+const sequenceKeys = () => twoLetters.map(FT.effect.itemKey.sequence);
+// Sequences of two letters that the waiting list draws to wait (or not).
+const drawn = (waits) => twoLetters.filter((k) => FT.effect.waits(FT.effect.itemKey.sequence(k)) === waits);
 
 test('the waiting list takes about half of the items, drawn at random', () => {
   const keys = sequenceKeys(), waiting = keys.filter(FT.effect.waits).length;
@@ -57,4 +60,99 @@ test('the time of a measured keystroke is its clean interval against the exercis
   const [, , timed, logSum] = seen.sequences.at;
   assert.equal(timed, 3);
   assert.ok(Math.abs(logSum) < 1e-9);             // every interval alike: the typical one
+});
+
+// ---------- trained against waiting ----------
+const DAYS = FT.effect.WAITING_DAYS;
+const sequenceSeen = (key, [n, errors, timed = 0, logSum = 0]) => ({ sequences: { [key]: [n, errors, timed, logSum] }, presses: {}, slips: {} });
+const pairSeen = (expected, actual, presses, slips) => ({ sequences: {}, presses: { [expected]: presses }, slips: { [FT.effect.itemKey.pair(expected, actual)]: slips } });
+// One sequence confirmed on `day`: what was seen of it up to then, and in the days after.
+function sequencePeriod(effect, key, day, before, after) {
+  effect.observe(sequenceSeen(key, before), day);
+  effect.enrol({ kind: 'sequence', key }, day);
+  effect.observe(sequenceSeen(key, after), day + 1);
+}
+const measureNamed = (report, name) => report.measures.find((m) => m.measure === name);
+
+test('an item changes from the days up to its confirmation to the days after it, in each measure', () => {
+  const effect = FT.effect.create();
+  sequencePeriod(effect, 'rn', 3, [50, 10, 20, 0.4], [50, 5, 20, 0]);
+  effect.observe(pairSeen('t', 'd', 40, 4), 3);
+  effect.enrol({ kind: 'pair', expected: 't', actual: 'd' }, 3);
+  effect.observe(pairSeen('t', 'd', 40, 1), 9);
+  const report = effect.report(3 + DAYS);
+  const change = (name) => { const m = measureNamed(report, name); return (m.trained.n ? m.trained : m.waiting).changes[0]; };
+  assert.ok(Math.abs(change('errors') - (0.1 - 0.2)) < 1e-9);
+  assert.ok(Math.abs(change('time') - (0 - 0.02)) < 1e-9);
+  assert.ok(Math.abs(change('slips') - (1 / 40 - 4 / 40)) < 1e-9);
+});
+
+test('the days before an item reach back two weeks; the days after end when a waiting item would join training', () => {
+  const effect = FT.effect.create();
+  effect.observe(sequenceSeen('rn', [50, 50]), 0);               // too long before
+  effect.observe(sequenceSeen('rn', [50, 10]), 1);
+  effect.enrol({ kind: 'sequence', key: 'rn' }, DAYS);
+  effect.observe(sequenceSeen('rn', [50, 5]), DAYS + 1);
+  effect.observe(sequenceSeen('rn', [50, 50]), 2 * DAYS);       // the waiting item joins training that day
+  const item = effect.items()[FT.effect.itemKey.sequence('rn')];
+  assert.deepEqual([...item.before], [50, 10, 0, 0]);
+  assert.deepEqual([...item.after], [50, 5, 0, 0]);
+});
+
+test('an item is enrolled once, on the day it was first confirmed', () => {
+  const effect = FT.effect.create();
+  effect.enrol({ kind: 'sequence', key: 'rn' }, 2);
+  effect.enrol({ kind: 'sequence', key: 'rn' }, 9);
+  assert.equal(effect.items()[FT.effect.itemKey.sequence('rn')].day, 2);
+});
+
+// Items of each arm whose errors fall from 20% by `drop` (and a little more
+// or less for each item), confirmed on day 1.
+function trial({ trained = 8, waiting = 8, trainedDrop = 0.1, waitingDrop = 0.02 } = {}) {
+  const effect = FT.effect.create();
+  const enrol = (keys, drop) => keys.forEach((key, i) => sequencePeriod(effect, key, 1, [100, 20], [100, Math.round(100 * (0.2 - drop)) + (i % 3) - 1]));
+  enrol(drawn(false).slice(0, trained), trainedDrop);
+  enrol(drawn(true).slice(0, waiting), waitingDrop);
+  return effect;
+}
+
+test('trained items are compared with waiting ones: the difference in their change, with a 95% bootstrap interval', () => {
+  const errors = measureNamed(trial().report(1 + DAYS), 'errors');
+  assert.equal(errors.enough, true);
+  assert.equal(errors.trained.n, 8);
+  assert.equal(errors.waiting.n, 8);
+  assert.ok(Math.abs(errors.trained.change - -0.1) < 0.01 && Math.abs(errors.waiting.change - -0.02) < 0.01, JSON.stringify(errors));
+  const d = errors.difference;
+  assert.ok(Math.abs(d.difference - -0.08) < 0.01, JSON.stringify(d));
+  assert.ok(d.low < -0.08 && -0.08 < d.high && d.high < 0, JSON.stringify(d));
+});
+
+test('the comparison is the same each time it is made', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(trial().report(1 + DAYS))), JSON.parse(JSON.stringify(trial().report(1 + DAYS))));
+});
+
+test('below 5 item-periods on either side there is not enough data yet, and no difference is given', () => {
+  const errors = measureNamed(trial({ waiting: FT.effect.MIN_EACH - 1 }).report(1 + DAYS), 'errors');
+  assert.equal(errors.enough, false);
+  assert.equal(errors.difference, null);
+  assert.equal(errors.waiting.n, FT.effect.MIN_EACH - 1);
+});
+
+test('an item counts once its two weeks are over, and only with enough of it seen before and after', () => {
+  assert.equal(measureNamed(trial().report(DAYS), 'errors').trained.n, 0);
+  const effect = FT.effect.create();
+  sequencePeriod(effect, drawn(false)[0], 1, [FT.effect.MIN_KEYSTROKES - 1, 2], [100, 5]);
+  assert.equal(measureNamed(effect.report(1 + DAYS), 'errors').trained.n, 0);
+});
+
+test('the report counts the items trained and waiting, and those still waiting their turn', () => {
+  const effect = trial({ trained: 3, waiting: 2 });
+  sequencePeriod(effect, drawn(true)[5], DAYS, [100, 20], [100, 10]);
+  assert.deepEqual(JSON.parse(JSON.stringify(effect.report(1 + DAYS).items)), { trained: 3, waiting: 3, waitingNow: 1 });
+  assert.deepEqual([...effect.waitingNow(1 + DAYS)], [FT.effect.itemKey.sequence(drawn(true)[5])]);
+});
+
+test('the measures survive serialisation', () => {
+  const effect = trial(), again = FT.effect.create(JSON.parse(JSON.stringify(effect.toJSON())));
+  assert.deepEqual(JSON.parse(JSON.stringify(again.report(1 + DAYS))), JSON.parse(JSON.stringify(effect.report(1 + DAYS))));
 });

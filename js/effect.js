@@ -66,5 +66,99 @@
     return { presses: st.opp, slips: slips };
   }
 
-  FT.effect = { WAITING_DAYS: WAITING_DAYS, itemKey: itemKey, waits: waits, observe: observe };
+  function addInto(into, from) {
+    Object.keys(from).forEach(function (k) {
+      var v = from[k];
+      if (typeof v === 'number') into[k] = (into[k] || 0) + v;
+      else if (Array.isArray(v)) into[k] = into[k] ? into[k].map(function (x, i) { return x + v[i]; }) : v.slice();
+      else addInto(into[k] || (into[k] = {}), v);
+    });
+    return into;
+  }
+  function emptyTally() { return { sequences: {}, presses: {}, slips: {} }; }
+
+  // What a tally shows of one item: a sequence's [keystrokes, errors, timed,
+  // sum of log time ratios], a slip pair's [presses of its intended key, slips].
+  function seenOf(item, tally) {
+    if (item.kind === 'sequence') return (tally.sequences[item.key] || [0, 0, 0, 0]).slice();
+    return [tally.presses[item.expected] || 0, tally.slips[keyOf(item)] || 0];
+  }
+  function keyOf(item) { return item.kind === 'sequence' ? itemKey.sequence(item.key) : itemKey.pair(item.expected, item.actual); }
+  function within(day, item) { return day >= item.day && day < item.day + WAITING_DAYS; }
+
+  // Design choices: the item-periods each side needs to be compared, and how
+  // much of an item a period needs before and after (keystrokes and timed
+  // keystrokes of a sequence; presses of a slip pair's intended key, as the
+  // Errors page shows a pair, FT.subs).
+  var MIN_EACH = 5, MIN_KEYSTROKES = 20, MIN_TIMED = 10, MIN_PRESSES = 30, CONFIDENCE = 0.95;
+  // The measures: errors per keystroke and the mean log time ratio of a
+  // sequence, slips per press of a slip pair's intended key.
+  var MEASURES = [
+    { measure: 'errors', kind: 'sequence', enough: function (v) { return v[0] >= MIN_KEYSTROKES; }, value: function (v) { return v[1] / v[0]; } },
+    { measure: 'time', kind: 'sequence', enough: function (v) { return v[2] >= MIN_TIMED; }, value: function (v) { return v[3] / v[2]; } },
+    { measure: 'slips', kind: 'pair', enough: function (v) { return v[0] >= MIN_PRESSES; }, value: function (v) { return v[1] / v[0]; } },
+  ];
+
+  // The measures of the enrolled items. Each item's period is the
+  // WAITING_DAYS from its confirmation, when a waiting item waits and a
+  // trained one is trained; before it, the WAITING_DAYS up to and with its
+  // confirmation. stored: toJSON's.
+  function create(stored) {
+    var st = Object.assign({ recent: {}, items: {} }, stored);
+
+    // One exercise's tally (observe), on its day: kept for the items
+    // confirmed later, and counted after the items in their period.
+    function add(tally, day) {
+      addInto(st.recent[day] || (st.recent[day] = emptyTally()), tally);
+      Object.keys(st.recent).forEach(function (d) { if (+d <= day - WAITING_DAYS) delete st.recent[d]; });
+      Object.keys(st.items).forEach(function (k) {
+        var item = st.items[k];
+        if (within(day, item)) item.after = item.after.map(function (x, i) { return x + seenOf(item, tally)[i]; });
+      });
+    }
+    // A newly confirmed item ({ kind: 'sequence', key } or { kind: 'pair',
+    // expected, actual }), on the day it was confirmed; the waiting list
+    // draws whether it waits. An item is enrolled once.
+    function enrol(spec, day) {
+      var key = keyOf(spec);
+      if (st.items[key]) return st.items[key];
+      var item = Object.assign({}, spec, { day: day, waits: waits(key) }), before = emptyTally();
+      Object.keys(st.recent).forEach(function (d) { if (+d > day - WAITING_DAYS && +d <= day) addInto(before, st.recent[d]); });
+      item.before = seenOf(item, before);
+      item.after = item.before.map(function () { return 0; });
+      return (st.items[key] = item);
+    }
+    function waitingNow(day) {
+      return Object.keys(st.items).filter(function (k) { return st.items[k].waits && within(day, st.items[k]); });
+    }
+
+    // Trained against waiting on each measure, over the periods that are
+    // over by `day`: the mean change of each, and the difference in change
+    // with its bootstrap interval once each side has MIN_EACH item-periods.
+    function report(day) {
+      var items = Object.keys(st.items).map(function (k) { return st.items[k]; });
+      var over = items.filter(function (item) { return day >= item.day + WAITING_DAYS; });
+      return {
+        items: { trained: items.filter(function (i) { return !i.waits; }).length, waiting: items.filter(function (i) { return i.waits; }).length, waitingNow: waitingNow(day).length },
+        measures: MEASURES.map(function (m, index) { return comparison(m, over, index); }),
+      };
+    }
+    function comparison(m, over, index) {
+      var counted = over.filter(function (item) { return item.kind === m.kind && m.enough(item.before) && m.enough(item.after); });
+      var arm = function (waiting) {
+        var changes = counted.filter(function (item) { return item.waits === waiting; }).map(function (item) { return m.value(item.after) - m.value(item.before); });
+        return { n: changes.length, change: FT.stats.mean(changes), changes: changes };
+      };
+      var trained = arm(false), waiting = arm(true), enough = trained.n >= MIN_EACH && waiting.n >= MIN_EACH;
+      var rng = FT.rng(7919 * (index + 1) + 31 * trained.n + waiting.n);   // seeded, so the page shows the same interval each time
+      return { measure: m.measure, trained: trained, waiting: waiting, enough: enough,
+        difference: enough ? FT.stats.bootstrapDifference(trained.changes, waiting.changes, rng, CONFIDENCE) : null };
+    }
+
+    return { observe: add, enrol: enrol, waitingNow: waitingNow, report: report,
+      items: function () { return st.items; }, toJSON: function () { return st; } };
+  }
+
+  FT.effect = { WAITING_DAYS: WAITING_DAYS, MIN_EACH: MIN_EACH, MIN_KEYSTROKES: MIN_KEYSTROKES, MIN_TIMED: MIN_TIMED, MIN_PRESSES: MIN_PRESSES, CONFIDENCE: CONFIDENCE,
+    itemKey: itemKey, waits: waits, observe: observe, create: create };
 })(globalThis.FT);
