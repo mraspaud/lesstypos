@@ -18,9 +18,11 @@ const recurring = (pairs) => pairs.flatMap(([target, typed]) => slipsIn(target, 
 // e typed as i, and o as u, 10 times in 100, over the background.
 const recurringSlips = () => recurring([['eat', 'iat'], ['dog', 'dug']]);
 
-// A trainer's exercise of `type`, starting at t0, typed as `pairs` say.
-function finishTyped(FT, trainer, pairs, type, t0) {
-  const words = typedWords(FT, pairs.map(([w]) => w), pairs.map(([, typed]) => typed + ' ').join(''), { at: t0 + 120 });
+// A trainer's exercise of `type`, starting at t0, typed as `pairs` say;
+// meta: what each word was chosen for (FT.generator's), if anything.
+function finishTyped(FT, trainer, pairs, type, t0, meta = null) {
+  const targets = pairs.map(([word]) => (meta ? { word, ...meta } : word));
+  const words = typedWords(FT, targets, pairs.map(([, typed]) => typed + ' ').join(''), { at: t0 + 120 });
   return trainer.finish({ type, startedAt: t0, durationMs: words[words.length - 1].tEnd - t0, words, keys: [] });
 }
 

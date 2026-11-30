@@ -287,6 +287,14 @@ test('slips typed in speed bursts are counted but confirm nothing', () => {
   assert.equal(pair(s, 'e', 'i').confirmed, true);
 });
 
+test('slips typed in the words the caller names as no evidence are counted but confirm nothing, while the other words confirm', () => {
+  const s = FT.subs.create(), typing = recurringSlips();
+  const notEat = (i) => typing[i][0] !== 'eat';
+  [1, 2].forEach((session) => feed(s, typing, { session, confirms: notEat }));
+  assert.equal(pair(s, 'e', 'i').count, 20);
+  assert.deepEqual(confirmed(s), ['ou']);
+});
+
 test('loading stored statistics leaves the stored object untouched', () => {
   const stored = { opp: {}, pairs: {}, totalSubs: 0, totalOpp: 0 };
   FT.subs.create(stored);

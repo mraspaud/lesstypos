@@ -23,7 +23,8 @@
 // presses, as the page shows. Among the pairs that pass, the confirmed are
 // a posterior FDR set (FT.stats.posteriorFdrSet) at FDR_Q, on the
 // probability of being above chance by enough to matter (design choice).
-// Slips typed in speed bursts are counted but are no evidence (user decision).
+// Slips typed in speed bursts or in contrast words are counted but are no
+// evidence (user decisions).
 // Swapped letters (transpositions, Salthouse 1986) are their own kind of slip:
 // counted per intended letter pair over that pair's occurrences in targets.
 (function (FT) {
@@ -35,20 +36,25 @@
 
   // meta.equivalence: FT.text.equivalence, as for the analyses. meta.confirms:
   // false for typing whose slips are counted but confirm nothing (speed
-  // bursts, user decision).
+  // bursts, user decision), or whether the word at an index confirms
+  // (contrast words do not, user decision).
   function create(state) {
     var st = Object.assign({ opp: {}, evidenceOpp: {}, slips: {}, swaps: {}, pairOpp: {} }, state);
 
     function ingest(words, meta) {
       meta = meta || {};
-      var equivalence = meta.equivalence || FT.text.equivalence(), canon = equivalence.canon, confirms = meta.confirms !== false;
+      var equivalence = meta.equivalence || FT.text.equivalence(), canon = equivalence.canon, confirmsAt = confirming(meta.confirms);
       for (var i = 0; i < words.length; i++) {
-        var an = words[i];
+        var an = words[i], confirms = confirmsAt(i);
         var target = Array.from(an.P).map(canon), keys = intendedKeys(target, an.presses.target);
         countOpportunities(target, keys, equivalence, confirms);
         recordSwaps(an, target, meta);
         recordSlips(an, target, keys, meta, canon, confirms);
       }
+    }
+
+    function confirming(confirms) {
+      return typeof confirms === 'function' ? confirms : function () { return confirms !== false; };
     }
 
     // The intended keys of a word: each target press with the positions it

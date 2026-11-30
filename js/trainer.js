@@ -241,7 +241,7 @@
         outcome.stageChanges = model.endSession({ session: session, day: raw.day, drawable: !!raw.waitingList, waits: sequenceWaits });
       }
       if (feeds(raw.type, 'substitutions')) subs.ingest(m.analyses, {
-        equivalence: m.options.equivalence, exercise: raw.type, session: session, t: raw.startedAt, confirms: feeds(raw.type, 'slipEvidence'),
+        equivalence: m.options.equivalence, exercise: raw.type, session: session, t: raw.startedAt, confirms: slipEvidenceIn(raw),
       });
       if (feeds(raw.type, 'burstTarget') && raw.rounds) outcome.rounds = bursts.apply(m.words, m.analyses, raw.rounds, history, raw.startedAt);
       if (feeds(raw.type, 'difficulty')) {
@@ -250,6 +250,13 @@
         }));
       }
       return outcome;
+    }
+    // Whether a word's slips are evidence for confirming a slip pair: not in
+    // an exercise that feeds no slip evidence (speed bursts), nor in a
+    // contrast word, chosen to tell a pair apart (user decision).
+    function slipEvidenceIn(raw) {
+      var exerciseConfirms = feeds(raw.type, 'slipEvidence');
+      return function (i) { var meta = raw.words[i].meta; return exerciseConfirms && !(meta && meta.contrast); };
     }
     function withOutcome(summary, outcome, frontier) {
       summary.stageChanges = outcome.stageChanges;

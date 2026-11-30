@@ -266,6 +266,13 @@ test('slips typed in speed bursts are counted, but confirm no slip pair', () => 
   assert.deepEqual(plain(tr.confirmedPairs()), []);
 });
 
+test('slips typed in contrast words are counted, but confirm no slip pair', () => {
+  const tr = FT.trainer.create({ seed: 4 }), contrast = { source: 'target', contrast: { intended: 'e', typed: 'i' } };
+  for (const day of [1, 2]) finishTyped(FT, tr, recurringSlips(), 'targeted', Date.UTC(2026, 0, day), contrast);
+  assert.equal(tr.substitutions().find((r) => r.expected + r.actual === 'ei').count, 20);
+  assert.deepEqual(plain(tr.confirmedPairs()), []);
+});
+
 test('the trainer reports premature slips apart', () => {
   const tr = FT.trainer.create({ seed: 4 });
   const s = FT.session.create(['sun', 'sun']);

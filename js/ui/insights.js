@@ -147,7 +147,7 @@
       '<p class="muted">Which key comes out when another was intended. Rates are per press of the intended key (a multi-letter key is a key of its own) and include errors you corrected. ' +
       'Chance for two keys is how often the first would come out as the second if its slips went to each key in that key\u2019s share of all your slips. ' +
       'The list is ordered by a rate shrunk toward chance, so a one-off does not top it. Confirmed: more often than chance for these two keys, credibly and by ' +
-      pct(FT.subs.MIN_EXCESS) + ' of presses and ' + FT.subs.MIN_RATIO + '\u00d7 or more, with ' + FT.subs.MIN_SLIPS + ' slips or more in ' + FT.subs.MIN_SESSIONS + ' sessions or more (speed bursts not counted).</p></section>';
+      pct(FT.subs.MIN_EXCESS) + ' of presses and ' + FT.subs.MIN_RATIO + '\u00d7 or more, with ' + FT.subs.MIN_SLIPS + ' slips or more in ' + FT.subs.MIN_SESSIONS + ' sessions or more (speed bursts and contrast words not counted).</p></section>';
     var layout = app.layout;
     if (layout) html += '<section class="stack"><h3>Errors by key</h3><p class="muted">All your exercises, on your layout.</p><div class="heatmap" id="hmall"></div></section>';
     if (layout) {
