@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
 const { typist, typedWords, typeCorrectly, correctly, slipOnTh } = require('./helpers/typing');
 const { near } = require('./helpers/assert');
-const { recurringSlips } = require('./helpers/slips');
+const { recurringSlips, finishTyped } = require('./helpers/slips');
 
 // Functionality: a relaxed exercise end to end — words are generated, typed,
 // analysed; the model, substitution statistics and difficulty are updated; a
@@ -108,11 +108,7 @@ test('substitutions are recorded with context', () => {
 
 // An exercise typed by script: e typed as i, and o as u, 10 times in 100,
 // among other slips (test/helpers/slips.js).
-function typeRecurringSlips(tr, type, t0) {
-  const pairs = recurringSlips();
-  const words = typedWords(FT, pairs.map(([w]) => w), pairs.map(([, typed]) => typed + ' ').join(''), { at: t0 + 120 });
-  return tr.finish({ type, startedAt: t0, durationMs: words[words.length - 1].tEnd - t0, words, keys: [] });
-}
+const typeRecurringSlips = (tr, type, t0) => finishTyped(FT, tr, recurringSlips(), type, t0);
 
 test('the trainer confirms a slip pair once it recurs in a second session', () => {
   const tr = FT.trainer.create({ seed: 4 });

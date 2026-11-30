@@ -153,15 +153,11 @@ test('no predictable alternation: the next contrast word holds y or x as it come
 // ---------- in targeted practice ----------
 // Two days of typing that confirm c typed for s, a pair the waiting list
 // trains at once, and u for o, one it draws to wait (test/helpers/slips.js).
-const { typedWords, typeCorrectly } = require('./helpers/typing');
-const { recurring } = require('./helpers/slips');
+const { typeCorrectly } = require('./helpers/typing');
+const { recurring, finishTyped } = require('./helpers/slips');
 const DAY = 864e5, START = Date.UTC(2026, 0, 1);
 const TRAINED = FT.effect.itemKey.pair('s', 'c'), WAITING = FT.effect.itemKey.pair('o', 'u');
-function typeRecurringSlips(tr, t0) {
-  const pairs = recurring([['sat', 'cat'], ['dog', 'dug']]);
-  const words = typedWords(FT, pairs.map(([w]) => w), pairs.map(([, typed]) => typed + ' ').join(''), { at: t0 + 120 });
-  return tr.finish({ type: 'relaxed', startedAt: t0, durationMs: words[words.length - 1].tEnd - t0, words, keys: [] }).raw;
-}
+const typeRecurringSlips = (tr, t0) => finishTyped(FT, tr, recurring([['sat', 'cat'], ['dog', 'dug']]), 'relaxed', t0).raw;
 // A trainer with both pairs confirmed on the second day, on `today` (days
 // after the first); rebuilt from exercises stamped with `waitingList`, if given.
 function withConfirmedPairs({ today = 2, waitingList = null } = {}) {
