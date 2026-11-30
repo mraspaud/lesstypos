@@ -66,9 +66,16 @@
       if (w === last()) w = corpus.words[rankSample(pickRng, R)];
       return w;
     }
+    // One of the candidates, weighted 1/sqrt(rank + 1) so common words come
+    // more often (design choice).
+    function byRank(cands, rankOf) {
+      var total = 0, ws = cands.map(function (c) { var x = 1 / Math.sqrt(rankOf(c) + 1); total += x; return x; });
+      var r = pickRng() * total;
+      for (var j = 0; j < cands.length; j++) { r -= ws[j]; if (r <= 0) break; }
+      return cands[Math.min(j, cands.length - 1)];
+    }
     // A carrier word for a context: among the words containing it, near the
-    // frontier and not used for it lately, weighted 1/sqrt(rank + 1) so common
-    // words come more often (design choice).
+    // frontier and not used for it lately, by rank.
     function pickCarrier(key, idxs, R) {
       var limit = Math.max(CARRIER_REACH * R, CARRIER_MIN_RANK);
       var used = carriers[key] || (carriers[key] = []);
@@ -78,10 +85,7 @@
       });
       if (!cands.length) cands = idxs.filter(function (i) { return corpus.words[i] !== last(); });
       if (!cands.length) return null;
-      var total = 0, ws = cands.map(function (i) { var x = 1 / Math.sqrt(i + 1); total += x; return x; });
-      var r = pickRng() * total;
-      for (var j = 0; j < cands.length; j++) { r -= ws[j]; if (r <= 0) break; }
-      var w = corpus.words[cands[Math.min(j, cands.length - 1)]];
+      var w = corpus.words[byRank(cands, function (i) { return i; })];
       used.push(w); if (used.length > CARRIERS_REMEMBERED) used.shift();
       return w;
     }
@@ -114,19 +118,14 @@
     }
     // A contrast word for one of the pairs, chosen at random (no turn-taking
     // to predict): a word of the pair's (FT.contrast) that neither it nor a
-    // partner of it is among the last CONTRAST_SPACING words, weighted
-    // 1/sqrt(rank + 1) so common words come more often (design choice, as
-    // for carriers).
+    // partner of it is among the last CONTRAST_SPACING words, by rank.
     function contrastWord(sets) {
       var set = sets[Math.floor(pickRng() * sets.length)], near = recent.slice(-CONTRAST_SPACING);
       var cands = set.words.filter(function (c) {
         return near.indexOf(c.word) < 0 && c.partners.every(function (p) { return near.indexOf(p) < 0; });
       });
       if (!cands.length) return null;
-      var total = 0, ws = cands.map(function (c) { var x = 1 / Math.sqrt(c.rank + 1); total += x; return x; });
-      var r = pickRng() * total;
-      for (var j = 0; j < cands.length; j++) { r -= ws[j]; if (r <= 0) break; }
-      return { word: cands[Math.min(j, cands.length - 1)].word, contrast: { intended: set.intended, typed: set.typed } };
+      return { word: byRank(cands, function (c) { return c.rank; }).word, contrast: { intended: set.intended, typed: set.typed } };
     }
 
     function next(n, ctx) {
