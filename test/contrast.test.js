@@ -67,6 +67,36 @@ test('a pair with enough minimal pairs needs no other words', () => {
   assert.ok(set.words.every((w) => w.partners.length > 0));
 });
 
+// Every letter pair's contrast words, as the sweep below finds them.
+const LETTERS = Array.from('abcdefghijklmnopqrstuvwxyz');
+const everyLetterPair = () => LETTERS.flatMap((y) => LETTERS.filter((x) => x !== y).map((x) => [y, x]));
+const contrastWordsOf = ([y, x]) => plain(FT.contrast.wordsFor(english, confirmed(y, x)).words.map((w) => w.word));
+
+test('no letter pair’s contrast words are names, abbreviations, apostrophe forms or sensitive words', () => {
+  const excluded = FT.data.contrastExclusions.en, listed = new Set(Object.values(excluded).flat());
+  // the ones a review found among the minimal pairs, whatever the list says
+  const found = ['don', 'bob', 'bush', 'san', 'ben', 'non', 'per', 'sub', 'ok', 'i', "i'd", "i'm", 'ass', 'sex', 'gay'];
+  for (const pair of everyLetterPair()) {
+    contrastWordsOf(pair).forEach((w) => {
+      assert.ok(!w.includes("'"), w + ' for ' + pair);
+      assert.ok(!listed.has(w) && !found.includes(w), w + ' for ' + pair);
+    });
+  }
+  assert.deepEqual(Object.keys(excluded).sort(), ['abbreviations', 'names', 'sensitive']);
+});
+
+test('the words left out of contrast are among the most common words, where contrast words come from', () => {
+  Object.values(FT.data.contrastExclusions.en).flat().forEach((w) => {
+    const rank = english.rankOf(w);
+    assert.ok(rank >= 0 && rank < FT.contrast.RANKS, w + ' at ' + rank);
+  });
+});
+
+test('words left out of contrast are left out of the words of the slip contexts too', () => {
+  const c = FT.corpus.fromList(['bob', 'job', 'jobs'], null, 'en');
+  assert.deepEqual(plain(FT.contrast.wordsFor(c, confirmed('o', 'u', ['b[o]b'])).words.map((w) => w.word)), []);
+});
+
 test('names and two spellings of one word are never contrast words', () => {
   const words = plain(FT.contrast.wordsFor(english, confirmed('s', 'c')).words.map((w) => w.word));
   ['some', 'come', 'same', 'came', 'sell', 'cell'].forEach((w) => assert.ok(words.includes(w), w));

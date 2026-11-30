@@ -15,16 +15,17 @@
   // MIN_PAIRS minimal pairs are too few to vary, and each context of a slip
   // brings its PER_CONTEXT most common words.
   var RANKS = 3000, MIN_PAIRS = 3, PER_CONTEXT = 5;
-  // Design choices: no contrast between names, nor two spellings of one word.
-  // The word list drops the words dictionaries know only with a capital
-  // (tools/make_wordlist.py), so these names and tokens among the minimal
-  // pairs of its 3,000 most common words remain; and British and American
-  // spellings (realise/realize, defence/defense) are one word.
-  var NOT_WORDS = ['ben', 'dan', 'dont', 'harry', 'hong', 'joe', 'kim', 'kong', 'lee', 'mary', 'mike', 'miller', 'sam', 'san', 'tom', 'tony', 'wales', 'york'];
+  // Design choices: no contrast between names, abbreviations, apostrophe
+  // forms or sensitive words (the reviewed list of the corpus's language,
+  // data/<lang>.contrast-exclusions.js, and every word with an apostrophe),
+  // nor between two spellings of one word: British and American spellings
+  // (realise/realize, defence/defense) are one word.
   var SPELLINGS = [/i[sz](e|es|ed|ing|ation|ations)$/, /y[sz](e|es|ed|ing)$/, /en[sc]e(s|d)?$/];
-  function contrasts(p) {
-    var spellings = SPELLINGS.some(function (re) { return re.test(p.word) && re.test(p.partner); });
-    return !spellings && NOT_WORDS.indexOf(p.word) < 0 && NOT_WORDS.indexOf(p.partner) < 0;
+  function twoSpellings(p) { return SPELLINGS.some(function (re) { return re.test(p.word) && re.test(p.partner); }); }
+  function excludedIn(lang) {
+    var lists = ((FT.data && FT.data.contrastExclusions) || {})[lang] || {}, excluded = {};
+    Object.keys(lists).forEach(function (kind) { lists[kind].forEach(function (w) { excluded[w] = true; }); });
+    return function (word) { return word.indexOf("'") >= 0 || !!excluded[word]; };
   }
 
   // pair: a confirmed pair ({ expected, actual, examples }, FT.subs).
@@ -37,12 +38,13 @@
       if (!byWord[word]) words.push(byWord[word] = { word: word, partners: [], rank: corpus.rankOf(word) });
       return byWord[word];
     }
-    var minimal = corpus.minimalPairs(intended, typed, RANKS).filter(contrasts);
+    var excluded = excludedIn(corpus.lang);
+    var minimal = corpus.minimalPairs(intended, typed, RANKS).filter(function (p) { return !excluded(p.word) && !excluded(p.partner) && !twoSpellings(p); });
     minimal.forEach(function (p) {
       add(p.word).partners.push(p.partner);
       add(p.partner).partners.push(p.word);
     });
-    if (minimal.length < MIN_PAIRS) inSlipContexts(corpus, pair.examples || []).forEach(add);
+    if (minimal.length < MIN_PAIRS) inSlipContexts(corpus, pair.examples || []).filter(function (w) { return !excluded(w); }).forEach(add);
     return { intended: intended, typed: typed, words: words };
   }
 

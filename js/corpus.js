@@ -4,7 +4,8 @@
 (function (FT) {
   'use strict';
 
-  function fromList(words, zipf) {
+  // lang: the language of the list, if it has one.
+  function fromList(words, zipf, lang) {
     var rank = new Map();
     words.forEach(function (w, i) { if (!rank.has(w)) rank.set(w, i); });
     var padded = words.map(function (w) { return ' ' + w + ' '; });
@@ -59,7 +60,7 @@
       return out.sort(function (a, b) { return a.rank - b.rank; });
     }
     return {
-      words: words, zipf: zipf || null, size: words.length,
+      words: words, zipf: zipf || null, size: words.length, lang: lang || null,
       rankOf: function (w) { return rank.has(w) ? rank.get(w) : -1; },
       containing: containing, split: split, freq: freq, minimalPairs: minimalPairs,
       freqWeight: function (key) { return 1 + Math.log10(1 + freq(key)); },
@@ -71,7 +72,7 @@
     if (loaded[lang]) return loaded[lang];
     var d = FT.data && FT.data[lang];
     if (!d) throw new Error('No word list for language: ' + lang);
-    return (loaded[lang] = fromList(d.words.split(' '), d.zipf));
+    return (loaded[lang] = fromList(d.words.split(' '), d.zipf, lang));
   }
 
   FT.corpus = { fromList: fromList, get: get };
