@@ -122,7 +122,7 @@
     }
     lines.push(['Judgement', FT.fmt.statePill(why.state) + (why.redundant ? ': every occurrence also belongs to ' + parent + ', so it is judged there.' : '') +
       (why.explainedBy ? ': the difficulty is explained by ' + why.explainedBy.map(seq).join(', ') + '.' : '')]);
-    if (why.stage) lines.push(['Training', FT.fmt.stagePill(why.stage.name) + (why.stage.joins ? ' until ' + esc(joinDate(why.stage.joins)) + ', then trained' : '') +
+    if (why.stage) lines.push(['Training', FT.fmt.stagePill(why.stage.name) + (why.stage.joins ? ' until ' + esc(joinDate(why.stage.joins)) + ', then trained. Practising it yourself before then takes it out of the comparison under Progress: Is training helping?' : '') +
       (why.stage.due ? ' next check from session ' + why.stage.due : '') + (why.stage.regressed ? ', returned after a failed check' : '')]);
     if (app.layout) { var movementType = movement(k); if (movementType) lines.push(['Movement', esc(movementType)]); }
     lines.push(['Seen in', esc(why.examples.join(', '))]);
@@ -413,7 +413,7 @@
         'Items are confirmed when they look worst, so they tend to look better afterwards anyway (regression to the mean; Barnett, van der Pols &amp; Dobson 2005): the waiting items show how much. ' +
         'The difference is the trained items’ mean change less the waiting items’, with the range it lies in with ' + pct(FT.effect.CONFIDENCE, 0) + ' confidence (bootstrap over items; Efron &amp; Tibshirani 1993).</p>' +
         '<p class="muted">Preliminary. Our own choices (design choices): ' + each + ' items over on each side before a difference is shown, and ' + FT.effect.MIN_KEYSTROKES + ' keystrokes (' + FT.effect.MIN_TIMED + ' timed) of a sequence, or ' +
-        FT.effect.MIN_PRESSES + ' presses of a slip pair’s key, before and after. A waiting sequence inside a trained one is practised along with it, and slip pairs get no practice of their own yet, so the difference may understate what training does.</p>',
+        FT.effect.MIN_PRESSES + ' presses of a slip pair’s key, before and after. A waiting sequence inside a trained one is practised along with it, and slip pairs get no practice of their own yet, so the difference may understate what training does. A waiting sequence you practise yourself is left out.</p>',
         { id: 'effectabout', className: 'about' });
     return H.disclosure('Is training helping? <span class="muted">· preliminary · ' + total + ' item' + (total === 1 ? '' : 's') + '</span>', body, { id: 'effect', className: 'stack' });
   }
