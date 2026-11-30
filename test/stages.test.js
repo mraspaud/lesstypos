@@ -4,13 +4,18 @@ const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
 
 // Functionality: consolidation and maintenance of trained contexts, in the
-// spirit of spaced repetition. weak -> improving -> consolidating (growing
-// intervals) -> mastered (rare retention checks); failures send it back.
+// spirit of spaced repetition. weak -> improving -> consolidating (intervals
+// growing in calendar days) -> mastered (rare retention checks); failures
+// send it back. obs.day is the session's local day (FT.days.number).
 
 const FT = load();
 const next = (stage, obs) => plain(FT.stages.next(stage, Object.assign(
-  { flagged: false, suspect: false, localN: 0, localWords: 0, session: 10 }, obs)));
+  { flagged: false, suspect: false, localN: 0, localWords: 0, session: 10, day: 10 }, obs)));
 const GOOD = { localN: 12, localWords: 4 };
+// A context's stage after a session with each of these observations, in order.
+const after = (stage, observations) => observations.reduce((s, obs) => next(s, obs), stage);
+const goodOn = (day) => ({ ...GOOD, day });
+const sessionsOn = (day, count) => Array.from({ length: count }, (_, i) => ({ ...goodOn(day), session: 10 + i }));
 
 test('a flagged context becomes weak', () => {
   assert.equal(next(null, { flagged: true }).name, 'weak');
@@ -24,35 +29,43 @@ test('a weak context that is no longer flagged starts improving', () => {
   assert.equal(next({ name: 'weak' }, {}).name, 'improving');
 });
 
-test('improving needs varied good practice before consolidating', () => {
+test('improving needs varied good practice before consolidating, first checked the next calendar day', () => {
   assert.equal(next({ name: 'improving' }, { localN: 12, localWords: 1 }).name, 'improving');
   assert.equal(next({ name: 'improving' }, { ...GOOD, suspect: true }).name, 'improving');
-  const c = next({ name: 'improving' }, GOOD);
+  const c = next({ name: 'improving' }, goodOn(10));
   assert.equal(c.name, 'consolidating');
   assert.equal(c.interval, 1);
   assert.equal(c.due, 11);
 });
 
-test('successful reviews grow the interval until mastered', () => {
+test('sessions on one day are one day of spacing: however many, a context moves at most one step of spacing', () => {
+  assert.deepEqual(after({ name: 'improving' }, sessionsOn(10, 16)), next({ name: 'improving' }, goodOn(10)));
+  const checked = after({ name: 'consolidating', interval: 1, due: 11 }, sessionsOn(11, 16));
+  assert.deepEqual([checked.name, checked.interval, checked.due], ['consolidating', 2, 13]);
+});
+
+test('successful checks on separate days double the interval, in days', () => {
   let s = { name: 'consolidating', interval: 1, due: 11 };
   const seen = [];
-  for (let session = 11; seen.length < 4; session++) {
-    const n = next(s, { ...GOOD, session });
-    if (session >= s.due) seen.push([n.name, n.interval]);
+  for (let day = 11; seen.length < 4; day++) {
+    const n = next(s, goodOn(day));
+    if (day >= s.due) seen.push([n.interval, n.due]);
     s = n;
   }
-  assert.deepEqual(seen, [['consolidating', 2], ['consolidating', 4], ['mastered', 8], ['mastered', 16]]);
+  assert.deepEqual(seen.map(([interval]) => interval), [2, 4, 8, 16]);
+  assert.deepEqual(seen.map(([, due]) => due), [13, 17, 25, 41]);
 });
 
-test('before it is due, a consolidating context is left alone', () => {
+test('before its due day, a consolidating context is left alone', () => {
   const s = { name: 'consolidating', interval: 4, due: 20 };
-  assert.deepEqual(next(s, { ...GOOD, session: 15, suspect: true }), s);
+  assert.deepEqual(next(s, { ...GOOD, day: 19, session: 40, suspect: true }), s);
 });
 
-test('a failed retention check sends it back to improving', () => {
-  const n = next({ name: 'mastered', interval: 16, due: 10 }, { ...GOOD, suspect: true });
-  assert.equal(n.name, 'improving');
-  assert.equal(n.regressed, true);
+test('a failed check on its due day sends it back to improving', () => {
+  for (const name of ['consolidating', 'mastered']) {
+    const n = next({ name, interval: 4, due: 10 }, { ...GOOD, day: 10, suspect: true });
+    assert.deepEqual([n.name, n.regressed], ['improving', true], name);
+  }
 });
 
 test('a credible deficit sends any stage back to weak', () => {
@@ -61,13 +74,20 @@ test('a credible deficit sends any stage back to weak', () => {
   assert.equal(n.regressed, true);
 });
 
-test('training demand reflects stage and due reviews', () => {
-  const d = (s, session = 10) => FT.stages.demand(s, session);
+test('training demand reflects stage and reviews due by day', () => {
+  const d = (s, day = 10) => FT.stages.demand(s, day);
   assert.ok(d({ name: 'weak' }) > d({ name: 'improving' }));
   assert.ok(d({ name: 'improving' }) > d({ name: 'consolidating', interval: 2, due: 10 }));
   assert.equal(d({ name: 'consolidating', interval: 2, due: 12 }), 0);
   assert.ok(d({ name: 'mastered', interval: 8, due: 9 }) > 0);
   assert.equal(d(null), 0);
+});
+
+test('a review is a training target from its due day, whatever the session count', () => {
+  const contexts = { or: { buckets: [], examples: [], stage: { name: 'consolidating', interval: 2, due: 12 } } };
+  const targetsOn = (when) => plain(FT.stages.trainingTargets({ contexts }, { get: () => judged() }, when).map((t) => [t.key, t.due]));
+  assert.deepEqual(targetsOn({ session: 30, day: 11 }), []);
+  assert.deepEqual(targetsOn({ session: 5, day: 12 }), [['or', true]]);
 });
 
 // Functionality: the waiting list (FT.effect). A newly confirmed context

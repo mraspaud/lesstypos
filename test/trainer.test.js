@@ -264,6 +264,40 @@ test('a rebuild reproduces the waiting list and the effect measure exactly', () 
   assert.deepEqual(plain(rebuilt.profile().model), plain(tr.profile().model));
 });
 
+// Functionality: consolidation counts calendar days (FT.stages), not
+// exercises. th is confirmed with more errors in four exercises, then typed
+// correctly in 16 more, each started at startOf(i); the trainer's clock
+// (now) follows the exercises.
+const RECOVERY_START = new Date(2026, 0, 5, 9).getTime();
+function recovering(startOf) {
+  let now = RECOVERY_START;
+  const tr = FT.trainer.create({ seed: 2, now: () => now }), raws = [], stages = [];
+  const exercise = (t, opts) => { now = t; raws.push(simulate(tr, 150, t, opts).raw); };
+  for (let i = 0; i < 4; i++) exercise(RECOVERY_START + i * 600e3, { err: true });
+  for (let i = 0; i < 16; i++) { exercise(startOf(i)); stages.push(plain(tr.model.state().contexts.th.stage)); }
+  return { tr, raws, stages, now: () => now };
+}
+const sameDay = (i) => RECOVERY_START + 3 * 3600e3 + i * 600e3;
+let spread;
+const recoveringDayAfterDay = () => spread || (spread = recovering((i) => FT.days.add(RECOVERY_START, 1 + i)));
+
+test('many exercises on one day move a recovering sequence at most one step of spacing, and never to mastered', () => {
+  const { stages } = recovering(sameDay), last = stages[stages.length - 1];
+  assert.deepEqual([last.name, last.interval, last.due], ['consolidating', 1, FT.days.number(RECOVERY_START) + 1]);
+  assert.ok(stages.every((s) => s.name !== 'mastered' && !(s.interval > 1)), JSON.stringify(stages));
+});
+
+test('the same exercises spread over separate days advance its checks', () => {
+  const { stages } = recoveringDayAfterDay();
+  assert.ok(stages.some((s) => s.interval >= 4), JSON.stringify(stages));
+});
+
+test('a rebuild gives the same stages, due days included, whenever it is rebuilt', () => {
+  const { tr, raws, now } = recoveringDayAfterDay();
+  const rebuilt = FT.trainer.rebuild(JSON.parse(JSON.stringify(raws)), { seed: 2, now: () => FT.days.add(now(), 30) });
+  assert.deepEqual(plain(rebuilt.profile().model), plain(tr.profile().model));
+});
+
 test('slips typed in speed bursts are counted, but confirm no slip pair', () => {
   const tr = FT.trainer.create({ seed: 4 });
   for (const day of [1, 2]) {   // a relaxed exercise starts each session

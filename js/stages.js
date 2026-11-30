@@ -33,19 +33,19 @@
     }
     if (name === 'improving') {
       if (!reviewed || obs.suspect) return stage;
-      return { name: 'consolidating', interval: 1, due: obs.session + 1 };
+      return { name: 'consolidating', interval: 1, due: obs.day + 1 };
     }
     // consolidating / mastered
-    if (obs.session < stage.due || !reviewed) return stage;
+    if (obs.day < stage.due || !reviewed) return stage;
     if (obs.suspect) return { name: 'improving', regressed: true };
     var interval = stage.interval * 2;
-    return { name: interval >= c.masteredInterval ? 'mastered' : 'consolidating', interval: interval, due: obs.session + interval };
+    return { name: interval >= c.masteredInterval ? 'mastered' : 'consolidating', interval: interval, due: obs.day + interval };
   }
 
   var DEMAND = { waiting: 0, weak: 1, improving: 0.6, consolidating: 0.3, mastered: 0.15 };
-  function demand(stage, session) {
+  function demand(stage, day) {
     if (!stage) return 0;
-    if ((stage.name === 'consolidating' || stage.name === 'mastered') && session < stage.due) return 0;
+    if ((stage.name === 'consolidating' || stage.name === 'mastered') && day < stage.due) return 0;
     return DEMAND[stage.name] || 0;
   }
 
@@ -91,13 +91,13 @@
 
   // Contexts to practise now: errors before slowness (user decision), the
   // contexts judged weak first, then the rest; each kind by priority =
-  // demand(stage) x (1 + excess cost) x frequency weight. when: { session, freq }.
+  // demand(stage) x (1 + excess cost) x frequency weight. when: { day, freq }.
   function trainingTargets(state, evaluation, when) {
     var freq = when.freq || function () { return 1; };
     var out = [];
     Object.keys(state.contexts).forEach(function (k) {
       var c = state.contexts[k];
-      var d = demand(c.stage, when.session);
+      var d = demand(c.stage, when.day);
       if (!d) return;
       var j = evaluation.get(k);
       var excess = Math.max(0, j.errorRate / j.parentErrorRate - 1, j.latRel - 1);
