@@ -29,12 +29,25 @@
   //                      a block only: the sessions it merges, and in how
   //                      many of them the context did worse than its parent
   //                      (in errors, in time; see deficit), counted before
-  //                      merging so replication survives compaction.
+  //                      merging so replication survives compaction;
+  //   chosen             the measured split (see ingest): [keystrokes,
+  //                      errors, clean intervals, sum of their log ratios]
+  //                      not in measured words, absent when there are none
+  //                      or once older than cfg.measuredDays.
   // Stored form (design choice): buckets as arrays in this order, their log
-  // sums to 9 significant digits, far below any decision threshold.
+  // sums to 9 significant digits, far below any decision threshold; the
+  // chosen parts apart, per bucket index, their log sums to CHOSEN_DECIMALS.
   var STORED_FIELDS = ['session', 'day', 'count', 'errors', 'latencyCount', 'latencySum', 'latencySquares', 'distinctWords',
     'block', 'sessions', 'errorDeficits', 'latencyDeficits'];
   function sig9(x) { return x === 0 ? 0 : +x.toPrecision(9); }
+  var CHOSEN_DECIMALS = 1e4;
+  function packChosen(buckets) {
+    var out = [];
+    buckets.forEach(function (b, i) {
+      if (b.chosen) out.push([i, b.chosen[0], b.chosen[1], b.chosen[2], Math.round(b.chosen[3] * CHOSEN_DECIMALS) / CHOSEN_DECIMALS]);
+    });
+    return out.length ? out : undefined;
+  }
   function pack(state) {
     var contexts = {};
     Object.keys(state.contexts).forEach(function (k) {
@@ -43,7 +56,7 @@
         var fields = [b.session, b.day, b.count, b.errors, b.latencyCount, sig9(b.latencySum), sig9(b.latencySquares), b.distinctWords];
         if (b.block != null) fields.push(b.block, b.sessions, b.errorDeficits, b.latencyDeficits);
         return fields;
-      }), ex: c.examples, stage: c.stage };
+      }), ex: c.examples, stage: c.stage, ch: packChosen(c.buckets) };
     });
     return Object.assign({}, state, { contexts: contexts, packed: 1 });
   }
@@ -53,11 +66,13 @@
     delete state.packed;
     Object.keys(stored.contexts).forEach(function (k) {
       var c = stored.contexts[k];
-      state.contexts[k] = { buckets: c.b.map(function (fields) {
+      var buckets = c.b.map(function (fields) {
         var b = {};
         STORED_FIELDS.forEach(function (f, i) { if (i < fields.length) b[f] = fields[i]; });
         return b;
-      }), examples: c.ex, stage: c.stage };
+      });
+      (c.ch || []).forEach(function (part) { buckets[part[0]].chosen = part.slice(1); });
+      state.contexts[k] = { buckets: buckets, examples: c.ex, stage: c.stage };
     });
     return state;
   }
@@ -83,21 +98,29 @@
     late.judged.forEach(function (ch) { if (lateNow[ch]) state.late[ch] = true; else delete state.late[ch]; });
   }
 
-  // One session's timing records counted per context.
-  function tally(records) {
-    var byContext = {};
+  // One session's timing records counted per context; with measured (a
+  // predicate on a record), also the keystrokes of each context whose
+  // characters all lie in measured records.
+  function tally(records, measured) {
+    var byContext = {}, span = 0;
     for (var i = 0; i < records.length; i++) {
       var r = records[i];
+      span = measured && measured(r) ? span + 1 : 0;
       if (r.t === null) continue;
-      var keys = contextsOf(r);
+      var keys = contextsOf(r), timed = r.clean && r.logRatio != null && isFinite(r.logRatio);
       for (var j = 0; j < keys.length; j++) {
-        var counted = byContext[keys[j]] || (byContext[keys[j]] = { count: 0, errors: 0, latencies: [], words: {} });
-        counted.count++; counted.errors += r.err;
-        if (r.clean && r.logRatio != null && isFinite(r.logRatio)) counted.latencies.push(r.logRatio);
+        var counted = byContext[keys[j]] || (byContext[keys[j]] = { count: 0, errors: 0, latencies: [], words: {}, measured: emptyCount() });
+        countInto(counted, r, timed);
+        if (j < span) countInto(counted.measured, r, timed);
         if (r.word) counted.words[r.word] = true;
       }
     }
     return byContext;
+  }
+  function emptyCount() { return { count: 0, errors: 0, latencies: [] }; }
+  function countInto(counted, r, timed) {
+    counted.count++; counted.errors += r.err;
+    if (timed) counted.latencies.push(r.logRatio);
   }
 
   // Outlier trimming per context per session (Van Selst & Jolicoeur 1994)
@@ -109,7 +132,13 @@
     return { count: lat.length, sum: sum, squares: squares };
   }
 
-  function addToContext(c, counted, session, day, cfg) {
+  // The measured part of a context's tally: [keystrokes, errors, clean
+  // intervals, sum of their log ratios], trimmed as the whole is.
+  function measuredPart(counted) {
+    var lat = latencyStats(counted.measured.latencies);
+    return [counted.measured.count, counted.measured.errors, lat.count, lat.sum];
+  }
+  function addToContext(c, counted, session, day, cfg, chosen) {
     var lat = latencyStats(counted.latencies), words = Object.keys(counted.words);
     var last = c.buckets[c.buckets.length - 1];
     if (last && last.session === session && last.block == null) {
@@ -118,9 +147,10 @@
       last.latencyCount += lat.count; last.latencySum += lat.sum; last.latencySquares += lat.squares;
       last.distinctWords = Math.max(last.distinctWords, words.length);
     } else {
-      c.buckets.push({ session: session, day: day, count: counted.count, errors: counted.errors,
+      c.buckets.push(last = { session: session, day: day, count: counted.count, errors: counted.errors,
         latencyCount: lat.count, latencySum: lat.sum, latencySquares: lat.squares, distinctWords: words.length });
     }
+    if (chosen) addChosen(last, [counted.count - chosen[0], counted.errors - chosen[1], lat.count - chosen[2], lat.sum - chosen[3]]);
     for (var x = 0; x < words.length; x++) {
       var idx = c.examples.indexOf(words[x]);
       if (idx >= 0) c.examples.splice(idx, 1);
@@ -129,17 +159,70 @@
     if (c.examples.length > cfg.maxExamples) c.examples.splice(0, c.examples.length - cfg.maxExamples);
   }
 
+  // A bucket's part outside the measured words, summed; none when all of it
+  // was measured.
+  function addChosen(b, part) {
+    if (part.every(function (x) { return x === 0; })) return;
+    b.chosen = b.chosen ? b.chosen.map(function (x, i) { return x + part[i]; }) : part;
+  }
+
   // Adds one session's timing records (FT.timing.extract) to the evidence.
+  // With meta.measured (a predicate on a record: typed in a measured word),
+  // the evidence also keeps its measured split for cfg.measuredDays
+  // (measuredWithin), and ingest returns this exercise's: { measured:
+  // { context: [keystrokes, errors, clean intervals, sum of their log
+  // ratios] }, chosen: { context: keystrokes not in measured words } }.
   function ingest(state, records, meta, cfg) {
     updateLateKeys(state, meta.late);
-    var byContext = tally(records);
-    Object.keys(byContext).forEach(function (key) { addToContext(contextOf(state, key), byContext[key], meta.session, meta.day, cfg); });
+    var byContext = tally(records, meta.measured), split = meta.measured ? { measured: {}, chosen: {} } : undefined;
+    Object.keys(byContext).forEach(function (key) {
+      var counted = byContext[key], measured = split && measuredPart(counted);
+      if (split && measured[0]) split.measured[key] = measured;
+      if (split && counted.count > counted.measured.count) split.chosen[key] = counted.count - counted.measured.count;
+      addToContext(contextOf(state, key), counted, meta.session, meta.day, cfg, measured);
+    });
     state.sessions = Math.max(state.sessions, meta.session);
+    if (split) (state.sessionDays || (state.sessionDays = {}))[meta.session] = meta.day;
     // every context, typed this session or not, so all sit at the same
     // compaction level and per-session comparisons stay matched
     countDeficitsBeforeMerging(state, cfg);
     Object.keys(state.contexts).forEach(function (k) { compact(state.contexts[k], state.sessions, cfg); });
     state.lastDay = Math.max(state.lastDay, meta.day);
+    if (split) forgetChosenBefore(state, state.lastDay - cfg.measuredDays, cfg);
+    return split;
+  }
+
+  // The day of a bucket's last session (FT.evidence keeps the days of the
+  // sessions within cfg.measuredDays), or null when older.
+  function lastDayOf(state, b, cfg) {
+    if (b.block == null) return b.day;
+    var day = state.sessionDays && state.sessionDays[lastSession(b, cfg)];
+    return day == null ? null : day;
+  }
+  // The measured split is kept for the days a window can reach back.
+  function forgetChosenBefore(state, oldest, cfg) {
+    Object.keys(state.sessionDays).forEach(function (s) { if (state.sessionDays[s] <= oldest) delete state.sessionDays[s]; });
+    Object.keys(state.contexts).forEach(function (k) {
+      state.contexts[k].buckets.forEach(function (b) {
+        var day = lastDayOf(state, b, cfg);
+        if (b.chosen && (day == null || day <= oldest)) delete b.chosen;
+      });
+    });
+  }
+  // A context's measured split over the buckets whose last day lies in
+  // (from, to], a merged block by its last session's day (design choice):
+  // [keystrokes, errors, clean intervals, sum of their log ratios]. The
+  // window reaches back at most cfg.measuredDays.
+  function measuredWithin(state, key, from, to, cfg) {
+    var out = [0, 0, 0, 0], c = state.contexts[key];
+    (c ? c.buckets : []).forEach(function (b) {
+      var day = lastDayOf(state, b, cfg);
+      if (day == null || day <= from || day > to) return;
+      var chosen = b.chosen || [0, 0, 0, 0];
+      out[0] += b.count - chosen[0]; out[1] += b.errors - chosen[1];
+      out[2] += b.latencyCount - chosen[2]; out[3] += b.latencySum - chosen[3];
+    });
+    return out;
   }
 
   // Buckets older than the newest `exactSessions` sessions are merged into
@@ -220,6 +303,7 @@
     merged.count += b.count; merged.errors += b.errors;
     merged.latencyCount += b.latencyCount; merged.latencySum += b.latencySum; merged.latencySquares += b.latencySquares;
     merged.distinctWords = Math.max(merged.distinctWords, b.distinctWords); merged.block = block;
+    if (b.chosen) addChosen(merged, b.chosen);
   }
 
   // The last session a bucket covers: a merged block's copies in different
@@ -267,7 +351,7 @@
       parentByKey['C' + Math.floor((b.session - 1) / cfg.bigBlock)];
   }
 
-  FT.evidence = { MAX_ORDER: MAX_ORDER, emptyState: emptyState, pack: pack, unpack: unpack, ingest: ingest,
+  FT.evidence = { MAX_ORDER: MAX_ORDER, emptyState: emptyState, pack: pack, unpack: unpack, ingest: ingest, measuredWithin: measuredWithin,
     weightsFor: weightsFor, aggregate: aggregate, aggregateWith: aggregateWith, minus: minus,
     bucketKey: bucketKey, parentBucket: parentBucket, deficit: deficit, sessionsIn: sessionsIn, emptySums: emptySums, addSums: addSums };
 })(globalThis.FT);
