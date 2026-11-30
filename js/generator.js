@@ -150,21 +150,21 @@
       var out = [];
       while (out.length < n) {
         var r = slotRng();
-        var source = 'frontier', words = null, tgt = null, pair = null;
+        var source = 'frontier', words = null, tgt = null, chosen = null;
         if (r < shares.random) {
           source = 'random'; words = [randomWord(R)];
         } else if (r < shares.random + shares.target && (contrast.length || training.length)) {
           source = 'target';
-          if (contrast.length && (!training.length || pickRng() < CONTRAST_OF_TARGETS)) { pair = contrastWord(contrast); words = pair && [pair.word]; }
+          if (contrast.length && (!training.length || pickRng() < CONTRAST_OF_TARGETS)) { chosen = contrastWord(contrast); words = chosen && [chosen.word]; }
           if (!words && training.length) { tgt = chooseTarget(training); words = carrierFor(tgt, R); }
         } else if (r < shares.random + shares.target + shares.maintenance && maint.length) {
           tgt = chooseTarget(maint); words = carrierFor(tgt, R); source = 'maintenance';
         }
-        if (!words) { source = 'frontier'; tgt = null; pair = null; words = [frontierWord(R)]; }
+        if (!words) { source = 'frontier'; tgt = null; chosen = null; words = [frontierWord(R)]; }
         for (var i = 0; i < words.length; i++) {
           var item = { word: words[i], source: source };
           if (tgt) item.target = tgt.key;
-          if (pair) item.contrast = pair.contrast;
+          if (chosen) item.contrast = chosen.contrast;
           out.push(item);
           remember(words[i]);
         }
