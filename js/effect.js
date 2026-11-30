@@ -7,6 +7,11 @@
 (function (FT) {
   'use strict';
   var WAITING_DAYS = 14;
+  // The waiting list an exercise is stamped with (FT.trainer's record): only
+  // stamped exercises draw for it or enrol an item, so what was in training
+  // before it keeps training. 1: sequences; slip pairs from PAIRS_FROM, once
+  // contrast training gives them practice of their own.
+  var WAITING_LIST = 1, PAIRS_FROM = 2;
 
   var itemKey = {
     sequence: function (key) { return 'sequence:' + key; },
@@ -22,40 +27,26 @@
   // Whether an item waits: a draw seeded by its key, so a rebuild draws the same.
   function waits(key) { return FT.rng(hash(key))() < 0.5; }
 
-  // What an exercise shows of every item, in the words the trainer did not
-  // choose for a training target: prose, the random sample and frontier
-  // words (user decision), so training an item never feeds its own measure.
+  // An item is measured in the words the trainer did not choose for a
+  // training target: prose, the random sample and frontier words (user
+  // decision), so training an item never feeds its own measure.
   var MEASURED_SOURCES = ['random', 'frontier', 'prose'];
-  function measured(word) { return !!word.meta && MEASURED_SOURCES.indexOf(word.meta.source) >= 0; }
+  function measuredSource(source) { return MEASURED_SOURCES.indexOf(source) >= 0; }
+  // A timing record (FT.timing) typed in a measured word: the measured split
+  // of a sequence's evidence (FT.evidence).
+  function measuredRecord(r) { return measuredSource(r.source); }
 
-  // m: { words, analyses, records (FT.timing.extract), options (the analysis
-  // options) }. Returns { sequences: { key: [keystrokes, errors, timed,
-  // sum of log time ratios] }, presses: { intended key: presses },
-  // slips: { pair item key: slips }, chosen: { sequence: words chosen for it } }.
+  // What an exercise shows beside its sequences (which the model's evidence
+  // measures): m: { words, analyses, options (the analysis options) }.
+  // Returns { presses: { intended key: presses }, slips: { pair item key:
+  // slips }, both in measured words, targeted: { sequence: words chosen for it } }.
   function tally(m) {
-    var inMeasured = m.words.map(measured);
-    return Object.assign({ sequences: sequenceTally(m.records, inMeasured), chosen: chosenFor(m.words) },
-      slipTally(m.analyses.filter(function (an, i) { return inMeasured[i]; }), m.options));
+    var measured = m.analyses.filter(function (an, i) { return !!m.words[i].meta && measuredSource(m.words[i].meta.source); });
+    return Object.assign({ targeted: targetedWords(m.words) }, slipTally(measured, m.options));
   }
-  function chosenFor(words) {
+  function targetedWords(words) {
     var out = {};
     words.forEach(function (w) { if (w.meta && w.meta.target) out[w.meta.target] = (out[w.meta.target] || 0) + 1; });
-    return out;
-  }
-  // Each keystroke counts for its contexts (FT.evidence) that lie wholly in
-  // measured words; its time is its clean log ratio to the exercise's typical
-  // interval (FT.timing).
-  function sequenceTally(records, inMeasured) {
-    var out = {};
-    records.forEach(function (r, i) {
-      if (r.t === null) return;
-      var full = (r.ctx || '') + r.ch, timed = r.clean && r.logRatio != null && isFinite(r.logRatio);
-      for (var k = 1; k <= Math.min(FT.evidence.MAX_ORDER, full.length) && i - k + 1 >= 0 && inMeasured[records[i - k + 1].wordIndex]; k++) {
-        var key = full.slice(-k), t = out[key] || (out[key] = [0, 0, 0, 0]);
-        t[0]++; t[1] += r.err;
-        if (timed) { t[2]++; t[3] += r.logRatio; }
-      }
-    });
     return out;
   }
   // The presses of each intended key and the finger confusions among them
@@ -72,23 +63,24 @@
   }
 
   function sum(a, b) { return a.map(function (x, i) { return x + b[i]; }); }
-  // Adds one tally into another, its sums kept to DECIMALS places (design
-  // choice: far below any difference shown, and a smaller profile).
+  // Adds one day's presses and slips into another, its sums kept to
+  // DECIMALS places (design choice: far below any difference shown, and a
+  // smaller profile).
   var DECIMALS = 1e4;
   function round(x) { return Math.round(x * DECIMALS) / DECIMALS; }
   function addInto(into, from) {
-    Object.keys(from.sequences).forEach(function (k) { into.sequences[k] = sum(into.sequences[k] || [0, 0, 0, 0], from.sequences[k]).map(round); });
     Object.keys(from.presses).forEach(function (k) { into.presses[k] = (into.presses[k] || 0) + from.presses[k]; });
     Object.keys(from.slips).forEach(function (k) { into.slips[k] = round((into.slips[k] || 0) + from.slips[k]); });
     return into;
   }
-  function emptyTally() { return { sequences: {}, presses: {}, slips: {} }; }
+  function emptyDay() { return { presses: {}, slips: {} }; }
 
-  // What a tally shows of one item: a sequence's [keystrokes, errors, timed,
-  // sum of log time ratios], a slip pair's [presses of its intended key, slips].
-  function seenOf(item, tally) {
-    if (item.kind === 'sequence') return (tally.sequences[item.key] || [0, 0, 0, 0]).slice();
-    return [tally.presses[item.expected] || 0, tally.slips[keyOf(item)] || 0];
+  // What an exercise shows of one item: a sequence's [keystrokes, errors,
+  // clean intervals, sum of their log time ratios], a slip pair's [presses
+  // of its intended key, slips].
+  function seenOf(item, seen) {
+    if (item.kind === 'sequence') return ((seen.sequences || {})[item.key] || [0, 0, 0, 0]).slice();
+    return [seen.presses[item.expected] || 0, seen.slips[keyOf(item)] || 0];
   }
   function keyOf(item) { return item.kind === 'sequence' ? itemKey.sequence(item.key) : itemKey.pair(item.expected, item.actual); }
   function within(day, item) { return day >= item.day && day < item.day + WAITING_DAYS; }
@@ -109,24 +101,27 @@
   // The measures of the enrolled items. Each item's period is the
   // WAITING_DAYS from its confirmation, when a waiting item waits and a
   // trained one is trained; before it, the WAITING_DAYS up to and with its
-  // confirmation. stored: toJSON's.
-  function create(stored) {
+  // confirmation. stored: toJSON's; evidence: { measuredWithin(key, from,
+  // to) }, a sequence's measured split over the days in (from, to] (the
+  // model's, FT.evidence).
+  function create(stored, evidence) {
     var st = Object.assign({ recent: {}, items: {} }, stored);
 
-    // One exercise's tally (FT.effect.tally), on its day: kept for the items
-    // confirmed later, and counted after the items in their period. A
-    // waiting item practised by choice in its period (a sequence pinned by
-    // the typist) is no longer untrained, so it leaves the comparison.
+    // One exercise, on its day: seen: { sequences (its measured split,
+    // FT.evidence), and tally's presses, slips and targeted }. Its presses
+    // and slips are kept for the slip pairs confirmed later, and it counts
+    // after the items in their period. A waiting item practised by choice
+    // in its period (a sequence pinned by the typist) is no longer
+    // untrained, so it leaves the comparison.
     function observe(seen, day) {
-      var chosen = seen.chosen || {};
-      seen = addInto(emptyTally(), seen);
-      addInto(st.recent[day] || (st.recent[day] = emptyTally()), seen);
+      var targeted = seen.targeted || {};
+      addInto(st.recent[day] || (st.recent[day] = emptyDay()), seen);
       Object.keys(st.recent).forEach(function (d) { if (+d <= day - WAITING_DAYS) delete st.recent[d]; });
       Object.keys(st.items).forEach(function (k) {
         var item = st.items[k];
         if (!within(day, item)) return;
-        item.after = sum(item.after, seenOf(item, seen));
-        if (item.waits && item.kind === 'sequence' && chosen[item.key]) item.practised = true;
+        item.after = sum(item.after, seenOf(item, seen)).map(round);
+        if (item.waits && item.kind === 'sequence' && targeted[item.key]) item.practised = true;
       });
     }
     // A newly confirmed item ({ kind: 'sequence', key } or { kind: 'pair',
@@ -137,10 +132,14 @@
       var key = keyOf(spec);
       if (st.items[key]) return st.items[key];
       var item = Object.assign({}, spec, { day: day, waits: !!waits });
-      item.before = Object.keys(st.recent).filter(function (d) { return +d > day - WAITING_DAYS && +d <= day; })
-        .reduce(function (total, d) { return sum(total, seenOf(item, st.recent[d])); }, seenOf(item, emptyTally()));
+      item.before = beforeOf(item, day - WAITING_DAYS, day);
       item.after = item.before.map(function () { return 0; });
       return (st.items[key] = item);
+    }
+    function beforeOf(item, from, to) {
+      if (item.kind === 'sequence') return evidence.measuredWithin(item.key, from, to).map(round);
+      return Object.keys(st.recent).filter(function (d) { return +d > from && +d <= to; })
+        .reduce(function (total, d) { return sum(total, seenOf(item, st.recent[d])); }, [0, 0]);
     }
     function waitingNow(day) {
       return Object.keys(st.items).filter(function (k) { return st.items[k].waits && within(day, st.items[k]); });
@@ -173,6 +172,7 @@
       items: function () { return st.items; }, toJSON: function () { return st; } };
   }
 
-  FT.effect = { WAITING_DAYS: WAITING_DAYS, MIN_EACH: MIN_EACH, MIN_KEYSTROKES: MIN_KEYSTROKES, MIN_TIMED: MIN_TIMED, MIN_PRESSES: MIN_PRESSES, CONFIDENCE: CONFIDENCE,
-    itemKey: itemKey, waits: waits, tally: tally, create: create };
+  FT.effect = { WAITING_DAYS: WAITING_DAYS, WAITING_LIST: WAITING_LIST, PAIRS_FROM: PAIRS_FROM,
+    MIN_EACH: MIN_EACH, MIN_KEYSTROKES: MIN_KEYSTROKES, MIN_TIMED: MIN_TIMED, MIN_PRESSES: MIN_PRESSES, CONFIDENCE: CONFIDENCE,
+    itemKey: itemKey, waits: waits, measuredRecord: measuredRecord, tally: tally, create: create };
 })(globalThis.FT);

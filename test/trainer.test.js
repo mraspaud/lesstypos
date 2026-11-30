@@ -147,14 +147,60 @@ test('every sequence that gets a stage is enrolled for the effect measure on the
   staged.forEach(([k]) => assert.equal(items[itemOf.sequence(k)].day, FT.days.number(Date.UTC(2026, 0, 1)), k));
 });
 
-test('a confirmed slip pair is enrolled for the effect measure once, on the day it was confirmed', () => {
+// Only exercises stamped with the waiting list (record) may draw for it or
+// enrol an item, so what was in training before it keeps training.
+const unstamped = (raw) => { const r = JSON.parse(JSON.stringify(raw)); delete r.waitingList; return r; };
+const stagesOf = (tr) => Object.entries(tr.model.state().contexts).filter(([, c]) => c.stage).map(([k, c]) => [k, c.stage.name]);
+
+test('each new exercise is stamped with the waiting list it may draw for', () => {
+  const { raws } = trainedWithSlips(2);
+  assert.equal(FT.effect.WAITING_LIST, 1);
+  raws.forEach((r) => assert.equal(r.waitingList, FT.effect.WAITING_LIST));
+});
+
+test('a rebuild of exercises without the stamp puts nothing on the waiting list and enrols nothing', () => {
+  const { raws } = trainedWithSlips(2);
+  const rebuilt = FT.trainer.rebuild(raws.map(unstamped), { seed: 2 }), stages = stagesOf(rebuilt);
+  assert.ok(stages.length > 0 && stages.every(([, name]) => name !== 'waiting'), JSON.stringify(stages));
+  assert.deepEqual(plain(rebuilt.profile().effect.items), {});
+});
+
+test('a sequence seen before the stamp and confirmed after it is drawn and enrolled', () => {
+  const { raws } = trainedWithSlips(2);
+  const rebuilt = FT.trainer.rebuild([unstamped(raws[0]), ...raws.slice(1)], { seed: 2 });
+  const items = rebuilt.profile().effect.items, stages = stagesOf(rebuilt);
+  assert.ok(stages.some(([, name]) => name === 'waiting'), JSON.stringify(stages));
+  stages.forEach(([k, name]) => assert.equal(items[itemOf.sequence(k)].waits, name === 'waiting', k));
+});
+
+test('a confirmed slip pair is not enrolled until the waiting list includes slip pairs, then once, on the day it was confirmed', () => {
   const tr = FT.trainer.create({ seed: 4 });
-  typeRecurringSlips(tr, 'relaxed', Date.UTC(2026, 0, 1));
-  typeRecurringSlips(tr, 'relaxed', Date.UTC(2026, 0, 2));
-  typeRecurringSlips(tr, 'relaxed', Date.UTC(2026, 0, 3));
-  const items = tr.profile().effect.items;
+  const raws = [1, 2, 3].map((d) => typeRecurringSlips(tr, 'relaxed', Date.UTC(2026, 0, d)).raw);
+  const pairs = (t) => Object.values(t.profile().effect.items).filter((i) => i.kind === 'pair');
+  assert.deepEqual(plain(pairs(tr)), []);
+  const withPairs = FT.trainer.rebuild(raws.map((r) => ({ ...r, waitingList: FT.effect.PAIRS_FROM })), { seed: 4 });
+  const items = withPairs.profile().effect.items;
   assert.equal(items[itemOf.pair('e', 'i')].day, FT.days.number(Date.UTC(2026, 0, 2)));
   assert.equal(items[itemOf.pair('o', 'u')].day, FT.days.number(Date.UTC(2026, 0, 2)));
+});
+
+// The same exercise again, later, with every word from `source`.
+function againFrom(raw, source, hours) {
+  const again = JSON.parse(JSON.stringify(raw));
+  again.id += '-' + source; again.startedAt += hours * 3600e3;
+  again.words.forEach((w) => { w.meta = source === 'target' ? { source, target: 'xyz' } : { source }; });
+  return again;
+}
+
+test('words chosen for a target never reach an item’s measure; measured words do', () => {
+  const { tr, raws } = trainedWithSlips(2), text = raws[5].words.map((w) => w.target).join(' ');
+  const [id, item] = Object.entries(tr.profile().effect.items).find(([, i]) => i.kind === 'sequence' && text.includes(i.key));
+  const after = () => plain(tr.profile().effect.items[id].after);
+  const before = after();
+  tr.process(againFrom(raws[5], 'target', 1));
+  assert.deepEqual(after(), before, item.key);
+  tr.process(againFrom(raws[5], 'random', 2));
+  assert.ok(after()[0] > before[0], item.key);
 });
 
 test('the trainer reports the effect measure for today', () => {

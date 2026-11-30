@@ -34,7 +34,9 @@
       return cached.evaluation;
     }
     return {
-      ingest: function (records, meta) { FT.evidence.ingest(st, records, meta, cfg); changes++; },
+      // Returns the exercise's measured split with meta.measured (FT.evidence.ingest).
+      ingest: function (records, meta) { changes++; return FT.evidence.ingest(st, records, meta, cfg); },
+      measuredWithin: function (key, from, to) { return FT.evidence.measuredWithin(st, key, from, to, cfg); },
       evaluate: evaluate,
       explain: function (key, when) { return FT.judgement.explain(st, cfg, evaluate(when), key); },
       endSession: function (meta) { return FT.stages.endSession(st, evaluate({ day: meta.day }), meta, cfg); },

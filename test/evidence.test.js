@@ -80,11 +80,20 @@ test('the part typed in chosen words is kept for measuredDays only, as far back 
   assert.deepEqual(Object.keys(state.sessionDays), ['2']);
 });
 
-test('the measured split survives storage, kept only where a bucket has keystrokes in chosen words', () => {
+test('the measured split survives storage, as a last field only where a bucket has keystrokes in chosen words', () => {
   const { state, c } = ingested([[1, 1, [['cat', 'random'], ['cat', 'target']]], [2, 2, [['dog', 'random']]]]);
   const stored = JSON.parse(JSON.stringify(E.pack(state))), again = E.unpack(stored);
-  assert.ok(stored.contexts.ca.ch && !stored.contexts.do.ch);
+  assert.equal(stored.contexts.ca.b[0].length, 9);
+  assert.equal(stored.contexts.do.b[0].length, 8);
   for (const key of ['ca', 'do', ' d']) assert.deepEqual(plain(E.measuredWithin(again, key, 0, 2, c)), plain(E.measuredWithin(state, key, 0, 2, c)), key);
+});
+
+test('a bucket typed wholly in chosen words stores its part outside the measured words as 1 (design choice: a smaller profile)', () => {
+  const sessions = [[1, 1, [['cat', 'target']]], [2, 2, [['cat', 'target']]], [3, 3, [['cat', 'random']]]];
+  const { state, c } = ingested(sessions, { exactSessions: 1, block: 2 });
+  const stored = JSON.parse(JSON.stringify(E.pack(state)));
+  assert.deepEqual(stored.contexts.ca.b.map((b) => b.length > 8 && b[b.length - 1]), [1, false]);   // a merged block, then session 3
+  assert.deepEqual(plain(E.measuredWithin(E.unpack(stored), 'ca', 0, 3, c)), [1, 0, 1, 0]);
 });
 
 test('evidence ingested without a measured split keeps none', () => {

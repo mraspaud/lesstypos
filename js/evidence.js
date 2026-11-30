@@ -35,18 +35,17 @@
   //                      not in measured words, absent when there are none
   //                      or once older than cfg.measuredDays.
   // Stored form (design choice): buckets as arrays in this order, their log
-  // sums to 9 significant digits, far below any decision threshold; the
-  // chosen parts apart, per bucket index, their log sums to CHOSEN_DECIMALS.
+  // sums to 9 significant digits, far below any decision threshold; a chosen
+  // part last, when there is one: 1 for the whole bucket, else its array
+  // with its log sum to CHOSEN_DECIMALS places.
   var STORED_FIELDS = ['session', 'day', 'count', 'errors', 'latencyCount', 'latencySum', 'latencySquares', 'distinctWords',
     'block', 'sessions', 'errorDeficits', 'latencyDeficits'];
   function sig9(x) { return x === 0 ? 0 : +x.toPrecision(9); }
-  var CHOSEN_DECIMALS = 1e4;
-  function packChosen(buckets) {
-    var out = [];
-    buckets.forEach(function (b, i) {
-      if (b.chosen) out.push([i, b.chosen[0], b.chosen[1], b.chosen[2], Math.round(b.chosen[3] * CHOSEN_DECIMALS) / CHOSEN_DECIMALS]);
-    });
-    return out.length ? out : undefined;
+  var CHOSEN_DECIMALS = 1e4, BLOCK_FIELDS = 12, SESSION_FIELDS = 8;
+  function packChosen(b) {
+    var ch = b.chosen;
+    if (ch[0] === b.count && ch[1] === b.errors && ch[2] === b.latencyCount && ch[3] === b.latencySum) return 1;
+    return [ch[0], ch[1], ch[2], Math.round(ch[3] * CHOSEN_DECIMALS) / CHOSEN_DECIMALS];
   }
   function pack(state) {
     var contexts = {};
@@ -55,10 +54,20 @@
       contexts[k] = { b: c.buckets.map(function (b) {
         var fields = [b.session, b.day, b.count, b.errors, b.latencyCount, sig9(b.latencySum), sig9(b.latencySquares), b.distinctWords];
         if (b.block != null) fields.push(b.block, b.sessions, b.errorDeficits, b.latencyDeficits);
+        if (b.chosen) fields.push(packChosen(b));
         return fields;
-      }), ex: c.examples, stage: c.stage, ch: packChosen(c.buckets) };
+      }), ex: c.examples, stage: c.stage };
     });
     return Object.assign({}, state, { contexts: contexts, packed: 1 });
+  }
+  function unpackBucket(fields) {
+    var b = {}, stored = fields.length === SESSION_FIELDS + 1 || fields.length === BLOCK_FIELDS + 1 ? fields.slice(0, -1) : fields;
+    STORED_FIELDS.forEach(function (f, i) { if (i < stored.length) b[f] = stored[i]; });
+    if (stored !== fields) {
+      var ch = fields[fields.length - 1];
+      b.chosen = ch === 1 ? [b.count, b.errors, b.latencyCount, b.latencySum] : ch;
+    }
+    return b;
   }
   function unpack(stored) {
     if (!stored || !stored.packed) return stored;
@@ -66,13 +75,7 @@
     delete state.packed;
     Object.keys(stored.contexts).forEach(function (k) {
       var c = stored.contexts[k];
-      var buckets = c.b.map(function (fields) {
-        var b = {};
-        STORED_FIELDS.forEach(function (f, i) { if (i < fields.length) b[f] = fields[i]; });
-        return b;
-      });
-      (c.ch || []).forEach(function (part) { buckets[part[0]].chosen = part.slice(1); });
-      state.contexts[k] = { buckets: buckets, examples: c.ex, stage: c.stage };
+      state.contexts[k] = { buckets: c.b.map(unpackBucket), examples: c.ex, stage: c.stage };
     });
     return state;
   }

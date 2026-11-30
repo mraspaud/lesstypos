@@ -31,7 +31,7 @@
     var subs = FT.subs.create(p.subs || null);
     var difficulty = FT.difficulty.create(p.difficulty, { max: corpus.size });
     var bursts = FT.bursts.create(p.bursts || null);
-    var effect = FT.effect.create(p.effect || null);
+    var effect = FT.effect.create(p.effect || null, model);
     var clock = sessionClock(p);
     var seed = opts.seed || 1;
     var history = p.history || []; // compact per-exercise summaries
@@ -77,6 +77,7 @@
         words: input.words.map(function (w) { return { target: w.target, stream: w.stream.map(FT.codec.withRoundedTime), meta: w.meta || null }; }),
         keys: (input.keys || []).map(FT.codec.withRoundedTime),
         vocab: { manual: !!difficulty.state().manual, frontier: difficulty.state().frontier },
+        waitingList: FT.effect.WAITING_LIST,
       };
       if (input.text) raw.text = { id: input.text.id, from: input.text.from, to: input.text.from + input.words.length };
       if (input.rounds) raw.rounds = input.rounds;
@@ -97,9 +98,9 @@
       if (raw.vocab) applyVocabulary(raw.vocab);
       var m = measure(raw, model.evaluate({ day: raw.day }));
       var summary = describe(raw, m);
-      if (feeds(raw.type, 'sequences')) effect.observe(FT.effect.tally({ words: m.words, analyses: m.analyses, records: m.tm.records, options: m.options }), raw.day);
       var outcome = learn(raw, session, m, summary);
-      enrolConfirmed(raw, outcome);
+      if (outcome.measured) effect.observe(Object.assign(FT.effect.tally({ words: m.words, analyses: m.analyses, options: m.options }), { sequences: outcome.measured.measured }), raw.day);
+      if (raw.waitingList) enrolConfirmed(raw, outcome);
       withOutcome(summary, outcome, difficulty.state().frontier);
       var entry = historyEntry(raw, m, summary);
       history.push(entry);
@@ -108,12 +109,13 @@
       return summary;
     }
 
-    // The items confirmed by this exercise join the effect measure (FT.effect):
-    // the sequences that got a stage, waiting as their stage says, and the
-    // slip pairs confirmed now. Each item is drawn once (FT.effect.waits).
+    // The items confirmed by a stamped exercise join the effect measure
+    // (FT.effect): the sequences that got a stage, waiting as their stage
+    // says, and, from the waiting list that includes them, the slip pairs
+    // confirmed now. Each item is drawn once (FT.effect.waits).
     function enrolConfirmed(raw, outcome) {
       outcome.stageChanges.forEach(function (c) { if (!c.from) effect.enrol({ kind: 'sequence', key: c.key }, raw.day, c.to === 'waiting'); });
-      if (feeds(raw.type, 'slipEvidence')) subs.confirmedPairs().forEach(function (r) {
+      if (raw.waitingList >= FT.effect.PAIRS_FROM && feeds(raw.type, 'slipEvidence')) subs.confirmedPairs().forEach(function (r) {
         effect.enrol({ kind: 'pair', expected: r.expected, actual: r.actual }, raw.day, FT.effect.waits(FT.effect.itemKey.pair(r.expected, r.actual)));
       });
     }
@@ -209,12 +211,13 @@
     }
 
     // The learners an exercise feeds update from it; returns what they
-    // decided: stage changes, burst rounds and the vocabulary decision.
+    // decided: stage changes, burst rounds and the vocabulary decision, and
+    // the exercise's measured split (FT.evidence.ingest).
     function learn(raw, session, m, description) {
       var outcome = { stageChanges: [], difficulty: null };
       if (feeds(raw.type, 'sequences')) {
-        model.ingest(m.tm.records, { session: session, day: raw.day, late: m.late });
-        outcome.stageChanges = model.endSession({ session: session, day: raw.day, drawable: true, waits: sequenceWaits });
+        outcome.measured = model.ingest(m.tm.records, { session: session, day: raw.day, late: m.late, measured: FT.effect.measuredRecord });
+        outcome.stageChanges = model.endSession({ session: session, day: raw.day, drawable: !!raw.waitingList, waits: sequenceWaits });
       }
       if (feeds(raw.type, 'substitutions')) subs.ingest(m.analyses, {
         equivalence: m.options.equivalence, exercise: raw.type, session: session, t: raw.startedAt, confirms: feeds(raw.type, 'slipEvidence'),
