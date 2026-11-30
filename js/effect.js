@@ -66,13 +66,15 @@
     return { presses: st.opp, slips: slips };
   }
 
+  function sum(a, b) { return a.map(function (x, i) { return x + b[i]; }); }
+  // Adds one tally into another, its sums kept to DECIMALS places (design
+  // choice: far below any difference shown, and a smaller profile).
+  var DECIMALS = 1e4;
+  function round(x) { return Math.round(x * DECIMALS) / DECIMALS; }
   function addInto(into, from) {
-    Object.keys(from).forEach(function (k) {
-      var v = from[k];
-      if (typeof v === 'number') into[k] = (into[k] || 0) + v;
-      else if (Array.isArray(v)) into[k] = into[k] ? into[k].map(function (x, i) { return x + v[i]; }) : v.slice();
-      else addInto(into[k] || (into[k] = {}), v);
-    });
+    Object.keys(from.sequences).forEach(function (k) { into.sequences[k] = sum(into.sequences[k] || [0, 0, 0, 0], from.sequences[k]).map(round); });
+    Object.keys(from.presses).forEach(function (k) { into.presses[k] = (into.presses[k] || 0) + from.presses[k]; });
+    Object.keys(from.slips).forEach(function (k) { into.slips[k] = round((into.slips[k] || 0) + from.slips[k]); });
     return into;
   }
   function emptyTally() { return { sequences: {}, presses: {}, slips: {} }; }
@@ -109,13 +111,12 @@
     // One exercise's tally (FT.effect.tally), on its day: kept for the items
     // confirmed later, and counted after the items in their period.
     function observe(seen, day) {
+      seen = addInto(emptyTally(), seen);
       addInto(st.recent[day] || (st.recent[day] = emptyTally()), seen);
       Object.keys(st.recent).forEach(function (d) { if (+d <= day - WAITING_DAYS) delete st.recent[d]; });
       Object.keys(st.items).forEach(function (k) {
         var item = st.items[k];
-        if (!within(day, item)) return;
-        var more = seenOf(item, seen);
-        item.after = item.after.map(function (x, i) { return x + more[i]; });
+        if (within(day, item)) item.after = sum(item.after, seenOf(item, seen));
       });
     }
     // A newly confirmed item ({ kind: 'sequence', key } or { kind: 'pair',
@@ -124,9 +125,9 @@
     function enrol(spec, day) {
       var key = keyOf(spec);
       if (st.items[key]) return st.items[key];
-      var item = Object.assign({}, spec, { day: day, waits: waits(key) }), before = emptyTally();
-      Object.keys(st.recent).forEach(function (d) { if (+d > day - WAITING_DAYS && +d <= day) addInto(before, st.recent[d]); });
-      item.before = seenOf(item, before);
+      var item = Object.assign({}, spec, { day: day, waits: waits(key) });
+      item.before = Object.keys(st.recent).filter(function (d) { return +d > day - WAITING_DAYS && +d <= day; })
+        .reduce(function (total, d) { return sum(total, seenOf(item, st.recent[d])); }, seenOf(item, emptyTally()));
       item.after = item.before.map(function () { return 0; });
       return (st.items[key] = item);
     }

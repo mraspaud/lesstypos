@@ -14,8 +14,9 @@ const { recurringSlips } = require('./helpers/slips');
 const FT = load();
 
 // Simulated typist: types each word correctly at 120 ms/key, except (with err)
-// substitutes 'n' for 'h' after 't', then corrects it. opts: { err, instant
-// (characters whose key comes up at once), effort, type, dt }.
+// substitutes 'n' for 'h' after 't', then corrects it. opts: { err, slipsAfter
+// (more letter pairs whose second letter slips so), instant (characters
+// whose key comes up at once), effort, type, dt }.
 function simulate(trainer, nWords, t0, opts = {}) {
   const type = opts.type || 'relaxed';
   const ex = trainer.newExercise({ type });
@@ -26,8 +27,8 @@ function simulate(trainer, nWords, t0, opts = {}) {
     let prev = '';
     for (const ch of w.target + ' ') {
       t += opts.dt || 120;
-      if (opts.err && ch === 'h' && prev === 't') {
-        s.input({ kind: 'text', data: 'n', t }); t += 150;
+      if ((opts.err && ch === 'h' && prev === 't') || (opts.slipsAfter || []).includes(prev + ch)) {
+        s.input({ kind: 'text', data: ch === 'n' ? 'm' : 'n', t }); t += 150;
         s.input({ kind: 'back', t }); t += 150;
       }
       s.input({ kind: 'text', data: ch, t });
@@ -120,6 +121,53 @@ test('the trainer confirms a slip pair once it recurs in a second session', () =
   assert.deepEqual(confirmed(), []);
   typeRecurringSlips(tr, 'relaxed', Date.UTC(2026, 0, 2));
   assert.deepEqual(confirmed(), ['ei', 'ou']);
+});
+
+// Functionality: the waiting list and the effect measure (FT.effect), fed by
+// the trainer as it learns.
+const itemOf = FT.effect.itemKey;
+// 'an' waits and 'th' is trained (FT.effect.waits).
+function trainedWithSlips(seed) {
+  const tr = FT.trainer.create({ seed });
+  const raws = [];
+  for (let i = 0; i < 6; i++) raws.push(simulate(tr, 150, Date.UTC(2026, 0, 1) + i * 3600e3, { err: true, slipsAfter: ['an'] }).raw);
+  return { tr, raws, staged: Object.entries(tr.model.state().contexts).filter(([, c]) => c.stage) };
+}
+
+test('a newly confirmed sequence is trained at once or waits, as the waiting list draws it, and a waiting one is never a target', () => {
+  const { tr, staged } = trainedWithSlips(2);
+  const waiting = staged.filter(([, c]) => c.stage.name === 'waiting').map(([k]) => k);
+  assert.ok(waiting.length > 0 && waiting.length < staged.length, JSON.stringify(staged.map(([k, c]) => [k, c.stage.name])));
+  staged.forEach(([k, c]) => assert.equal(c.stage.name === 'waiting', FT.effect.waits(itemOf.sequence(k)), k));
+  assert.ok(tr.targets().every((t) => !waiting.includes(t.key)));
+});
+
+test('every sequence that gets a stage is enrolled for the effect measure on the day it was confirmed', () => {
+  const { tr, staged } = trainedWithSlips(2), items = tr.profile().effect.items;
+  staged.forEach(([k]) => assert.equal(items[itemOf.sequence(k)].day, FT.days.number(Date.UTC(2026, 0, 1)), k));
+});
+
+test('a confirmed slip pair is enrolled for the effect measure once, on the day it was confirmed', () => {
+  const tr = FT.trainer.create({ seed: 4 });
+  typeRecurringSlips(tr, 'relaxed', Date.UTC(2026, 0, 1));
+  typeRecurringSlips(tr, 'relaxed', Date.UTC(2026, 0, 2));
+  typeRecurringSlips(tr, 'relaxed', Date.UTC(2026, 0, 3));
+  const items = tr.profile().effect.items;
+  assert.equal(items[itemOf.pair('e', 'i')].day, FT.days.number(Date.UTC(2026, 0, 2)));
+  assert.equal(items[itemOf.pair('o', 'u')].day, FT.days.number(Date.UTC(2026, 0, 2)));
+});
+
+test('the trainer reports the effect measure for today', () => {
+  const { tr } = trainedWithSlips(2), report = tr.effect();
+  assert.equal(report.items.trained + report.items.waiting, Object.keys(tr.profile().effect.items).length);
+  assert.deepEqual(plain(report.measures.map((m) => m.measure)), ['errors', 'time', 'slips']);
+});
+
+test('a rebuild reproduces the waiting list and the effect measure exactly', () => {
+  const { tr, raws } = trainedWithSlips(2);
+  const rebuilt = FT.trainer.rebuild(JSON.parse(JSON.stringify(raws)), { seed: 2 });
+  assert.deepEqual(plain(rebuilt.profile().effect), plain(tr.profile().effect));
+  assert.deepEqual(plain(rebuilt.profile().model), plain(tr.profile().model));
 });
 
 test('slips typed in speed bursts are counted, but confirm no slip pair', () => {

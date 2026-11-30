@@ -31,6 +31,7 @@
     var subs = FT.subs.create(p.subs || null);
     var difficulty = FT.difficulty.create(p.difficulty, { max: corpus.size });
     var bursts = FT.bursts.create(p.bursts || null);
+    var effect = FT.effect.create(p.effect || null);
     var clock = sessionClock(p);
     var seed = opts.seed || 1;
     var history = p.history || []; // compact per-exercise summaries
@@ -96,12 +97,22 @@
       if (raw.vocab) applyVocabulary(raw.vocab);
       var m = measure(raw, model.evaluate({ day: raw.day }));
       var summary = describe(raw, m);
-      withOutcome(summary, learn(raw, session, m, summary), difficulty.state().frontier);
+      if (feeds(raw.type, 'sequences')) effect.observe(FT.effect.tally({ words: m.words, analyses: m.analyses, records: m.tm.records, options: m.options }), raw.day);
+      var outcome = learn(raw, session, m, summary);
+      enrolConfirmed(raw, outcome);
+      withOutcome(summary, outcome, difficulty.state().frontier);
       var entry = historyEntry(raw, m, summary);
       history.push(entry);
       if (moment === 'after') index = fluencyIndex(raw);
       FT.history.withFluency(entry, index);
       return summary;
+    }
+
+    // The items confirmed by this exercise join the effect measure (FT.effect):
+    // the sequences that got a stage, and the slip pairs confirmed now.
+    function enrolConfirmed(raw, outcome) {
+      outcome.stageChanges.forEach(function (c) { if (!c.from) effect.enrol({ kind: 'sequence', key: c.key }, raw.day); });
+      if (feeds(raw.type, 'slipEvidence')) subs.confirmedPairs().forEach(function (r) { effect.enrol({ kind: 'pair', expected: r.expected, actual: r.actual }, raw.day); });
     }
 
     // The experimental fluency index (FT.fluency) is computed once per
@@ -257,9 +268,11 @@
         history.forEach(function (h) { if (ids.indexOf(h.id) >= 0) h.tags = tags.length ? tags.slice() : undefined; });
       },
       conditions: conditions,
+      // Is training helping? Trained against waiting items, today (FT.effect).
+      effect: function () { return effect.report(FT.days.number(now())); },
       profile: function () {
         return { lang: lang, modelVersion: FT.MODEL_VERSION, sessionCount: clock.sessionCount(), lastRun: clock.lastRun(), model: model.toJSON(), subs: subs.toJSON(),
-          difficulty: difficulty.toJSON(), bursts: bursts.toJSON(), history: history };
+          difficulty: difficulty.toJSON(), bursts: bursts.toJSON(), effect: effect.toJSON(), history: history };
       },
     };
   }

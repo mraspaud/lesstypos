@@ -119,8 +119,12 @@ test('endSession applies stages using this session\'s own observations', () => {
   m.endSession({ session: 1, day: 0 });
   m.ingest(recs.slice(recs.length / 2), { session: 2, day: 0 });
   const changes = m.endSession({ session: 2, day: 0 });
+  assert.equal(FT.effect.waits(FT.effect.itemKey.sequence('rn')), true);   // drawn for the waiting list
+  assert.equal(m.state().contexts.rn.stage.name, 'waiting');
+  assert.ok(changes.some((c) => c.key === 'rn' && c.from === null && c.to === 'waiting'));
+  assert.ok(m.trainingTargets({ session: 3, day: 1 }).every((t) => t.key !== 'rn'));
+  m.ingest(recs, { session: 3, day: FT.effect.WAITING_DAYS });
+  m.endSession({ session: 3, day: FT.effect.WAITING_DAYS });
   assert.equal(m.state().contexts.rn.stage.name, 'weak');
-  assert.ok(changes.some((c) => c.key === 'rn' && c.to === 'weak'));
-  const targets = m.trainingTargets({ session: 3, day: 1 });
-  assert.equal(targets[0].key, 'rn');
+  assert.equal(m.trainingTargets({ session: 4, day: FT.effect.WAITING_DAYS })[0].key, 'rn');
 });

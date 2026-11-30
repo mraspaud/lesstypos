@@ -99,6 +99,12 @@ test('the days before an item reach back two weeks; the days after end when a wa
   assert.deepEqual([...item.after], [50, 5, 0, 0]);
 });
 
+test('only the last two weeks of tallies are kept', () => {
+  const effect = FT.effect.create();
+  for (let day = 0; day < 3 * DAYS; day++) effect.observe(sequenceSeen('rn', [10, 1]), day);
+  assert.equal(Object.keys(effect.toJSON().recent).length, DAYS);
+});
+
 test('an item is enrolled once, on the day it was first confirmed', () => {
   const effect = FT.effect.create();
   effect.enrol({ kind: 'sequence', key: 'rn' }, 2);

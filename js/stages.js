@@ -72,7 +72,8 @@
         (j.pWorse > 0.8 && j.errorRate - j.parentErrorRate >= cfg.minErrAbs / 2) ||
         (j.pSlower > 0.8 && j.latRel >= 1 + (cfg.minLatRel - 1) / 2));
       var nx = next(c.stage, { flagged: j.weak || j.hesitant, suspect: suspect,
-        localN: seen.count, localWords: seen.distinctWords, session: meta.session }, cfg);
+        localN: seen.count, localWords: seen.distinctWords, session: meta.session, day: meta.day,
+        waits: !c.stage && FT.effect.waits(FT.effect.itemKey.sequence(k)) }, cfg);
       var from = c.stage ? c.stage.name : null, to = nx ? nx.name : null;
       if (from !== to) changes.push({ key: k, from: from, to: to, reason: j.state });
       c.stage = nx;
