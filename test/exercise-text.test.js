@@ -26,13 +26,29 @@ test('the prose card mentions unaccented letters only when they are accepted', (
   assert.doesNotMatch(text('prose', { accents: false }).goal, /unaccented/);
 });
 
-const CONTRAST_SENTENCE = 'Type comfortably and accurately; let the distinction become automatic before speed.';
-test('the targeted card asks for comfort and accuracy first when the exercise has contrast words, and names their slips', () => {
-  const withPairs = FT.exercises.instructions('targeted', {}, { contrast: [{ intended: 'e', typed: 'i' }, { intended: 'o', typed: 'u' }] });
-  assert.ok(withPairs.goal.endsWith(' ' + CONTRAST_SENTENCE), withPairs.goal);
-  assert.match(withPairs.counts, /words that differ only where you slip \(i for e, u for o\)/);
-  for (const exercise of [undefined, { contrast: [] }]) {
-    const without = FT.exercises.instructions('targeted', {}, exercise);
-    assert.ok(!without.goal.includes(CONTRAST_SENTENCE) && !/slip/.test(without.counts), JSON.stringify(exercise));
+// The targeted card for an exercise with these sequences and slip pairs.
+const targeted = (targets, contrast) => FT.exercises.instructions('targeted', {}, { targets: targets.map((key) => ({ key })), contrast });
+const EI_OU = [{ intended: 'e', typed: 'i' }, { intended: 'o', typed: 'u' }];
+const sentences = (s) => s.split(/(?<=\.) /).length;
+
+test('the targeted card with contrast words says calmly that it mixes in words that differ by a letter you sometimes mix up, and asks for accuracy before speed in one goal sentence', () => {
+  const card = targeted(['th'], EI_OU);
+  assert.match(card.counts, /, and mixes in words that differ by one letter you sometimes mix up \(i for e, u for o\)\.$/);
+  assert.match(card.goal, /accuracy before speed/);
+  assert.doesNotMatch(card.goal, /comfortably and accurately|distinction/);
+  assert.equal(sentences(card.goal), sentences(targeted(['th'], []).goal));
+});
+
+test('the targeted card with contrast words and no sequences to train does not mention sequences', () => {
+  const card = targeted([], EI_OU);
+  assert.doesNotMatch(card.goal + card.counts, /sequence/);
+  assert.match(card.counts, /words that differ by one letter you sometimes mix up \(i for e, u for o\)/);
+});
+
+test('the targeted card without contrast words says nothing of slips', () => {
+  for (const exercise of [undefined, { targets: [{ key: 'th' }], contrast: [] }]) {
+    const card = FT.exercises.instructions('targeted', {}, exercise);
+    assert.match(card.goal, /sequences in your focus list/);
+    assert.doesNotMatch(card.goal + card.counts, /mix up|accuracy before speed/, JSON.stringify(exercise));
   }
 });

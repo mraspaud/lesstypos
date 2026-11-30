@@ -333,8 +333,8 @@ async function contrastWords() {
     try {
       await page.evaluate(() => window.FT.ui.startExercise('targeted', { minutes: 1 }));
       await page.locator('#briefing').waitFor();
-      assert.match(await page.locator('#briefing').textContent(), /Type comfortably and accurately; let the distinction become automatic before speed\./);
-      assert.match(await page.locator('#briefing').textContent(), /words that differ only where you slip \(c for s\)/);
+      assert.match(await page.locator('#briefing').textContent(), /accuracy before speed/);
+      assert.match(await page.locator('#briefing').textContent(), /words that differ by one letter you sometimes mix up \(c for s\)/);
       await page.keyboard.press('Enter');
       await typeWords(page, 40);
       await finishWithEffort(page, 2);

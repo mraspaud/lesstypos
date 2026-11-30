@@ -12,9 +12,6 @@
   // share of the text.
   var PINNED_SHARES = { random: 0.2, target: 0.5, maintenance: 0 };
 
-  // What the card asks when targeted practice has contrast words (FT.contrast).
-  var CONTRAST_GOAL = 'Type comfortably and accurately; let the distinction become automatic before speed.';
-
   var percent = function (x) { return Math.round(x * 1000) / 10 + '%'; };
 
   // Builders. ctx: { corpus, frontier, nextSeed(), trainingTargets(),
@@ -141,14 +138,22 @@
       name: 'Targeted practice',
       build: generated({ targets: true, contrast: true, shares: TARGETED_SHARES, reportsMissingTargets: true }),
       feeds: { sequences: true, substitutions: true, slipEvidence: true },
-      card: function (settings, exercise) {
-        var pairs = (exercise && exercise.contrast) || [];
-        var slips = pairs.map(function (p) { return p.typed + ' for ' + p.intended; }).join(', ');
-        return ['Words that carry the sequences in your focus list. Your normal, relaxed pace; keep the rhythm even.' + (pairs.length ? ' ' + CONTRAST_GOAL : ''),
-          'It gives the sequences you are training many varied repetitions' + (pairs.length ? ', and mixes in words that differ only where you slip (' + slips + ')' : '') + '.'];
-      },
+      card: function (settings, exercise) { return targetedCard(exercise); },
     },
   };
+
+  // The targeted card names what the exercise holds: the sequences in
+  // training, the contrast words of slip pairs (FT.contrast), or both. With
+  // contrast words it asks for accuracy before speed. Before an exercise is
+  // built, it has sequences.
+  function targetedCard(exercise) {
+    var sequences = !exercise || !!(exercise.targets && exercise.targets.length), pairs = (exercise && exercise.contrast) || [];
+    var contrast = pairs.length ? 'words that differ by one letter you sometimes mix up (' + pairs.map(function (p) { return p.typed + ' for ' + p.intended; }).join(', ') + ')' : null;
+    var pace = 'Your normal, relaxed pace' + (contrast ? ', accuracy before speed' : '') + '; keep the rhythm even.';
+    if (!sequences && contrast) return ['Common words, with some that tell apart letters you sometimes mix up. ' + pace, 'It mixes in ' + contrast + '.'];
+    return ['Words that carry the sequences in your focus list. ' + pace,
+      'It gives the sequences you are training many varied repetitions' + (contrast ? ', and mixes in ' + contrast : '') + '.'];
+  }
 
   function name(type) { return TYPES[type] ? TYPES[type].name : type; }
   // What the instruction card says. goal: how to type it; counts: what it
