@@ -16,6 +16,9 @@ const FT = load();
 const dir = path.join(__dirname, 'fixtures');
 const raws = JSON.parse(fs.readFileSync(path.join(dir, 'golden-raws.json'), 'utf8')).map(FT.codec.decodeSession);
 const snapshotFile = path.join(dir, 'golden-profile.sha256.json');
+let rebuilt;
+const goldenProfile = () => rebuilt || (rebuilt = FT.trainer.rebuild(raws, { settings: { macros: ['th'], accents: true } }).profile());
+const stagesOf = (profile) => Object.values(profile.model.state.contexts).map((c) => c.stage).filter(Boolean);
 
 function snapshot(profile) {
   const json = JSON.stringify(profile);
@@ -26,14 +29,20 @@ function snapshot(profile) {
     sequences: Object.keys(profile.model.state.contexts).length,
     frontier: profile.difficulty.frontier,
     burstTarget: profile.bursts.target,
+    stages: stagesOf(profile).reduce((counts, s) => Object.assign(counts, { [s.name]: (counts[s.name] || 0) + 1 }), {}),
   };
 }
 
 test('rebuilding the golden exercises gives exactly the stored profile', () => {
-  const profile = FT.trainer.rebuild(raws, { settings: { macros: ['th'], accents: true } }).profile();
-  const actual = snapshot(profile);
+  const profile = goldenProfile(), actual = snapshot(profile);
   if (process.env.UPDATE_GOLDEN) fs.writeFileSync(snapshotFile, JSON.stringify(actual, null, 2) + '\n');
   const expected = JSON.parse(fs.readFileSync(snapshotFile, 'utf8'));
   if (actual.sha256 !== expected.sha256) fs.writeFileSync(path.join(dir, 'golden-profile.actual.json'), JSON.stringify(profile, null, 1));
   assert.deepEqual(actual, expected);
+});
+
+// The golden exercises cover consolidation too (tools/make_golden.js slips
+// on er in the first runs, then types it cleanly).
+test('the golden exercises leave a sequence consolidating after a passed check', () => {
+  assert.ok(stagesOf(goldenProfile()).some((s) => s.name === 'consolidating' && s.interval > 1 && s.firstPassed != null), JSON.stringify(stagesOf(goldenProfile())));
 });

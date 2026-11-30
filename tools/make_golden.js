@@ -1,7 +1,8 @@
 // Writes test/fixtures/golden-raws.json: synthetic raw exercises (no user
 // data) covering every exercise type, corrections, multi-letter keys, keys
 // sent late, swapped letters (neighbours, and around the letter between,
-// erased and left in the text) and a daily-training run. The golden test
+// erased and left in the text), daily-training runs and a sequence slipped
+// in the first runs that then consolidates over clean days. The golden test
 // rebuilds a profile from them and compares it with a stored snapshot.
 // Run: node tools/make_golden.js   (then: UPDATE_GOLDEN=1 node --test test/golden.test.js)
 'use strict';
@@ -20,9 +21,15 @@ const SWAPS_AROUND = { 50: 'erased', 70: 'left' };
 const canSwapAround = (word) => /^\p{L}{3}/u.test(word) && word[0] !== word[2] && !word.slice(0, 3).includes('th');
 let wordsTyped = 0, swapAroundDue = null;
 
+// The letter pair whose second letter slips (t typed, then erased) in the
+// runs of the first SLIP_DAYS days, so it is confirmed, then typed cleanly
+// until its first consolidation check passes; FT.effect.waits does not draw
+// 'er', so it trains.
+const SLIPPED = 'er', SLIP_DAYS = 2, RUN_DAYS = 9;
+
 // Types the words with a steady rhythm, the occasional slip, a corrected
 // swap, the th key as one input event and space sent late (instant key-up).
-function type(words, t0) {
+function type(words, t0, slipping) {
   const s = FT.session.create(words.map((w) => w.word || w));
   const keys = [];
   let t = t0;
@@ -44,6 +51,7 @@ function type(words, t0) {
     }
     while (i < target.length) {
       const r = rng();
+      if (slipping && i > 0 && target.slice(i - 1, i + 1) === SLIPPED) { press('t'); back(); press(target[i]); i++; continue; }
       if (target.slice(i, i + 2) === 'th') { t += 120; key('KeyT', 0.5); s.input({ kind: 'text', data: 'th', t }); i += 2; continue; }
       if (r < 0.02 && i + 1 < target.length && target[i] !== target[i + 1]) { press(target[i + 1]); press(target[i]); back(); back(); }
       else if (r < 0.04) { press('x'); if (rng() < 0.7) back(); else { i++; continue; } }
@@ -60,7 +68,7 @@ let day = 0;
 function exercise(type_, extra = {}) {
   const ex = tr.newExercise(Object.assign({ type: type_ }, extra));
   const start = T0 + day * DAY;
-  const typed = type(ex.words.slice(0, extra.n || 60), 0);
+  const typed = type(ex.words.slice(0, extra.n || 60), 0, !!extra.run && day < SLIP_DAYS);
   const res = tr.finish(Object.assign({ type: type_, startedAt: start, durationMs: typed.end, words: typed.words, keys: typed.keys,
     effort: 1 + Math.floor(rng() * 4) }, extra.finish || {}));
   raws.push(res.raw);
@@ -68,7 +76,7 @@ function exercise(type_, extra = {}) {
 const text = { id: 'golden-text', title: 'Golden', pos: 0, words: ('It was the best of times, it was the worst of times, it was the age of wisdom, ' +
   'it was the age of foolishness, it was the epoch of belief, it was the epoch of incredulity, it was the season of Light, ' +
   'it was the season of Darkness, it was the spring of hope, it was the winter of despair.').split(' ') };
-for (day = 0; day < 4; day++) {
+for (day = 0; day < RUN_DAYS; day++) {
   const run = 'golden-run-' + day;
   exercise('warmup', { run, n: 40, finish: { run } });
   exercise('relaxed', { run, finish: { run } });
