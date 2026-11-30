@@ -29,6 +29,12 @@ function syntheticRecords(FT, words, count, rule, seed) {
   return records;
 }
 
+// count made-up words of 3 to 7 random letters: many contexts, none special.
+function randomWords(FT, count, seed) {
+  const rng = FT.rng(seed), letters = 'abcdefghijklmnopqrstuvwxyz';
+  return Array.from({ length: count }, () => Array.from({ length: 3 + Math.floor(rng() * 5) }, () => letters[Math.floor(rng() * letters.length)]).join(''));
+}
+
 // Ingests `sessions` sessions of synthetic records into model: session
 // first + i on day dayOf(i), its records drawn with seed + i.
 function trainSessions(FT, model, { words, count, rule = () => null, seed, sessions = 1, first = 1, dayOf = (i) => i, late }) {
@@ -40,4 +46,4 @@ function trainSessions(FT, model, { words, count, rule = () => null, seed, sessi
   return model;
 }
 
-module.exports = { gauss, syntheticRecords, trainSessions };
+module.exports = { gauss, syntheticRecords, trainSessions, randomWords };

@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
-const { syntheticRecords, trainSessions } = require('./helpers/model');
+const { syntheticRecords, trainSessions, randomWords } = require('./helpers/model');
 const { near, deepClose } = require('./helpers/assert');
 
 // Functionality: the sequence model discovers genuinely weak (error-prone) and
@@ -140,6 +140,24 @@ test('a deficit in one session that is absent in the next is never confirmed', (
   m.ingest(records(words, 1500, errRn, 310), { session: 1, day: 0 });
   m.ingest(records(words, 300, (ctx, ch) => (ch === 'n' && ctx.endsWith('r') ? { p: 0 } : null), 311), { session: 2, day: 1 });
   assert.equal(m.evaluate({ day: 1 }).get('rn').weak, false);
+});
+
+// Functionality: multiplicity control. Thousands of contexts are judged at
+// once, so a few pass every rule by chance; the hesitant ones are flagged
+// only as a set whose posterior expected share of contexts not slower by
+// enough to matter is at most 5% (posterior FDR; Müller, Parmigiani & Rice
+// 2006), as the slip pairs are (FT.subs).
+const NOISE_WORDS = randomWords(FT, 300, 5);
+const hesitantKeys = (m, day) => Object.values(m.evaluate({ day }).all).filter((c) => c.hesitant).map((c) => c.key);
+
+test('pure noise over thousands of contexts flags no context as hesitant', () => {
+  const flagged = [1000, 2000, 3000].flatMap((seed) => hesitantKeys(train(FT.model.create(), { words: NOISE_WORDS, count: 400, seed, sessions: 10 }), 10));
+  assert.deepEqual(plain(flagged), []);
+});
+
+test('among thousands of noisy contexts, a slow trigram is still flagged as hesitant', () => {
+  const m = train(FT.model.create(), { words: [...NOISE_WORDS, ...STR_WORDS], count: 400, rule: slowStr, seed: 1000, sessions: 10 });
+  assert.ok(hesitantKeys(m, 10).includes('str'), JSON.stringify(m.explain('str', { day: 10 })));
 });
 
 // Functionality: a key the keyboard sends late (FT.keyevents.lateKeys) has shifted

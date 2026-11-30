@@ -16,6 +16,12 @@
 // the deficit also shows in at least `minSessions` separate sessions (each with
 // >= minSessionN observations, compared with the parent in the same session).
 // Credible but unreplicated deficits are reported as 'emerging'.
+// Multiplicity: thousands of contexts are judged at once, so the hesitant
+// ones are flagged only as a posterior FDR set (Newton et al. 2004; Müller,
+// Parmigiani & Rice 2006; FT.stats.posteriorFdrSet) at FDR_Q, on the
+// probability of being slower than the parent by enough to matter, among
+// the replicated ones (design choice: as the slip pairs, FT.subs). The
+// others are reported as 'emerging'.
 // Late keys (design choice): a key the keyboard sends late (FT.keyevents.lateKeys)
 // has shifted timestamps. Its longer contexts are judged against a parent
 // ending on the same key, so the shift cancels; the single key is judged
@@ -28,7 +34,7 @@
   var S = FT.stats, E = FT.evidence;
   // Design choice: a parent's error rate is bounded to [MIN_RATE, MAX_RATE]
   // before it centres a prior (so a context is never judged against 0).
-  var MIN_RATE = 1e-4, MAX_RATE = 0.5;
+  var MIN_RATE = 1e-4, MAX_RATE = 0.5, FDR_Q = 0.05;
   // Design choices for the hyperparameters' estimation: which contexts inform
   // it, the defaults when too few do, and the bounds the estimates keep to.
   var HYPER = {
@@ -57,9 +63,10 @@
     var insufficient = evidence.count < cfg.minN;
     var weak = !insufficient && pWorse > cfg.pFlag && rate - m >= cfg.minErrAbs && rate / m >= cfg.minErrRel;
     var latRel = Math.exp(mu - parentMu);
+    var pSlowerMatters = evidence.latencyCount > 0 ? S.normCdf((mu - parentMu - Math.log(cfg.minLatRel)) / sd) : 0;
     var hesitant = evidence.latencyCount >= cfg.minN && pSlower > cfg.pFlag && latRel >= cfg.minLatRel;
     return { errorRate: rate, parentErrorRate: m, pWorse: pWorse, mu: mu, muSd: sd, parentMu: parentMu,
-      latRel: latRel, pSlower: pSlower, weak: weak, hesitant: hesitant, insufficient: insufficient };
+      latRel: latRel, pSlower: pSlower, pSlowerMatters: pSlowerMatters, weak: weak, hesitant: hesitant, insufficient: insufficient };
   }
 
   // Method-of-moments hyperparameters of one order: kappa, the prior strength
@@ -108,13 +115,15 @@
 
   // Judgement of every context on `day`, in steps:
   //   aggregate evidence -> global prior -> judge each order against its
-  //   parent -> confirm across sessions -> explain parents away -> label.
+  //   parent -> confirm across sessions -> keep a posterior FDR set of the
+  //   hesitant -> explain parents away -> label.
   // Reads the state, never changes it.
   function evaluate(state, cfg, day) {
     var agg = aggregateAll(state, cfg, day);
     var prior = globalPrior(agg);
     var j = judgeByOrder(state, cfg, agg, prior, day);
     confirmAcrossSessions(state, cfg, j.out);
+    keepHesitantSet(j.out);
     explainAway(state, cfg, j.out, agg, j.hypers, day);
     labelStates(j.out);
     return { get: function (k) { return j.out[k]; }, all: j.out, hyper: j.hypers, global: prior,
@@ -210,6 +219,18 @@
       var w = c.weak && r.err >= cfg.minSessions, h = c.hesitant && r.lat >= cfg.minSessions;
       if ((c.weak && !w) || (c.hesitant && !h)) c.emerging = !(w || h);
       c.weak = w; c.hesitant = h;
+    });
+  }
+
+  // The hesitant contexts outside the posterior FDR set are not flagged for
+  // time; credible on their own, they are emerging unless weak.
+  function keepHesitantSet(out) {
+    var candidates = Object.keys(out).filter(function (k) { return out[k].hesitant; });
+    S.posteriorFdrSet(candidates.map(function (k) { return out[k].pSlowerMatters; }), FDR_Q).forEach(function (selected, i) {
+      var c = out[candidates[i]];
+      if (selected) return;
+      c.hesitant = false;
+      if (!c.weak) c.emerging = true;
     });
   }
 
