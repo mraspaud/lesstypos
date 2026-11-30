@@ -93,13 +93,6 @@ test('training demand reflects stage and reviews due by day', () => {
   assert.equal(d(null), 0);
 });
 
-test('a review is a training target from its due day, whatever the session count', () => {
-  const contexts = { or: { buckets: [], examples: [], stage: { name: 'consolidating', interval: 2, due: 12 } } };
-  const targetsOn = (when) => plain(FT.stages.trainingTargets({ contexts }, { get: () => judged() }, when).map((t) => [t.key, t.due]));
-  assert.deepEqual(targetsOn({ session: 30, day: 11 }), []);
-  assert.deepEqual(targetsOn({ session: 5, day: 12 }), [['or', true]]);
-});
-
 // Functionality: the waiting list (FT.effect). A newly confirmed context
 // drawn to wait gets no practice for FT.effect.WAITING_DAYS calendar days,
 // then joins training as a weak context would.
@@ -202,4 +195,13 @@ test('a context with more errors is trained before a slower one with a larger ex
 
 test('within each kind, the priority orders the targets', () => {
   assert.deepEqual(plain(targetKeys({ s1: hesitantBy(1.2), e1: weakBy(1.3), s2: hesitantBy(2), e2: weakBy(3) })), ['e2', 'e1', 's2', 's1']);
+});
+
+// Functionality: a review is due by the calendar day (obs.day), never by
+// the count of sessions.
+test('a review is a training target from its due day, whatever the session count', () => {
+  const contexts = { or: { buckets: [], examples: [], stage: { name: 'consolidating', interval: 2, due: 12 } } };
+  const targetsOn = (when) => plain(FT.stages.trainingTargets({ contexts }, { get: () => judged() }, when).map((t) => [t.key, t.due]));
+  assert.deepEqual(targetsOn({ session: 30, day: 11 }), []);
+  assert.deepEqual(targetsOn({ session: 5, day: 12 }), [['or', true]]);
 });
