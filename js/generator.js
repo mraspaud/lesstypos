@@ -7,6 +7,12 @@
 //   frontier    rest: difficulty distribution with recency avoidance.
 // Difficulty distribution (design choice): 90% uniform over ranks [0, R),
 // 10% look-ahead over [R, 1.5R), R = continuous frontier rank.
+// Contrast words for confirmed slip pairs (FT.contrast) take a share of the
+// target slots: interleaved with the other targets and ordinary words, never
+// in a predictable x/y alternation, as interleaved practice beats blocked
+// practice for telling items apart (contextual interference: Shea & Morgan
+// 1979; interleaving: Kornell & Bjork 2008). Contrast training itself is
+// plausible but untested in typing (design choice).
 (function (FT) {
   'use strict';
   // The random share is a product decision; the target and maintenance
@@ -18,6 +24,10 @@
   var IN_RANGE = 0.9, LOOK_AHEAD = 0.5;
   var RECENT_WORDS = 30, FRONTIER_TRIES = 8, TARGETS_USED = 10;
   var CARRIER_REACH = 1.5, CARRIER_MIN_RANK = 3000, CARRIERS_REMEMBERED = 4;
+  // Design choices: the share of target slots that go to contrast words when
+  // there are sequences to train too, and how many words before a contrast
+  // word may hold neither it nor its partners.
+  var CONTRAST_OF_TARGETS = 1 / 3, CONTRAST_SPACING = 10;
 
   function create(opts) {
     var corpus = opts.corpus;
@@ -102,27 +112,47 @@
       var w = pickCarrier(t.key, corpus.containing(t.key), R);
       return w ? [w] : null;
     }
+    // A contrast word for one of the pairs, chosen at random (no turn-taking
+    // to predict): a word of the pair's (FT.contrast) that neither it nor a
+    // partner of it is among the last CONTRAST_SPACING words, weighted
+    // 1/sqrt(rank + 1) so common words come more often (design choice, as
+    // for carriers).
+    function contrastWord(sets) {
+      var set = sets[Math.floor(pickRng() * sets.length)], near = recent.slice(-CONTRAST_SPACING);
+      var cands = set.words.filter(function (c) {
+        return near.indexOf(c.word) < 0 && c.partners.every(function (p) { return near.indexOf(p) < 0; });
+      });
+      if (!cands.length) return null;
+      var total = 0, ws = cands.map(function (c) { var x = 1 / Math.sqrt(c.rank + 1); total += x; return x; });
+      var r = pickRng() * total;
+      for (var j = 0; j < cands.length; j++) { r -= ws[j]; if (r <= 0) break; }
+      return { word: cands[Math.min(j, cands.length - 1)].word, contrast: { intended: set.intended, typed: set.typed } };
+    }
 
     function next(n, ctx) {
       var R = Math.max(ctx.frontier || 200, 10);
       var targets = (ctx.targets || []).slice(0, TARGETS_USED);
       var training = targets.filter(function (t) { return !t.due; });
       var maint = targets.filter(function (t) { return t.due; });
+      var contrast = ctx.contrast || [];
       var out = [];
       while (out.length < n) {
         var r = slotRng();
-        var source = 'frontier', words = null, tgt = null;
+        var source = 'frontier', words = null, tgt = null, pair = null;
         if (r < shares.random) {
           source = 'random'; words = [randomWord(R)];
+        } else if (r < shares.random + shares.target && contrast.length && (!training.length || pickRng() < CONTRAST_OF_TARGETS)) {
+          pair = contrastWord(contrast); words = pair && [pair.word]; source = 'target';
         } else if (r < shares.random + shares.target && training.length) {
           tgt = chooseTarget(training); words = carrierFor(tgt, R); source = 'target';
         } else if (r < shares.random + shares.target + shares.maintenance && maint.length) {
           tgt = chooseTarget(maint); words = carrierFor(tgt, R); source = 'maintenance';
         }
-        if (!words) { source = 'frontier'; tgt = null; words = [frontierWord(R)]; }
+        if (!words) { source = 'frontier'; tgt = null; pair = null; words = [frontierWord(R)]; }
         for (var i = 0; i < words.length; i++) {
           var item = { word: words[i], source: source };
           if (tgt) item.target = tgt.key;
+          if (pair) item.contrast = pair.contrast;
           out.push(item);
           remember(words[i]);
         }
@@ -136,5 +166,5 @@
   // The sources whose words are not chosen for a training target.
   var UNBIASED = ['random', 'frontier'];
 
-  FT.generator = { create: create, UNBIASED: UNBIASED };
+  FT.generator = { create: create, UNBIASED: UNBIASED, CONTRAST_OF_TARGETS: CONTRAST_OF_TARGETS, CONTRAST_SPACING: CONTRAST_SPACING };
 })(globalThis.FT);
