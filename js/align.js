@@ -236,9 +236,10 @@
   // (letters of swaps already found count as right) and with the letters
   // between right, keystrokes i, j typed a swap: { i, j, pos, partner, gap }.
   // pos is partner - 1 (gap 0), or the letter one target press before it
-  // (gap 1, acrossOnePress).
+  // (gap 1, acrossOnePress), its two swapped letters each typed as a press
+  // of its own.
   // list: every swap; at: swaps typed as consecutive keystrokes, by i.
-  function findSwaps(presented, stream, same, pressOf) {
+  function findSwaps(presented, stream, same, presses) {
     var list = [], at = {}, text = [], swapPos = {};
     var prefixOk = function (k) {
       for (var q = 0; q < k; q++) if (!same(text[q].ch, presented[q]) && swapPos[text[q].i] !== q) return false;
@@ -249,9 +250,10 @@
       if (e.k === 'b') { text.pop(); continue; }
       if (e.k !== 'c') continue;
       text.push({ ch: e.ch, i: i });
-      var partner = text.length - 1, startByGap = [partner - 1, acrossOnePress(pressOf, partner)];
+      var partner = text.length - 1, startByGap = [partner - 1, acrossOnePress(presses.target, partner)];
       startByGap.forEach(function (pos, gap) {
         if (pos < 0 || partner >= presented.length || same(presented[pos], presented[partner])) return;
+        if (gap && !(singleLetter(presses.typed, text[pos].i) && singleLetter(presses.typed, i))) return;
         if (!same(text[pos].ch, presented[partner]) || !same(text[partner].ch, presented[pos]) || !prefixOk(pos)) return;
         for (var q = pos + 1; q < partner; q++) if (!same(text[q].ch, presented[q])) return;
         var sw = { i: text[pos].i, j: i, pos: pos, partner: partner, gap: gap };
@@ -265,11 +267,12 @@
   // The position of a letter that is a press of its own, one target press
   // before the letter at partner, also a press of its own; -1 if none.
   function acrossOnePress(pressOf, partner) {
-    var single = function (p) { return pressOf[p - 1] !== pressOf[p] && pressOf[p + 1] !== pressOf[p]; };
     var start = partner - 1;
     while (start > 0 && pressOf[start - 1] === pressOf[partner - 1]) start--;
-    return start >= 1 && single(start - 1) && single(partner) ? start - 1 : -1;
+    return start >= 1 && singleLetter(pressOf, start - 1) && singleLetter(pressOf, partner) ? start - 1 : -1;
   }
+  // Whether the letter at p is a press of its own, by the press of each letter.
+  function singleLetter(pressOf, p) { return pressOf[p - 1] !== pressOf[p] && pressOf[p + 1] !== pressOf[p]; }
 
   // Keep the alignments that place each surviving swap as two substitutions
   // at its positions, when there are such alignments.
@@ -369,7 +372,7 @@
     var target = Array.from(presented), typed = Array.from(transcribed);
     var distances = msdMatrix(target, typed, equivalence.same);
     var msd = distances[target.length][typed.length];
-    var swaps = findSwaps(target, stream, equivalence.same, presses.target);
+    var swaps = findSwaps(target, stream, equivalence.same, presses);
     var kept = preferSwaps(alignments(target, typed, distances, equivalence.same), swaps, flags, flaggedIdx);
     var analyses = kept.map(function (al) { return analyzeOne(target, stream, flags, flaggedIdx, al, presses, swaps, equivalence); });
     var weight = 1 / kept.length;

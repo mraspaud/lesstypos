@@ -347,6 +347,11 @@ test('with the th key declared, a letter of the th key is not swapped around the
   assert.deepEqual(swapEvents(AP('the ', 'eht ')), []);
 });
 
+test('a multi-letter press is not a swapped letter, even when its first letter is the one swapped', () => {
+  assert.deepEqual(swapEvents(AP('itch ', 'ihc[th] ')), []);
+  assert.deepEqual(swapEvents(AP('itch ', 'ihc[th]<<<<tch ')), []);
+});
+
 test('adjacent swapped letters are still a transposition without a gap', () => {
   assert.deepEqual(swapEvents(A('form ', 'from ')), [[1, 'o', 'r', false, 0], [2, 'r', 'o', false, 0]]);
 });
