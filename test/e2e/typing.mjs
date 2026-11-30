@@ -2,7 +2,7 @@
 // keys, paragraphs, the instruction card, and what is recorded.
 import assert from 'node:assert/strict';
 import { step, freshPage, closePage, shots, PHONE, DESKTOP, nav, saveSettings, showCards, startExercise, typeWords, untypedWords,
-  typedCount, finishWithEffort, discard, openMore } from './harness.mjs';
+  typedCount, finishWithEffort, discard, openMore, seedExercises, history } from './harness.mjs';
 
 const wrongFirstLetter = (w) => (w[0] === 'z' ? 'y' : 'z') + w.slice(1);
 // The last typed copies of these words have no wrong letters.
@@ -312,6 +312,41 @@ export default async function typing() {
       await page.setViewportSize(DESKTOP);
       await showCards(page, false);
     }
+  });
+
+  await closePage(page);
+  await contrastWords();
+}
+
+// Targeted practice with a confirmed slip pair: its card asks for accuracy
+// before speed, and its words include contrast words, kept with their pair.
+// A trainer with a fixed seed, so the words seeded and drawn are always the same.
+async function contrastWords() {
+  const page = await freshPage();
+  await page.evaluate(() => { const app = window.FT.ui.app; app.trainer = window.FT.trainer.create({ settings: app.trainerSettings, seed: 1 }); });
+  await seedExercises(page, { count: 3, words: 160, slips: 0.01, confusions: { s: 'c' }, confusionRate: 0.15, seed: 21 });
+
+  await step('targeted practice with a confirmed slip pair mixes in its contrast words, and its card asks for accuracy before speed', async () => {
+    const pairs = await page.evaluate(() => window.FT.ui.app.trainer.contrastPairs().map((p) => p.expected + '>' + p.actual));
+    assert.deepEqual(pairs, ['s>c']);   // c for s: confirmed and, as the waiting list draws it, trained
+    await showCards(page, true);
+    try {
+      await page.evaluate(() => window.FT.ui.startExercise('targeted', { minutes: 1 }));
+      await page.locator('#briefing').waitFor();
+      assert.match(await page.locator('#briefing').textContent(), /Type comfortably and accurately; let the distinction become automatic before speed\./);
+      assert.match(await page.locator('#briefing').textContent(), /words that differ only where you slip \(c for s\)/);
+      await page.keyboard.press('Enter');
+      await typeWords(page, 40);
+      await finishWithEffort(page, 2);
+    } finally { await showCards(page, false); }
+    const [last] = (await history(page)).slice(-1);
+    const words = await page.evaluate((id) => window.FT.ui.app.store.getSession(id).then((raw) => raw.words.map((w) => [w.target, w.meta])), last.id);
+    const contrast = words.filter(([, meta]) => meta.contrast);
+    assert.ok(contrast.length >= 3, JSON.stringify(words));
+    contrast.forEach(([word, meta]) => {
+      assert.deepEqual(meta, { source: 'target', contrast: { intended: 's', typed: 'c' } });
+      assert.ok(word.includes('s') || word.includes('c'), word);
+    });
   });
 
   await closePage(page);
