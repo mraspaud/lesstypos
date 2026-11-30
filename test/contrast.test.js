@@ -197,6 +197,18 @@ test('a contrast slot with no word free to come goes to the sequences in trainin
   assert.deepEqual(out.filter((w) => w.source !== 'target'), []);
 });
 
+test('a target across a word boundary still comes as its two carrier words beside the contrast words, neither marked as the other', () => {
+  const out = generated({ targets: [{ key: 'e t', priority: 1, stage: 'weak' }] });
+  assert.ok(out.some(isContrast) && out.some((w) => w.target === 'e t'));
+  for (let i = 0; i < out.length; i++) {
+    if (isContrast(out[i])) assert.equal(out[i].target, undefined, out[i].word);
+    if (out[i].target !== 'e t') continue;
+    const [end, start] = [out[i], out[i + 1]];
+    assert.ok(end.word.endsWith('e') && start.target === 'e t' && start.word.startsWith('t') && !end.contrast && !start.contrast, JSON.stringify([end, start]));
+    i++;
+  }
+});
+
 test('a contrast word never comes back, nor its partner, within the words just before it', () => {
   const N = FT.generator.CONTRAST_SPACING;
   for (const contrast of [[TD, LN], [TD]]) {
