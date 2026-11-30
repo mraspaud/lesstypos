@@ -282,11 +282,11 @@ async function effectMeasure() {
     assert.match(await page.locator('#effectabout').textContent(), /design choice/);
   });
 
-  await step('with 6 items over on each side, it shows the change of each side and the difference in change with its interval', async () => {
+  await step('with 15 items over on each side, it shows the change of each side and the difference in change with its interval', async () => {
     await page.evaluate(() => {
       const FT = window.FT, app = FT.ui.app, today = FT.days.number(Date.now()), profile = JSON.parse(JSON.stringify(app.trainer.profile()));
       const items = {};
-      ['ab', 'cd', 'ef', 'gh', 'ij', 'kl'].forEach((key, i) => {
+      ['ab', 'cd', 'ef', 'gh', 'ij', 'kl', 'mn', 'op', 'qr', 'st', 'uv', 'wx', 'yz', 'ba', 'dc'].forEach((key, i) => {
         items['sequence:' + key] = { kind: 'sequence', key, day: today - 20, waits: false, before: [100, 20, 0, 0], after: [100, 9 + (i % 3), 0, 0] };
         items['sequence:' + key + key] = { kind: 'sequence', key: key + key, day: today - 20, waits: true, before: [100, 20, 0, 0], after: [100, 18 + (i % 3), 0, 0] };
       });
@@ -296,10 +296,10 @@ async function effectMeasure() {
     await nav(page, 'insights/progress');
     await page.locator('#effect > summary').click();
     const row = page.locator('#effect tr', { hasText: 'Sequences: errors' });
-    assert.deepEqual((await row.locator('td').allTextContents()).slice(1, 4), ['6 / 6', '−10.00 pts', '−1.00 pts']);
+    assert.deepEqual((await row.locator('td').allTextContents()).slice(1, 4), ['15 / 15', '−10.00 pts', '−1.00 pts']);
     assert.match(await row.locator('td').nth(4).textContent(), /^−9\.00 pts \(−[\d.]+ to −[\d.]+ pts\)$/);
     assert.match(await page.locator('#effect tr', { hasText: 'Sequences: time' }).textContent(), /not enough data yet/);
-    assert.match(await page.locator('#effect').textContent(), /12 items: 6 trained, 6 drawn to wait/);
+    assert.match(await page.locator('#effect').textContent(), /30 items: 15 trained, 15 drawn to wait/);
     if (shots) await page.screenshot({ path: shots + '/effect.png', fullPage: true });
   });
 

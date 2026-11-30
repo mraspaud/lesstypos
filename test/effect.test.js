@@ -81,7 +81,7 @@ const measureNamed = (report, name) => report.measures.find((m) => m.measure ===
 
 test('an item changes from the days up to its confirmation to the days after it, in each measure', () => {
   const effect = FT.effect.create();
-  sequencePeriod(effect, 'rn', 3, [50, 10, 20, 0.4], [50, 5, 20, 0]);
+  sequencePeriod(effect, 'rn', 3, [100, 20, 50, 1], [100, 10, 50, 0]);
   effect.observe(pairSeen('t', 'd', 40, 4), 3);
   effect.enrol({ kind: 'pair', expected: 't', actual: 'd' }, 3);
   effect.observe(pairSeen('t', 'd', 40, 1), 9);
@@ -119,7 +119,7 @@ test('an item is enrolled once, on the day it was first confirmed', () => {
 
 // Items of each arm whose errors fall from 20% by `drop` (and a little more
 // or less for each item), confirmed on day 1.
-function trial({ trained = 8, waiting = 8, trainedDrop = 0.1, waitingDrop = 0.02 } = {}) {
+function trial({ trained = 16, waiting = 16, trainedDrop = 0.1, waitingDrop = 0.02 } = {}) {
   const effect = FT.effect.create();
   const enrol = (keys, drop) => keys.forEach((key, i) => sequencePeriod(effect, key, 1, [100, 20], [100, Math.round(100 * (0.2 - drop)) + (i % 3) - 1]));
   enrol(drawn(false).slice(0, trained), trainedDrop);
@@ -127,22 +127,23 @@ function trial({ trained = 8, waiting = 8, trainedDrop = 0.1, waitingDrop = 0.02
   return effect;
 }
 
-test('trained items are compared with waiting ones: the difference in their change, with a 95% bootstrap interval', () => {
+test('trained items are compared with waiting ones: the difference in their change, with a 95% Welch t-interval', () => {
   const errors = measureNamed(trial().report(1 + DAYS), 'errors');
   assert.equal(errors.enough, true);
-  assert.equal(errors.trained.n, 8);
-  assert.equal(errors.waiting.n, 8);
+  assert.equal(errors.trained.n, 16);
+  assert.equal(errors.waiting.n, 16);
   assert.ok(Math.abs(errors.trained.change - -0.1) < 0.01 && Math.abs(errors.waiting.change - -0.02) < 0.01, JSON.stringify(errors));
   const d = errors.difference;
-  assert.ok(Math.abs(d.difference - -0.08) < 0.01, JSON.stringify(d));
-  assert.ok(d.low < -0.08 && -0.08 < d.high && d.high < 0, JSON.stringify(d));
+  assert.deepEqual(JSON.parse(JSON.stringify(d)), JSON.parse(JSON.stringify(FT.stats.welchDifference(errors.trained.changes, errors.waiting.changes, FT.effect.CONFIDENCE))));
+  assert.ok(Math.abs(d.difference - -0.08) < 0.01 && d.low < d.difference && d.difference < d.high && d.high < 0, JSON.stringify(d));
 });
 
-test('the comparison is the same each time it is made', () => {
-  assert.deepEqual(JSON.parse(JSON.stringify(trial().report(1 + DAYS))), JSON.parse(JSON.stringify(trial().report(1 + DAYS))));
+test('the thresholds are honest at small samples: 15 items on each side, 100 keystrokes before and after', () => {
+  assert.equal(FT.effect.MIN_EACH, 15);
+  assert.equal(FT.effect.MIN_KEYSTROKES, 100);
 });
 
-test('below 5 item-periods on either side there is not enough data yet, and no difference is given', () => {
+test('below 15 item-periods on either side there is not enough data yet, and no difference is given', () => {
   const errors = measureNamed(trial({ waiting: FT.effect.MIN_EACH - 1 }).report(1 + DAYS), 'errors');
   assert.equal(errors.enough, false);
   assert.equal(errors.difference, null);
@@ -159,8 +160,8 @@ test('an item counts once its two weeks are over, and only with enough of it see
 test('a waiting item practised by choice during its period leaves the comparison', () => {
   const effect = trial(), practised = drawn(true)[0];
   effect.observe(Object.assign(sequenceSeen(practised, [0, 0]), { chosen: { [practised]: 3 } }), 5);
-  assert.equal(measureNamed(effect.report(1 + DAYS), 'errors').waiting.n, 7);
-  assert.equal(measureNamed(trial().report(1 + DAYS), 'errors').waiting.n, 8);
+  assert.equal(measureNamed(effect.report(1 + DAYS), 'errors').waiting.n, 15);
+  assert.equal(measureNamed(trial().report(1 + DAYS), 'errors').waiting.n, 16);
 });
 
 test('the report counts the items trained and waiting, and those still waiting their turn', () => {

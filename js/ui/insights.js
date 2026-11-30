@@ -415,7 +415,7 @@
       'Each newly confirmed sequence or slip pair is drawn at random, from its name, to be trained at once or to wait ' + days + ' days before it is trained (your decision: half of them). ' +
       'An item’s change is how it did in the ' + days + ' days after it was confirmed against the ' + days + ' days up to it, counted only in prose, random and frontier words, never in the words chosen to practise it. ' +
       'Items are confirmed when they look worst, so they tend to look better afterwards anyway (regression to the mean; Barnett, van der Pols &amp; Dobson 2005): the waiting items show how much. ' +
-      'The difference is the trained items’ mean change less the waiting items’, with the range it lies in with ' + pct(FT.effect.CONFIDENCE, 0) + ' confidence (bootstrap over items; Efron &amp; Tibshirani 1993).</p>' +
+      'The difference is the trained items’ mean change less the waiting items’, with the range it lies in with ' + pct(FT.effect.CONFIDENCE, 0) + ' confidence (a Welch t-interval over items; Welch 1947).</p>' +
       '<p class="muted">Preliminary. Our own choices (design choices): ' + each + ' items over on each side before a difference is shown, and ' + FT.effect.MIN_KEYSTROKES + ' keystrokes (' + FT.effect.MIN_TIMED + ' timed) of a sequence, or ' +
       FT.effect.MIN_PRESSES + ' presses of a slip pair’s key, before and after. A waiting sequence inside a trained one is practised along with it, and slip pairs get no practice of their own yet, so the difference may understate what training does. A waiting sequence you practise yourself is left out.</p>';
   }

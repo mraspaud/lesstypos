@@ -93,11 +93,11 @@
   function keyOf(item) { return item.kind === 'sequence' ? itemKey.sequence(item.key) : itemKey.pair(item.expected, item.actual); }
   function within(day, item) { return day >= item.day && day < item.day + WAITING_DAYS; }
 
-  // Design choices: the item-periods each side needs to be compared, and how
-  // much of an item a period needs before and after (keystrokes and timed
-  // keystrokes of a sequence; presses of a slip pair's intended key, as the
-  // Errors page shows a pair, FT.subs).
-  var MIN_EACH = 5, MIN_KEYSTROKES = 20, MIN_TIMED = 10, MIN_PRESSES = 30, CONFIDENCE = 0.95;
+  // Design choices: the item-periods each side needs to be compared (enough
+  // for a t-interval to be fair), and how much of an item a period needs
+  // before and after (keystrokes and timed keystrokes of a sequence; presses
+  // of a slip pair's intended key, as the Errors page shows a pair, FT.subs).
+  var MIN_EACH = 15, MIN_KEYSTROKES = 100, MIN_TIMED = 50, MIN_PRESSES = 30, CONFIDENCE = 0.95;
   // The measures: errors per keystroke and the mean log time ratio of a
   // sequence, slips per press of a slip pair's intended key.
   var MEASURES = [
@@ -147,25 +147,25 @@
 
     // Trained against waiting on each measure, over the periods that are
     // over by `day`: the mean change of each, and the difference in change
-    // with its bootstrap interval once each side has MIN_EACH item-periods.
+    // with its Welch t-interval (FT.stats) once each side has MIN_EACH
+    // item-periods.
     function report(day) {
       var items = Object.keys(st.items).map(function (k) { return st.items[k]; });
       var over = items.filter(function (item) { return day >= item.day + WAITING_DAYS; });
       return {
         items: { trained: items.filter(function (i) { return !i.waits; }).length, waiting: items.filter(function (i) { return i.waits; }).length, waitingNow: waitingNow(day).length },
-        measures: MEASURES.map(function (m, index) { return comparison(m, over, index); }),
+        measures: MEASURES.map(function (m) { return comparison(m, over); }),
       };
     }
-    function comparison(m, over, index) {
+    function comparison(m, over) {
       var counted = over.filter(function (item) { return item.kind === m.kind && !item.practised && m.enough(item.before) && m.enough(item.after); });
       var arm = function (waiting) {
         var changes = counted.filter(function (item) { return item.waits === waiting; }).map(function (item) { return m.value(item.after) - m.value(item.before); });
         return { n: changes.length, change: FT.stats.mean(changes), changes: changes };
       };
       var trained = arm(false), waiting = arm(true), enough = trained.n >= MIN_EACH && waiting.n >= MIN_EACH;
-      var rng = FT.rng(7919 * (index + 1) + 31 * trained.n + waiting.n);   // seeded, so the page shows the same interval each time
       return { measure: m.measure, trained: trained, waiting: waiting, enough: enough,
-        difference: enough ? FT.stats.bootstrapDifference(trained.changes, waiting.changes, rng, CONFIDENCE) : null };
+        difference: enough ? FT.stats.welchDifference(trained.changes, waiting.changes, CONFIDENCE) : null };
     }
 
     return { observe: observe, enrol: enrol, waitingNow: waitingNow, report: report,
