@@ -15,8 +15,9 @@
 // plausible but untested in typing (design choice).
 // Errors before slowness (user decision): when sequences with more errors
 // and others are trained together, the ones with more errors get
-// ERRORS_OF_TARGETS of the target words (design choice: two thirds), as far
-// as interleaving allows (a single one gets every other target word).
+// ERRORS_OF_TARGETS of the sequences' target words (design choice: two
+// thirds; contrast words keep their own share), as far as interleaving
+// allows: a single one gets every other target word.
 (function (FT) {
   'use strict';
   // The random share is a product decision; the target and maintenance
@@ -96,27 +97,31 @@
       used.push(w); if (used.length > CARRIERS_REMEMBERED) used.shift();
       return w;
     }
-    // The kind of sequence first (errors before slowness), then a
-    // priority-weighted choice. With several targets, the one used for the
-    // previous target word is skipped, so sequences are interleaved rather
-    // than practised in runs (contextual interference: Shea & Morgan 1979).
-    var lastTarget = null;
-    function chooseTarget(list) {
+    // With several targets, the one used for the previous target word is
+    // skipped, so sequences are interleaved rather than practised in runs
+    // (contextual interference: Shea & Morgan 1979). For the training targets
+    // (kinds: their running count), the kind behind its share comes first
+    // (errors before slowness), the other when interleaving leaves none of
+    // it; then a priority-weighted choice.
+    var lastTarget = null, trainingKinds = { errors: 0, all: 0 };
+    function chooseTarget(list, kinds) {
       var pool = list.length > 1 ? list.filter(function (t) { return t.key !== lastTarget; }) : list;
-      pool = ofOneKind(pool);
+      if (kinds) pool = ofKindBehind(pool, kinds);
       var total = 0;
       pool.forEach(function (t) { total += t.priority; });
       var r = pickRng() * total, pick = pool[pool.length - 1];
       for (var i = 0; i < pool.length; i++) { r -= pool[i].priority; if (r <= 0) { pick = pool[i]; break; } }
       lastTarget = pick.key;
+      if (kinds) { kinds.all++; if (pick.errors) kinds.errors++; }
       return pick;
     }
-    // The targets with more errors (ERRORS_OF_TARGETS of the time) or the
-    // others, when there are both.
-    function ofOneKind(pool) {
+    // The targets with more errors while they have fewer than
+    // ERRORS_OF_TARGETS of the target words, the others otherwise, when the
+    // pool holds both.
+    function ofKindBehind(pool, kinds) {
       var errors = pool.filter(function (t) { return t.errors; }), others = pool.filter(function (t) { return !t.errors; });
       if (!errors.length || !others.length) return pool;
-      return pickRng() < ERRORS_OF_TARGETS ? errors : others;
+      return kinds.errors < ERRORS_OF_TARGETS * (kinds.all + 1) ? errors : others;
     }
     // Words for one target context (one word, or a pair across a word boundary).
     function carrierFor(t, R) {
@@ -171,7 +176,7 @@
         } else if (r < shares.random + shares.target && (contrast.length || training.length)) {
           source = 'target';
           if (contrast.length && (!training.length || pickRng() < CONTRAST_OF_TARGETS)) { chosen = contrastWord(contrast); words = chosen && [chosen.word]; }
-          if (!words && training.length) { tgt = chooseTarget(training); words = carrierFor(tgt, R); }
+          if (!words && training.length) { tgt = chooseTarget(training, trainingKinds); words = carrierFor(tgt, R); }
         } else if (r < shares.random + shares.target + shares.maintenance && maint.length) {
           tgt = chooseTarget(maint); words = carrierFor(tgt, R); source = 'maintenance';
         }

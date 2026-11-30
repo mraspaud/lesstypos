@@ -112,6 +112,18 @@ test('the sequences with more errors get most target words, even against slower 
   assert.ok(Math.abs(share - FT.generator.ERRORS_OF_TARGETS) < 0.05, String(share));
 });
 
+const shareOf = (words, keys) => words.filter((w) => keys.includes(w.target)).length / words.length;
+
+test('a single sequence with more errors gets every other target word beside several slower ones', () => {
+  const words = targetWords([errorsAndSlow[0], errorsAndSlow[2], errorsAndSlow[3], { ...errorsAndSlow[3], key: 'and' }], 11);
+  assert.ok(Math.abs(shareOf(words, ['nd']) - 1 / 2) < 0.03, String(shareOf(words, ['nd'])));
+});
+
+test('a single slower sequence gets its third of the target words beside two with more errors', () => {
+  const words = targetWords([errorsAndSlow[0], errorsAndSlow[1], errorsAndSlow[2]], 12);
+  assert.ok(Math.abs(shareOf(words, ['str']) - 1 / 3) < 0.03, String(shareOf(words, ['str'])));
+});
+
 test('with sequences of both kinds, consecutive target words still carry different sequences', () => {
   const words = targetWords([errorsAndSlow[0], errorsAndSlow[2], errorsAndSlow[3]], 10);
   for (let i = 1; i < words.length; i++) assert.notEqual(words[i].target, words[i - 1].target, 'at ' + i);
