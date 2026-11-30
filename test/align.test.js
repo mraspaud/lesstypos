@@ -398,6 +398,18 @@ test('the letter between an erased swap keeps its own first attempt: its time an
   assert.equal(between.idx, 1);
 });
 
+// A keystroke is a letter of one swap at most: the first one found (design
+// choice). A swap found again at the same two positions, its second letter
+// retyped, is the same swap.
+test('a swap that would share a keystroke with an earlier one is not a second swap', () => {
+  const retyped = A('all ', 'la<la ');
+  assert.equal(total(retyped), 2);
+  assert.deepEqual(swapEvents(retyped).map((e) => e[0]), [0, 1]);
+  const chained = A('abca ', 'bacb ');
+  assert.equal(total(chained), 2);
+  assert.deepEqual(swapEvents(chained).map((e) => e[0]), [0, 1]);
+});
+
 // Separator slips are kept apart (FT.subs): a separator is never a swapped letter.
 test('a separator is never a swapped letter, next to the letter or around the letter between', () => {
   assert.deepEqual(swapEvents(A('ton ', 't no<<<on ')), []);

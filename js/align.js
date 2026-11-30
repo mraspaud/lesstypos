@@ -242,7 +242,7 @@
   // of its own.
   // list: every swap; at: swaps typed as consecutive keystrokes, by i.
   function findSwaps(presented, stream, same, presses) {
-    var list = [], at = {}, text = [], swapPos = {};
+    var list = [], at = {}, text = [], swapPos = {}, swapOf = {};
     var prefixOk = function (k) {
       for (var q = 0; q < k; q++) if (!same(text[q].ch, presented[q]) && swapPos[text[q].i] !== q) return false;
       return true;
@@ -260,6 +260,9 @@
         if (!same(text[pos].ch, presented[partner]) || !same(text[partner].ch, presented[pos]) || !prefixOk(pos)) return;
         for (var q = pos + 1; q < partner; q++) if (!same(text[q].ch, presented[q])) return;
         var sw = { i: text[pos].i, j: i, pos: pos, partner: partner, gap: gap };
+        var earlier = swapOf[sw.i] || swapOf[sw.j];
+        if (earlier && (earlier.pos !== pos || earlier.partner !== partner)) return;
+        swapOf[sw.i] = swapOf[sw.j] = earlier || sw;
         list.push(sw);
         swapPos[sw.i] = pos; swapPos[sw.j] = partner;
         if (sw.j - sw.i === partner - pos) at[sw.i] = sw;
@@ -277,16 +280,17 @@
   // Whether the letter at p is a press of its own, by the press of each letter.
   function singleLetter(pressOf, p) { return pressOf[p - 1] !== pressOf[p] && pressOf[p + 1] !== pressOf[p]; }
 
-  // Keep the alignments that place each surviving swap as two substitutions
-  // at its positions, when there are such alignments.
+  // Keep the alignments that place each surviving letter of a swap as a
+  // substitution at its position, when there are such alignments.
   function preferSwaps(als, swaps, flags, flaggedIdx) {
     var tOf = {};
     flaggedIdx.forEach(function (si, tj) { tOf[si] = tj; });
-    var wanted = swaps.list.filter(function (sw) { return flags[sw.i] && flags[sw.j]; });
+    var wanted = swaps.list.filter(function (sw) { return flags[sw.i] || flags[sw.j]; });
     if (!wanted.length) return als;
     var has = function (al, p, tj) { return al.some(function (x) { return x[0] === p && x[1] === tj; }); };
+    var placed = function (al, keystroke, pos) { return !flags[keystroke] || has(al, pos, tOf[keystroke]); };
     var kept = als.filter(function (al) {
-      return wanted.every(function (sw) { return has(al, sw.pos, tOf[sw.i]) && has(al, sw.partner, tOf[sw.j]); });
+      return wanted.every(function (sw) { return placed(al, sw.i, sw.pos) && placed(al, sw.j, sw.partner); });
     });
     return kept.length ? kept : als;
   }
