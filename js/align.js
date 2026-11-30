@@ -119,11 +119,13 @@
         setFirst(pos, 1, 'omit', null, t, i);
       },
       firstCorrect: function (pos, e, i) { setFirst(pos, 0, 'none', e.ch, e.t, i); },
-      transpose: function (pos, corrected, a, i, b, j) {
-        events.push({ type: 'transpose', swapStart: true, corrected: corrected, pos: pos, expected: presented[pos], actual: a.ch, t: a.t, idx: i });
-        events.push({ type: 'transpose', corrected: corrected, pos: pos + 1, expected: presented[pos + 1], actual: b.ch, t: b.t, idx: j });
-        setFirst(pos, 1, 'transpose', a.ch, a.t, i);
-        setFirst(pos + 1, 1, 'transpose', b.ch, b.t, j);
+      transpose: function (sw, corrected, a, b) {
+        var start = { type: 'transpose', swapStart: true, corrected: corrected, pos: sw.pos, expected: presented[sw.pos], actual: a.ch, t: a.t, idx: sw.i };
+        var end = { type: 'transpose', corrected: corrected, pos: sw.partner, expected: presented[sw.partner], actual: b.ch, t: b.t, idx: sw.j };
+        if (sw.gap) start.gap = end.gap = sw.gap;
+        events.push(start, end);
+        setFirst(sw.pos, 1, 'transpose', a.ch, a.t, sw.i);
+        setFirst(sw.partner, 1, 'transpose', b.ch, b.t, sw.j);
       },
     };
   }
@@ -178,11 +180,13 @@
         if (live.length) attempting = live.pop(); // back to where the erased letter was typed
       } else if (swaps.done[i]) {
         // second letter of an erased swap, recorded with the first
-      } else if (swaps.at[i] && swaps.at[i].pos === attempting && !flags[i + 1]) {
-        rec.transpose(attempting, true, e, i, stream[i + 1], i + 1);
-        swaps.done[i + 1] = true;
-        live.push(attempting, attempting + 1);
-        attempting += 2;
+      } else if (swaps.at[i] && swaps.at[i].pos === attempting && !flags[swaps.at[i].j]) {
+        var sw = swaps.at[i];
+        rec.transpose(sw, true, e, stream[sw.j]);
+        for (var k = i + 1; k <= sw.j; k++) swaps.done[k] = true;
+        for (var between = i + 1; between < sw.j; between++) rec.correct(attempting + between - i, true, stream[between], between);
+        for (var p = sw.pos; p <= sw.partner; p++) live.push(p);
+        attempting = sw.partner + 1;
       } else {
         live.push(attempting);
         attempting = corrected(rec, presented, e, i, attempting, pressErr, equivalence.same);
@@ -200,8 +204,8 @@
   function swapLinks(rec, swaps) {
     var links = [];
     swaps.list.forEach(function (sw) {
-      var a = rec.first[sw.pos], b = rec.first[sw.pos + 1];
-      if (a && b && a.idx === sw.i && b.idx === sw.j) { a.type = b.type = 'transpose'; links.push([sw.pos, sw.pos + 1]); }
+      var a = rec.first[sw.pos], b = rec.first[sw.partner];
+      if (a && b && a.idx === sw.i && b.idx === sw.j) { a.type = b.type = 'transpose'; links.push([sw.pos, sw.partner]); }
     });
     return links;
   }
@@ -222,13 +226,16 @@
       if (e.k === 'b') { text.pop(); continue; }
       if (e.k !== 'c') continue;
       text.push({ ch: e.ch, i: i });
-      var k = text.length - 2;
-      if (k < 0 || k + 1 >= presented.length || same(presented[k], presented[k + 1])) continue;
-      if (!same(text[k].ch, presented[k + 1]) || !same(text[k + 1].ch, presented[k]) || !prefixOk(k)) continue;
-      var sw = { i: text[k].i, j: i, pos: k };
-      list.push(sw);
-      swapPos[sw.i] = k; swapPos[sw.j] = k + 1;
-      if (sw.j === sw.i + 1) at[sw.i] = { pos: k, next: sw.j };
+      [0, 1].forEach(function (gap) {
+        var k = text.length - 2 - gap, partner = k + 1 + gap;
+        if (k < 0 || partner >= presented.length || same(presented[k], presented[partner])) return;
+        if (!same(text[k].ch, presented[partner]) || !same(text[partner].ch, presented[k]) || !prefixOk(k)) return;
+        for (var q = k + 1; q < partner; q++) if (!same(text[q].ch, presented[q])) return;
+        var sw = { i: text[k].i, j: i, pos: k, partner: partner, gap: gap };
+        list.push(sw);
+        swapPos[sw.i] = k; swapPos[sw.j] = partner;
+        if (sw.j === sw.i + 1 + gap) at[sw.i] = sw;
+      });
     }
     return { list: list, at: at, done: {} };
   }
@@ -242,7 +249,7 @@
     if (!wanted.length) return als;
     var has = function (al, p, tj) { return al.some(function (x) { return x[0] === p && x[1] === tj; }); };
     var kept = als.filter(function (al) {
-      return wanted.every(function (sw) { return has(al, sw.pos, tOf[sw.i]) && has(al, sw.pos + 1, tOf[sw.j]); });
+      return wanted.every(function (sw) { return has(al, sw.pos, tOf[sw.i]) && has(al, sw.partner, tOf[sw.j]); });
     });
     return kept.length ? kept : als;
   }
@@ -296,7 +303,7 @@
       return events.filter(function (e) { return e.idx === idx && e.pos === pos && (e.type === 'sub' || e.type === 'transpose'); })[0];
     };
     swaps.list.forEach(function (sw) {
-      var x = find(sw.i, sw.pos), y = find(sw.j, sw.pos + 1);
+      var x = find(sw.i, sw.pos), y = find(sw.j, sw.partner);
       if (!x || !y) return;
       if (x.type === 'transpose' && x.swapStart) { y.type = 'transpose'; y.premature = false; return; } // already counted
       x.type = y.type = 'transpose'; x.swapStart = true;

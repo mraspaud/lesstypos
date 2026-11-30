@@ -310,6 +310,17 @@ test('a swap partly erased and retyped is still one swap', () => {
   assert.ok(swapsOf(r).length > 0);
 });
 
+// Functionality: two letters with one letter between them typed in swapped
+// order ("vil" for "liv") are one mistake too, a transposition across the
+// letter between (gap 1), not a substitution and a letter typed early.
+const swapEvents = (r) => plain(swapsOf(r).map((e) => [e.pos, e.expected, e.actual, e.corrected, e.gap ?? 0]));
+test('letters swapped around the letter between, erased and retyped, are one transposition', () => {
+  const r = A('living, ', 'vil<<<living, ');
+  assert.equal(total(r), 1);
+  assert.deepEqual(swapEvents(r), [[0, 'l', 'v', true, 1], [2, 'v', 'l', true, 1]]);
+  assert.equal(r.events.filter((e) => e.type === 'sub').length, 0);
+});
+
 test('after an early letter is erased, the next attempt is compared with the right position', () => {
   const r = A('cat ', 'ct<ta<<at ');
   assert.equal(total(r), 1);
