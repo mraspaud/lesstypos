@@ -61,15 +61,10 @@
       }, o);
     }
     // The confirmed slip pairs in training: not those waiting their turn
-    // (FT.effect), which get no contrast words. A pair confirmed before slip
-    // pairs joined the waiting list is enrolled by the next exercise, so it
-    // waits already as the waiting list will draw it.
+    // (FT.effect), which get no contrast words.
     function contrastPairs() {
-      var waiting = effect.waitingNow(FT.days.number(now())), enrolled = effect.items();
-      return subs.confirmedPairs().filter(function (r) {
-        var key = FT.effect.itemKey.pair(r.expected, r.actual);
-        return enrolled[key] ? waiting.indexOf(key) < 0 : !FT.effect.waits(key);
-      });
+      var waiting = effect.waitingNow(FT.days.number(now()));
+      return subs.confirmedPairs().filter(function (r) { return waiting.indexOf(FT.effect.itemKey.pair(r.expected, r.actual)) < 0; });
     }
 
     // The raw record of an exercise (its identity fixed here); processing it
@@ -111,7 +106,8 @@
       var summary = describe(raw, m);
       var outcome = learn(raw, session, m, summary);
       if (outcome.split) observeEffect(raw, m, outcome.split);
-      if (raw.waitingList) enrolConfirmed(raw, outcome);
+      if (raw.waitingList) enrolNewSequences(raw, outcome);
+      if (feeds(raw.type, 'substitutions')) enrolNewPairs(raw);
       withOutcome(summary, outcome, difficulty.state().frontier);
       var entry = historyEntry(raw, m, summary);
       history.push(entry);
@@ -127,14 +123,21 @@
       effect.observe(Object.assign(seen, { sequences: split.measured, practice: split.chosen }), raw.day);
     }
 
-    // The items confirmed by a stamped exercise join the effect measure
-    // (FT.effect): the sequences that got a stage, waiting as their stage
-    // says, and, from the waiting list that includes them, the slip pairs
-    // confirmed now. Each item is drawn once (FT.effect.waits).
-    function enrolConfirmed(raw, outcome) {
+    // The sequences that got a stage in a stamped exercise join the effect
+    // measure (FT.effect), waiting as their stage says.
+    function enrolNewSequences(raw, outcome) {
       outcome.stageChanges.forEach(function (c) { if (!c.from) effect.enrol({ kind: 'sequence', key: c.key, reasons: c.reasons }, raw.day, c.to === 'waiting'); });
-      if (raw.waitingList >= FT.effect.PAIRS_FROM && feeds(raw.type, 'slipEvidence')) subs.confirmedPairs().forEach(function (r) {
-        effect.enrol({ kind: 'pair', expected: r.expected, actual: r.actual }, raw.day, FT.effect.waits(FT.effect.itemKey.pair(r.expected, r.actual)));
+    }
+    // The slip pairs confirmed for the first time join it too: drawn
+    // (FT.effect.waits) when the exercise is stamped with a waiting list
+    // that takes slip pairs, and otherwise trained, outside the comparison,
+    // as they were confirmed before it.
+    function enrolNewPairs(raw) {
+      subs.confirmedPairs().forEach(function (r) {
+        var spec = { kind: 'pair', expected: r.expected, actual: r.actual };
+        if (effect.has(spec)) return;
+        if (raw.waitingList >= FT.effect.PAIRS_FROM) effect.enrol(spec, raw.day, FT.effect.waits(FT.effect.itemKey.pair(r.expected, r.actual)));
+        else effect.exempt(spec, raw.day);
       });
     }
     function sequenceWaits(key) { return FT.effect.waits(FT.effect.itemKey.sequence(key)); }

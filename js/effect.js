@@ -129,7 +129,7 @@
   // to) }, a sequence's measured split over the days in (from, to] (the
   // model's, FT.evidence).
   function create(stored, evidence) {
-    var st = Object.assign({ recent: {}, items: {} }, stored);
+    var st = Object.assign({ recent: {}, items: {}, exempt: {} }, stored);
 
     // One exercise, on its day: seen: { sequences (its measured split) and
     // practice (keystrokes in chosen words), both FT.evidence's, and tally's
@@ -155,16 +155,23 @@
     // A newly confirmed item ({ kind: 'sequence', key, reasons (the measures
     // it was confirmed on, FT.stages) } or { kind: 'pair', expected, actual }),
     // on the day it was confirmed; drawnToWait: whether the waiting list drew
-    // it, as decided once, by the trainer. An item is enrolled once.
+    // it, as decided once, by the trainer. An item is enrolled once, and
+    // never after it was exempted.
     function enrol(spec, day, drawnToWait) {
       var key = keyOf(spec);
-      if (st.items[key]) return st.items[key];
+      if (has(spec)) return st.items[key] || null;
       var item = Object.assign({}, spec, { day: day, waits: !!drawnToWait });
       item.before = beforeOf(item, day - WAITING_DAYS, day);
       item.after = item.before.map(function () { return 0; });
       item.practice = 0;
       return (st.items[key] = item);
     }
+    // An item confirmed before the waiting list took its kind in, on that
+    // day: it trains, and is never drawn nor compared (user decision: as
+    // the sequences in training before the waiting list).
+    function exempt(spec, day) { if (!has(spec)) st.exempt[keyOf(spec)] = day; }
+    // Whether an item was enrolled or exempted: an item is decided once.
+    function has(spec) { var key = keyOf(spec); return !!st.items[key] || key in st.exempt; }
     function beforeOf(item, from, to) {
       if (item.kind === 'sequence') return evidence.measuredWithin(item.key, from, to).map(round);
       return Object.keys(st.recent).filter(function (d) { return +d > from && +d <= to; })
@@ -203,7 +210,7 @@
         difference: enough ? FT.stats.welchDifference(trained.changes, waiting.changes, CONFIDENCE) : null };
     }
 
-    return { observe: observe, enrol: enrol, waitingNow: waitingNow, report: report,
+    return { observe: observe, enrol: enrol, exempt: exempt, has: has, waitingNow: waitingNow, report: report,
       items: function () { return st.items; }, toJSON: function () { return st; } };
   }
 

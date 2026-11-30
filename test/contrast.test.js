@@ -200,10 +200,10 @@ test('a slip pair waiting its turn gets no contrast words until its wait is over
   assert.deepEqual(pairNames(withConfirmedPairs({ today: 1 + FT.effect.WAITING_DAYS }).newExercise({ type: 'targeted' }).contrast), ['ou', 'sc']);
 });
 
-test('a pair confirmed before slip pairs joined the waiting list gets contrast words only if the waiting list will train it', () => {
+test('a pair confirmed before slip pairs joined the waiting list gets contrast words, whatever the draw would say', () => {
   const before = withConfirmedPairs({ waitingList: FT.effect.PAIRS_FROM - 1 });
   assert.deepEqual(plain(Object.values(before.profile().effect.items).filter((i) => i.kind === 'pair')), []);
-  assert.deepEqual(pairNames(before.newExercise({ type: 'targeted' }).contrast), ['sc']);
+  assert.deepEqual(pairNames(before.newExercise({ type: 'targeted' }).contrast), ['ou', 'sc']);
 });
 
 test('a typed contrast word keeps its pair in the raw record', () => {

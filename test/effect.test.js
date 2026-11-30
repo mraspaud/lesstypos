@@ -147,6 +147,15 @@ test('an item is enrolled once, on the day it was first confirmed', () => {
   assert.equal(effect.items()[FT.effect.itemKey.sequence('rn')].day, 2);
 });
 
+test('an item confirmed before the waiting list took its kind in is exempt: never enrolled after, nor counted', () => {
+  const effect = effectMeasure(), td = { kind: 'pair', expected: 't', actual: 'd' };
+  effect.exempt(td, 2);
+  effect.enrol(td, 9, true);
+  assert.equal(effect.has(td), true);
+  assert.deepEqual({ ...effect.items() }, {});
+  assert.deepEqual(JSON.parse(JSON.stringify(effect.report(9).items)), { trained: 0, waiting: 0, waitingNow: 0 });
+});
+
 // Items of each arm whose errors fall from 20% by `drop` (and a little more
 // or less for each item), confirmed on day 1.
 function trial({ trained = 16, waiting = 16, trainedDrop = 0.1, waitingDrop = 0.02 } = {}) {
