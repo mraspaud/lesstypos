@@ -13,6 +13,10 @@
 // practice for telling items apart (contextual interference: Shea & Morgan
 // 1979; interleaving: Kornell & Bjork 2008). Contrast training itself is
 // plausible but untested in typing (design choice).
+// Errors before slowness (user decision): when sequences with more errors
+// and others are trained together, the ones with more errors get
+// ERRORS_OF_TARGETS of the target words (design choice: two thirds), as far
+// as interleaving allows (a single one gets every other target word).
 (function (FT) {
   'use strict';
   // The random share is a product decision; the target and maintenance
@@ -29,6 +33,7 @@
   // may hold neither it nor its partners, and how often one word may come
   // as a contrast word in an exercise.
   var CONTRAST_OF_TARGETS = 1 / 3, CONTRAST_SPACING = 10, MAX_CONTRAST_REPEATS = 3;
+  var ERRORS_OF_TARGETS = 2 / 3;
 
   function create(opts) {
     var corpus = opts.corpus;
@@ -90,18 +95,27 @@
       used.push(w); if (used.length > CARRIERS_REMEMBERED) used.shift();
       return w;
     }
-    // Priority-weighted choice. With several targets, the one used for the
+    // The kind of sequence first (errors before slowness), then a
+    // priority-weighted choice. With several targets, the one used for the
     // previous target word is skipped, so sequences are interleaved rather
     // than practised in runs (contextual interference: Shea & Morgan 1979).
     var lastTarget = null;
     function chooseTarget(list) {
       var pool = list.length > 1 ? list.filter(function (t) { return t.key !== lastTarget; }) : list;
+      pool = ofOneKind(pool);
       var total = 0;
       pool.forEach(function (t) { total += t.priority; });
       var r = pickRng() * total, pick = pool[pool.length - 1];
       for (var i = 0; i < pool.length; i++) { r -= pool[i].priority; if (r <= 0) { pick = pool[i]; break; } }
       lastTarget = pick.key;
       return pick;
+    }
+    // The targets with more errors (ERRORS_OF_TARGETS of the time) or the
+    // others, when there are both.
+    function ofOneKind(pool) {
+      var errors = pool.filter(function (t) { return t.errors; }), others = pool.filter(function (t) { return !t.errors; });
+      if (!errors.length || !others.length) return pool;
+      return pickRng() < ERRORS_OF_TARGETS ? errors : others;
     }
     // Words for one target context (one word, or a pair across a word boundary).
     function carrierFor(t, R) {
@@ -178,5 +192,5 @@
   // The sources whose words are not chosen for a training target.
   var UNBIASED = ['random', 'frontier'];
 
-  FT.generator = { create: create, UNBIASED: UNBIASED, CONTRAST_OF_TARGETS: CONTRAST_OF_TARGETS, CONTRAST_SPACING: CONTRAST_SPACING, MAX_CONTRAST_REPEATS: MAX_CONTRAST_REPEATS };
+  FT.generator = { create: create, UNBIASED: UNBIASED, CONTRAST_OF_TARGETS: CONTRAST_OF_TARGETS, ERRORS_OF_TARGETS: ERRORS_OF_TARGETS, CONTRAST_SPACING: CONTRAST_SPACING, MAX_CONTRAST_REPEATS: MAX_CONTRAST_REPEATS };
 })(globalThis.FT);

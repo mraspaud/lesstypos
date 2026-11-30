@@ -96,3 +96,23 @@ test('with several targets, consecutive target words carry different sequences (
   const out = g.next(200, { frontier: 100, targets: tg }).filter((w) => w.source === 'target');
   for (let i = 1; i < out.length; i++) assert.notEqual(out[i].target, out[i - 1].target, 'at ' + i);
 });
+
+// Functionality: errors before slowness (user decision). The sequences with
+// more errors (FT.stages' targets marked errors) get FT.generator.ERRORS_OF_TARGETS
+// of the target words when slower ones are trained too, whatever their
+// priorities; within each kind, the priority decides.
+const errorsAndSlow = [{ key: 'nd', priority: 1, stage: 'weak', errors: true }, { key: 'old', priority: 1, stage: 'weak', errors: true },
+  { key: 'str', priority: 4, stage: 'weak', errors: false }, { key: 'th', priority: 4, stage: 'weak', errors: false }];
+const targetWords = (targets, seed) => FT.generator.create({ corpus: corpus(), seed, shares: { random: 0, target: 1, maintenance: 0 } })
+  .next(1200, { frontier: 100, targets }).filter((w) => w.source === 'target');
+
+test('the sequences with more errors get most target words, even against slower ones of higher priority', () => {
+  const words = targetWords(errorsAndSlow, 9);
+  const share = words.filter((w) => w.target === 'nd' || w.target === 'old').length / words.length;
+  assert.ok(Math.abs(share - FT.generator.ERRORS_OF_TARGETS) < 0.05, String(share));
+});
+
+test('with sequences of both kinds, consecutive target words still carry different sequences', () => {
+  const words = targetWords([errorsAndSlow[0], errorsAndSlow[2], errorsAndSlow[3]], 10);
+  for (let i = 1; i < words.length; i++) assert.notEqual(words[i].target, words[i - 1].target, 'at ' + i);
+});
