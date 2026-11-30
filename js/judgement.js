@@ -126,8 +126,8 @@
     var prior = globalPrior(agg);
     var j = judgeByOrder(state, cfg, agg, prior, day);
     confirmAcrossSessions(state, cfg, j.out);
-    keepFdrSets(j.out);
-    explainAway(state, cfg, j.out, agg, j.hypers, day);
+    var bars = keepFdrSets(j.out);
+    explainAway(state, cfg, j.out, agg, j.hypers, day, bars);
     labelStates(j.out);
     return { get: function (k) { return j.out[k]; }, all: j.out, hyper: j.hypers, global: prior,
       late: Object.keys(state.late || {}).sort() };
@@ -229,21 +229,26 @@
   var KINDS = [{ flag: 'weak', matters: 'pWorseMatters' }, { flag: 'hesitant', matters: 'pSlowerMatters' }];
   // The contexts outside the posterior FDR set of a kind are not flagged for
   // it; credible on their own, they are emerging unless flagged for the
-  // other kind (labelStates).
+  // other kind (labelStates). Returns each set's bar, the smallest
+  // probability it selects.
   function keepFdrSets(out) {
-    var all = Object.keys(out).map(function (k) { return out[k]; });
+    var all = Object.keys(out).map(function (k) { return out[k]; }), bars = {};
     KINDS.forEach(function (kind) {
       var flagged = all.filter(function (c) { return c[kind.flag]; });
-      S.posteriorFdrSet(flagged.map(function (c) { return c[kind.matters]; }), FDR_Q).forEach(function (selected, i) {
-        if (selected) return;
-        flagged[i][kind.flag] = false; flagged[i].outsideFdrSet = true;
+      var bar = bars[kind.flag] = S.posteriorFdrCutoff(flagged.map(function (c) { return c[kind.matters]; }), FDR_Q);
+      flagged.forEach(function (c) {
+        if (c[kind.matters] < bar) { c[kind.flag] = false; c.outsideFdrSet = true; }
       });
     });
+    return bars;
   }
 
   // A flagged parent whose deficit is accounted for by its flagged children
-  // is not flagged itself. Highest order first.
-  function explainAway(state, cfg, out, agg, hypers, day) {
+  // is not flagged itself. Highest order first. It stays flagged only if its
+  // other keystrokes pass the single test and reach the bar of its kind's
+  // posterior FDR set (bars); credible on them but below the bar, it is
+  // emerging, as the contexts left out of the set.
+  function explainAway(state, cfg, out, agg, hypers, day, bars) {
     var flagged = function (c) { return c && (c.weak || c.hesitant); };
     for (var order = E.MAX_ORDER; order >= 2; order--) {
       var kidsByParent = {};
@@ -257,8 +262,11 @@
         var kids = kidsByParent[parentKey], parentWeights = E.weightsFor(state.contexts[parentKey], day, cfg), rest = agg[parentKey];
         kids.forEach(function (kid) { rest = E.minus(rest, E.aggregateWith(state.contexts[kid], parentWeights)); });
         var r = judge(rest, p.parentErrorRate, p.parentMu, hypers[order - 1], cfg);
-        if (p.weak && !r.weak) { p.weak = false; p.explainedBy = kids; }
-        if (p.hesitant && !r.hesitant) { p.hesitant = false; p.explainedBy = kids; }
+        KINDS.forEach(function (kind) {
+          if (!p[kind.flag] || (r[kind.flag] && r[kind.matters] >= bars[kind.flag])) return;
+          p[kind.flag] = false; p.explainedBy = kids;
+          if (r[kind.flag]) p.outsideFdrSet = true;
+        });
       });
     }
   }

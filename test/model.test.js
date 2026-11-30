@@ -183,6 +183,34 @@ test('a slower context left out of the set stays emerging when a longer context 
   assert.equal(rn.state, 'emerging');
 });
 
+// Explaining away keeps the set's bar: a parent stays flagged beside its
+// flagged child only if its other keystrokes reach the smallest probability
+// its kind's set selected.
+const URN_WORDS = [...RN_WORDS, 'churn', 'stern', 'barn', 'yarn'];
+// n after r: as `inUrn` in urn, as `elsewhere` in the other words.
+const nAfterR = (inUrn, elsewhere) => (ctx, ch) => (ch === 'n' && ctx.endsWith('r') ? (ctx.endsWith('ur') ? inUrn : elsewhere) : null);
+const judgedWith = (rule) => train(FT.model.create(), { words: URN_WORDS, count: 400, rule, seed: 10, sessions: 5 }).evaluate({ day: 5 });
+
+test('a parent a little slower in its other keystrokes is explained away by its slower child, not yet confirmed', () => {
+  const ev = judgedWith(nAfterR({ log: Math.log(2) }, { log: Math.log(1.12) }));
+  assert.equal(ev.get('urn').hesitant, true);
+  assert.deepEqual(plain(ev.get('rn').explainedBy), ['urn']);
+  assert.equal(ev.get('rn').state, 'emerging');
+});
+
+test('a parent with a few more errors in its other keystrokes is explained away by its child with many, not yet confirmed', () => {
+  const ev = judgedWith(nAfterR({ p: 0.3 }, { p: 0.06 }));
+  assert.equal(ev.get('urn').weak, true);
+  assert.deepEqual(plain(ev.get('rn').explainedBy), ['urn']);
+  assert.equal(ev.get('rn').state, 'emerging');
+});
+
+test('a parent clearly slower in its other keystrokes stays flagged beside its slower child', () => {
+  const ev = judgedWith(nAfterR({ log: Math.log(2) }, { log: Math.log(1.6) }));
+  assert.equal(ev.get('urn').hesitant, true);
+  assert.equal(ev.get('rn').hesitant, true);
+});
+
 test('a deficit seen in one session only is not said to be left out of the set', () => {
   const m = FT.model.create();
   m.ingest(records(RN_WORDS, 1500, errRn, 300), { session: 1, day: 0 });
