@@ -398,6 +398,13 @@ test('the letter between an erased swap keeps its own first attempt: its time an
   assert.equal(between.idx, 1);
 });
 
+// Separator slips are kept apart (FT.subs): a separator is never a swapped letter.
+test('a separator is never a swapped letter, next to the letter or around the letter between', () => {
+  assert.deepEqual(swapEvents(A('ton ', 't no<<<on ')), []);
+  assert.deepEqual(swapEvents(A('of ', 'o f<<f ')), []);
+  assert.deepEqual(swapEvents(A('of ', 'o f')), []);
+});
+
 test('with the th key declared, a letter of the th key is not swapped around a letter two on', () => {
   assert.deepEqual(swapEvents(AP('thin ', 'tnih ')), []);
 });

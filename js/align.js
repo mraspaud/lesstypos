@@ -255,6 +255,7 @@
       var partner = text.length - 1, startByGap = [partner - 1, acrossOnePress(presses.target, partner)];
       startByGap.forEach(function (pos, gap) {
         if (pos < 0 || partner >= presented.length || same(presented[pos], presented[partner])) return;
+        if (/\s/.test(presented[pos] + presented[partner])) return;
         if (gap && !(singleLetter(presses.typed, text[pos].i) && singleLetter(presses.typed, i))) return;
         if (!same(text[pos].ch, presented[partner]) || !same(text[partner].ch, presented[pos]) || !prefixOk(pos)) return;
         for (var q = pos + 1; q < partner; q++) if (!same(text[q].ch, presented[q])) return;

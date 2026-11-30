@@ -85,11 +85,12 @@
       });
       var swapOpportunity = function (letters) { st.pairOpp[letters] = (st.pairOpp[letters] || 0) + 1; };
       for (var p = 0; p + 1 < target.length; p++) {
-        if (!equivalence.same(target[p], target[p + 1])) swapOpportunity(target[p] + target[p + 1]);
+        var pair = target[p] + target[p + 1];
+        if (!equivalence.same(target[p], target[p + 1]) && !/\s/.test(pair)) swapOpportunity(pair);
       }
       for (var q = 0; q + 2 < keys.list.length; q++) {
-        var a = keys.list[q], between = keys.list[q + 1], b = keys.list[q + 2];
-        if (a.length === 1 && b.length === 1 && !equivalence.same(a.chars, b.chars)) swapOpportunity(a.chars + between.chars + b.chars);
+        var a = keys.list[q], between = keys.list[q + 1], b = keys.list[q + 2], around = a.chars + between.chars + b.chars;
+        if (a.length === 1 && b.length === 1 && !equivalence.same(a.chars, b.chars) && !/\s/.test(around)) swapOpportunity(around);
       }
     }
     // The letters around position pos, with `marked` in brackets in its place.

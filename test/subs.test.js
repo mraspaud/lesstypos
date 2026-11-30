@@ -176,6 +176,14 @@ test('a separator typed for a letter is a separator slip, not a letter typed ear
   assert.equal(s.matrix({ minOpp: 1 }).length, 0);
 });
 
+test('a separator swapped with a letter is two separator slips, never a swap', () => {
+  const s = FT.subs.create();
+  feed(s, [['ton', 't no<<<on']]);
+  assert.deepEqual(swapRows(s), []);
+  assert.deepEqual(apart(s).sort(), [['separator', ' ', 'o', 1], ['separator', 'o', ' ', 1]]);
+  assert.deepEqual(Object.keys(s.toJSON().pairOpp).filter((k) => /\s/.test(k)), []);
+});
+
 // Functionality: a letter typed early (premature: it comes later in the word)
 // is a sequencing error, reported apart from the finger confusions.
 test('premature slips are reported apart from finger confusions', () => {
