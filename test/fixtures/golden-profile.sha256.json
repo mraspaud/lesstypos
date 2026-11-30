@@ -1,8 +1,8 @@
 {
-  "sha256": "ea3fc393b79b97646d4cd00288afd08da98dd5b084976d49b02fc93d4fca8fa4",
+  "sha256": "a09c3890c1ccd3133b5a4f280d0671a0d091e792ee4057005659719ca81b51ab",
   "modelVersion": 29,
   "exercises": 17,
-  "sequences": 2719,
+  "sequences": 2545,
   "frontier": 200,
-  "burstTarget": 83.54215790738222
+  "burstTarget": 80.90375402403018
 }

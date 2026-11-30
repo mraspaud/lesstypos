@@ -1,6 +1,7 @@
 // Writes test/fixtures/golden-raws.json: synthetic raw exercises (no user
 // data) covering every exercise type, corrections, multi-letter keys, keys
-// sent late, swapped letters and a daily-training run. The golden test
+// sent late, swapped letters (neighbours, and around the letter between,
+// erased and left in the text) and a daily-training run. The golden test
 // rebuilds a profile from them and compares it with a stored snapshot.
 // Run: node tools/make_golden.js   (then: UPDATE_GOLDEN=1 node --test test/golden.test.js)
 'use strict';
@@ -12,6 +13,12 @@ const FT = load();
 const rng = FT.rng(20261126);
 const DAY = 86400000;
 const T0 = Date.UTC(2026, 0, 5, 9);
+
+// The words, counted over all exercises, from which the next word that can
+// be swapped around its second letter is: erased and retyped, or left.
+const SWAPS_AROUND = { 50: 'erased', 70: 'left' };
+const canSwapAround = (word) => /^\p{L}{3}/u.test(word) && word[0] !== word[2] && !word.slice(0, 3).includes('th');
+let wordsTyped = 0, swapAroundDue = null;
 
 // Types the words with a steady rhythm, the occasional slip, a corrected
 // swap, the th key as one input event and space sent late (instant key-up).
@@ -29,6 +36,12 @@ function type(words, t0) {
   for (const w of s.state().words) {
     const target = w.target;
     let i = 0;
+    swapAroundDue = SWAPS_AROUND[wordsTyped++] || swapAroundDue;
+    if (swapAroundDue && canSwapAround(target)) {
+      press(target[2]); press(target[1]); press(target[0]);
+      if (swapAroundDue === 'erased') { back(); back(); back(); } else i = 3;
+      swapAroundDue = null;
+    }
     while (i < target.length) {
       const r = rng();
       if (target.slice(i, i + 2) === 'th') { t += 120; key('KeyT', 0.5); s.input({ kind: 'text', data: 'th', t }); i += 2; continue; }
