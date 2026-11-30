@@ -26,8 +26,9 @@ test('whether an item waits depends on its key only, so a rebuild draws the same
 });
 
 test('the waiting list enrols sequences and, now that contrast words train them, slip pairs', () => {
-  assert.equal(FT.effect.WAITING_LIST, FT.effect.PAIRS_FROM);
-  assert.deepEqual([...FT.effect.KINDS], ['sequence', 'pair']);
+  assert.deepEqual(['sequence', 'pair'].map((kind) => FT.effect.drawsFor(kind, FT.effect.WAITING_LIST)), [true, true]);
+  assert.deepEqual(['sequence', 'pair'].map((kind) => FT.effect.drawsFor(kind, 1)), [true, false]);
+  assert.deepEqual(['sequence', 'pair'].map((kind) => FT.effect.drawsFor(kind, undefined)), [false, false]);
   assert.deepEqual([...FT.effect.create().report(0).measures.map((m) => m.kind)], ['sequence', 'sequence', 'pair']);
 });
 

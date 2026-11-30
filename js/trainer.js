@@ -106,7 +106,7 @@
       var summary = describe(raw, m);
       var outcome = learn(raw, session, m, summary);
       if (outcome.split) observeEffect(raw, m, outcome.split);
-      if (raw.waitingList) enrolNewSequences(raw, outcome);
+      if (FT.effect.drawsFor('sequence', raw.waitingList)) enrolNewSequences(raw, outcome);
       if (feeds(raw.type, 'substitutions')) enrolNewPairs(raw);
       withOutcome(summary, outcome, difficulty.state().frontier);
       var entry = historyEntry(raw, m, summary);
@@ -136,7 +136,7 @@
       subs.confirmedPairs().forEach(function (r) {
         var spec = { kind: 'pair', expected: r.expected, actual: r.actual };
         if (effect.has(spec)) return;
-        if (raw.waitingList >= FT.effect.PAIRS_FROM) effect.enrol(spec, raw.day, FT.effect.waits(FT.effect.itemKey.pair(r.expected, r.actual)));
+        if (FT.effect.drawsFor('pair', raw.waitingList)) effect.enrol(spec, raw.day, FT.effect.waits(FT.effect.itemKey.pair(r.expected, r.actual)));
         else effect.exempt(spec, raw.day);
       });
     }
@@ -238,7 +238,7 @@
       var outcome = { stageChanges: [], difficulty: null };
       if (feeds(raw.type, 'sequences')) {
         outcome.split = model.ingest(m.tm.records, { session: session, day: raw.day, late: m.late, measured: FT.effect.measuredRecord });
-        outcome.stageChanges = model.endSession({ session: session, day: raw.day, drawable: !!raw.waitingList, waits: sequenceWaits });
+        outcome.stageChanges = model.endSession({ session: session, day: raw.day, drawable: FT.effect.drawsFor('sequence', raw.waitingList), waits: sequenceWaits });
       }
       if (feeds(raw.type, 'substitutions')) subs.ingest(m.analyses, {
         equivalence: m.options.equivalence, exercise: raw.type, session: session, t: raw.startedAt, confirms: slipEvidenceIn(raw),

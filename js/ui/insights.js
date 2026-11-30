@@ -393,7 +393,7 @@
   var EFFECT_MEASURES = { errors: 'Sequences: errors (first try)', time: 'Sequences: time', slips: 'Slip pairs: slips per press' };
   function effectSection(report) {
     var items = report.items, total = items.trained + items.waiting;
-    var measures = report.measures.filter(function (m) { return FT.effect.KINDS.indexOf(m.kind) >= 0; });
+    var measures = report.measures.filter(function (m) { return FT.effect.drawsFor(m.kind, FT.effect.WAITING_LIST); });
     var body = '<p class="muted small">Sequences and slip pairs in training against those drawn at random to wait their turn: sequences with more errors and those that are slower (the focus list trains both), and slip pairs (trained with contrast words in targeted practice), ' +
       'each over the ' + FT.effect.WAITING_DAYS + ' days after it was confirmed, in the words not chosen to practise it. Errors are compared on the sequences confirmed for errors, time on those confirmed as slower, slips per press of the intended key on the slip pairs. ' +
       'Below zero: fewer errors, less time or fewer slips than before.</p>' +

@@ -9,13 +9,15 @@
 (function (FT) {
   'use strict';
   var WAITING_DAYS = 14;
-  // The waiting list an exercise is stamped with (FT.trainer's record): only
-  // stamped exercises draw for it or enrol an item, so what was in training
-  // before it keeps training. 1: sequences; slip pairs from PAIRS_FROM, when
+  // The waiting list an exercise is stamped with (FT.trainer's record), and
+  // the first one each kind of item joined: only an exercise stamped with a
+  // list a kind joined draws for it or enrols an item of it, so what was in
+  // training before keeps training. Slip pairs joined the second, when
   // contrast words gave them practice of their own.
-  var WAITING_LIST = 2, PAIRS_FROM = 2;
-  // The kinds of item the waiting list enrols now.
-  var KINDS = WAITING_LIST >= PAIRS_FROM ? ['sequence', 'pair'] : ['sequence'];
+  var WAITING_LIST = 2, JOINED = { sequence: 1, pair: 2 };
+  // Whether an exercise stamped `stamp` (none for one stamped before the
+  // waiting list) draws for items of `kind`.
+  function drawsFor(kind, stamp) { return (stamp || 0) >= JOINED[kind]; }
 
   var itemKey = {
     sequence: function (key) { return 'sequence:' + key; },
@@ -214,7 +216,7 @@
       items: function () { return st.items; }, toJSON: function () { return st; } };
   }
 
-  FT.effect = { WAITING_DAYS: WAITING_DAYS, WAITING_LIST: WAITING_LIST, PAIRS_FROM: PAIRS_FROM, KINDS: KINDS,
+  FT.effect = { WAITING_DAYS: WAITING_DAYS, WAITING_LIST: WAITING_LIST, JOINED: JOINED, drawsFor: drawsFor,
     MIN_EACH: MIN_EACH, MIN_KEYSTROKES: MIN_KEYSTROKES, MIN_TIMED: MIN_TIMED, MIN_PRESSES: MIN_PRESSES, CONFIDENCE: CONFIDENCE,
     itemKey: itemKey, waits: waits, measuredRecord: measuredRecord, tally: tally, create: create };
 })(globalThis.FT);

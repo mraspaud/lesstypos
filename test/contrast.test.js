@@ -289,7 +289,7 @@ test('a slip pair waiting its turn gets no contrast words until its wait is over
 });
 
 test('a pair confirmed before slip pairs joined the waiting list gets contrast words, whatever the draw would say', () => {
-  const before = withConfirmedPairs({ waitingList: FT.effect.PAIRS_FROM - 1 });
+  const before = withConfirmedPairs({ waitingList: FT.effect.JOINED.pair - 1 });
   assert.deepEqual(plain(Object.values(before.profile().effect.items).filter((i) => i.kind === 'pair')), []);
   assert.deepEqual(pairNames(before.newExercise({ type: 'targeted' }).contrast), ['ou', 'sc']);
 });

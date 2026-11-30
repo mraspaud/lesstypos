@@ -194,18 +194,18 @@ function pairsStamped(waitingLists) {
   const raws = [1, 2, 3].map((d) => typeRecurringSlips(tr, 'relaxed', Date.UTC(2026, 0, d)).raw);
   return FT.trainer.rebuild(raws.map((r, i) => ({ ...r, waitingList: waitingLists[i] })), { seed: 4, now: () => Date.UTC(2026, 0, 4) });
 }
-const BEFORE_PAIRS = FT.effect.PAIRS_FROM - 1, EI_OU = [itemOf.pair('e', 'i'), itemOf.pair('o', 'u')];
+const BEFORE_PAIRS = FT.effect.JOINED.pair - 1, EI_OU = [itemOf.pair('e', 'i'), itemOf.pair('o', 'u')];
 const named = (rows) => plain(rows.map((r) => r.expected + r.actual)).filter((name) => name === 'ei' || name === 'ou');
 
 test('slip pairs confirmed before they joined the waiting list train, outside the comparison, and a later stamped exercise draws none of them', () => {
-  const rebuilt = pairsStamped([BEFORE_PAIRS, BEFORE_PAIRS, FT.effect.PAIRS_FROM]);
+  const rebuilt = pairsStamped([BEFORE_PAIRS, BEFORE_PAIRS, FT.effect.JOINED.pair]);
   assert.deepEqual(named(rebuilt.confirmedPairs()), ['ei', 'ou']);
   EI_OU.forEach((key) => assert.equal(rebuilt.profile().effect.items[key], undefined, key));
   assert.deepEqual(named(rebuilt.contrastPairs()), ['ei', 'ou']);
 });
 
 test('slip pairs first confirmed by an exercise stamped with the waiting list are drawn, on the day of their confirmation', () => {
-  const items = pairsStamped([BEFORE_PAIRS, FT.effect.PAIRS_FROM, FT.effect.PAIRS_FROM]).profile().effect.items;
+  const items = pairsStamped([BEFORE_PAIRS, FT.effect.JOINED.pair, FT.effect.JOINED.pair]).profile().effect.items;
   EI_OU.forEach((key) => assert.deepEqual([items[key].day, items[key].waits], [FT.days.number(Date.UTC(2026, 0, 2)), FT.effect.waits(key)], key));
 });
 
