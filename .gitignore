@@ -3,3 +3,4 @@ node_modules/
 *.pyc
 dist/
 test/fixtures/golden-profile.actual.json
+*.whl
