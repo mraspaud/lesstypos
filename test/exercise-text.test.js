@@ -25,3 +25,14 @@ test('the prose card mentions unaccented letters only when they are accepted', (
   assert.match(text('prose', { accents: true }).goal, /unaccented/);
   assert.doesNotMatch(text('prose', { accents: false }).goal, /unaccented/);
 });
+
+const CONTRAST_SENTENCE = 'Type comfortably and accurately; let the distinction become automatic before speed.';
+test('the targeted card asks for comfort and accuracy first when the exercise has contrast words, and names their slips', () => {
+  const withPairs = FT.exercises.instructions('targeted', {}, { contrast: [{ intended: 'e', typed: 'i' }, { intended: 'o', typed: 'u' }] });
+  assert.ok(withPairs.goal.endsWith(' ' + CONTRAST_SENTENCE), withPairs.goal);
+  assert.match(withPairs.counts, /words that differ only where you slip \(i for e, u for o\)/);
+  for (const exercise of [undefined, { contrast: [] }]) {
+    const without = FT.exercises.instructions('targeted', {}, exercise);
+    assert.ok(!without.goal.includes(CONTRAST_SENTENCE) && !/slip/.test(without.counts), JSON.stringify(exercise));
+  }
+});

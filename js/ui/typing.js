@@ -75,7 +75,7 @@
       var rounds = Math.max(1, Math.floor(durationMs / (2 * burstRoundMs())));
       briefing = app.settings.showInstructions !== false;
       free = type === 'prose' && !!opts.free;   // free reading: no time limit, the clock counts up
-      U.paint(typingPage(type, opts, FT.exercises.instructions(type, app.settings), { rounds: rounds, durationMs: durationMs, briefing: briefing, free: free }));
+      U.paint(typingPage(type, opts, FT.exercises.instructions(type, app.settings, ex), { rounds: rounds, durationMs: durationMs, briefing: briefing, free: free }));
       session = FT.session.create(ex.words.slice(0, WORDS_SHOWN), { equivalence: U.equivalence(), macros: U.macros(),
         stopOnError: app.settings.errorMode === 'stop' });
       pending = ex.words.slice(WORDS_SHOWN);

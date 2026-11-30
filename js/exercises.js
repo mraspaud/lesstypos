@@ -12,6 +12,9 @@
   // share of the text.
   var PINNED_SHARES = { random: 0.2, target: 0.5, maintenance: 0 };
 
+  // What the card asks when targeted practice has contrast words (FT.contrast).
+  var CONTRAST_GOAL = 'Type comfortably and accurately; let the distinction become automatic before speed.';
+
   var percent = function (x) { return Math.round(x * 1000) / 10 + '%'; };
 
   // Builders. ctx: { corpus, frontier, nextSeed(), trainingTargets(),
@@ -138,17 +141,24 @@
       name: 'Targeted practice',
       build: generated({ targets: true, contrast: true, shares: TARGETED_SHARES, reportsMissingTargets: true }),
       feeds: { sequences: true, substitutions: true, slipEvidence: true },
-      card: function () {
-        return ['Words that carry the sequences in your focus list. Your normal, relaxed pace; keep the rhythm even.',
-          'It gives the sequences you are training many varied repetitions.'];
+      card: function (settings, exercise) {
+        var pairs = (exercise && exercise.contrast) || [];
+        if (!pairs.length) {
+          return ['Words that carry the sequences in your focus list. Your normal, relaxed pace; keep the rhythm even.',
+            'It gives the sequences you are training many varied repetitions.'];
+        }
+        var slips = pairs.map(function (p) { return p.typed + ' for ' + p.intended; }).join(', ');
+        return ['Words that carry the sequences in your focus list. Your normal, relaxed pace; keep the rhythm even. ' + CONTRAST_GOAL,
+          'It gives the sequences you are training many varied repetitions, and mixes in words that differ only where you slip (' + slips + ').'];
       },
     },
   };
 
   function name(type) { return TYPES[type] ? TYPES[type].name : type; }
-  // What the instruction card says. goal: how to type it; counts: what it does with what you type.
-  function instructions(type, settings) {
-    var card = TYPES[type].card(settings);
+  // What the instruction card says. goal: how to type it; counts: what it
+  // does with what you type. exercise: the one built (build's), if any.
+  function instructions(type, settings, exercise) {
+    var card = TYPES[type].card(settings, exercise);
     return { name: TYPES[type].name, goal: card[0], counts: card[1] };
   }
   function feeds(type, learner) { return !!(TYPES[type] && TYPES[type].feeds[learner]); }
