@@ -356,6 +356,23 @@ test('adjacent swapped letters are still a transposition without a gap', () => {
   assert.deepEqual(swapEvents(A('form ', 'from ')), [[1, 'o', 'r', false, 0], [2, 'r', 'o', false, 0]]);
 });
 
+test('the same letter on either side of the letter between is no swap', () => {
+  for (const [word, typed] of [['eye ', 'eye<<<eye '], ['ere ', 'ere<<<ere ']]) {
+    const r = A(word, typed);
+    assert.deepEqual(swapEvents(r), [], typed);
+    assert.equal(total(r), 0, typed);
+  }
+});
+
+test('outer letters swapped around a wrong letter between are no swap', () => {
+  assert.equal(total(A('living ', 'vxl<<<living ')), 3);
+  assert.deepEqual(swapEvents(A('long ', 'nxlg ')), []);
+});
+
+test('with the th key declared, a letter of the th key is not swapped around a letter two on', () => {
+  assert.deepEqual(swapEvents(AP('thin ', 'tnih ')), []);
+});
+
 test('after an early letter is erased, the next attempt is compared with the right position', () => {
   const r = A('cat ', 'ct<ta<<at ');
   assert.equal(total(r), 1);
