@@ -102,7 +102,9 @@ test('only a newly confirmed context can wait: one already trained goes back to 
   assert.equal(next({ name: 'mastered', interval: 16, due: 40 }, { flagged: true, waits: true, day: 10 }).name, 'weak');
 });
 
-test('endSession applies stages using this session\'s own observations', () => {
+// Two sessions in which rn has more errors than n elsewhere: rn is confirmed
+// at the end of the second. endSession's meta: { drawable, waits }.
+function confirmedTwice(meta = {}) {
   const m = FT.model.create();
   const recs = [];
   const words = ['turn', 'learn', 'burn', 'corner', 'the', 'and', 'of', 'mind', 'plan', 'cold', 'one', 'hand'];
@@ -116,15 +118,32 @@ test('endSession applies stages using this session\'s own observations', () => {
     }
   }
   m.ingest(recs.slice(0, recs.length / 2), { session: 1, day: 0 });
-  m.endSession({ session: 1, day: 0 });
+  m.endSession({ session: 1, day: 0, ...meta });
   m.ingest(recs.slice(recs.length / 2), { session: 2, day: 0 });
-  const changes = m.endSession({ session: 2, day: 0 });
-  assert.equal(FT.effect.waits(FT.effect.itemKey.sequence('rn')), true);   // drawn for the waiting list
+  const changes = m.endSession({ session: 2, day: 0, ...meta });
+  return { m, recs, changes };
+}
+const drawnToWait = (key) => key === 'rn';
+
+test('endSession applies stages using this session\'s own observations', () => {
+  const { m, changes } = confirmedTwice();
+  assert.equal(m.state().contexts.rn.stage.name, 'weak');
+  assert.ok(changes.some((c) => c.key === 'rn' && c.from === null && c.to === 'weak'));
+  assert.equal(m.trainingTargets({ session: 3, day: 1 })[0].key, 'rn');
+});
+
+test('a session that may draw (meta.drawable) puts a newly confirmed context on the waiting list when meta.waits draws it', () => {
+  const { m, recs, changes } = confirmedTwice({ drawable: true, waits: drawnToWait });
   assert.equal(m.state().contexts.rn.stage.name, 'waiting');
   assert.ok(changes.some((c) => c.key === 'rn' && c.from === null && c.to === 'waiting'));
   assert.ok(m.trainingTargets({ session: 3, day: 1 }).every((t) => t.key !== 'rn'));
   m.ingest(recs, { session: 3, day: FT.effect.WAITING_DAYS });
-  m.endSession({ session: 3, day: FT.effect.WAITING_DAYS });
+  m.endSession({ session: 3, day: FT.effect.WAITING_DAYS, drawable: true, waits: drawnToWait });
   assert.equal(m.state().contexts.rn.stage.name, 'weak');
   assert.equal(m.trainingTargets({ session: 4, day: FT.effect.WAITING_DAYS })[0].key, 'rn');
+});
+
+test('a session that may not draw trains a newly confirmed context at once, whatever meta.waits says', () => {
+  const { m } = confirmedTwice({ drawable: false, waits: drawnToWait });
+  assert.equal(m.state().contexts.rn.stage.name, 'weak');
 });

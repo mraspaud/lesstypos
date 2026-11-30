@@ -71,10 +71,11 @@ test('an exercise counts the words chosen for each sequence', () => {
 const DAYS = FT.effect.WAITING_DAYS;
 const sequenceSeen = (key, [n, errors, timed = 0, logSum = 0]) => ({ sequences: { [key]: [n, errors, timed, logSum] }, presses: {}, slips: {} });
 const pairSeen = (expected, actual, presses, slips) => ({ sequences: {}, presses: { [expected]: presses }, slips: { [FT.effect.itemKey.pair(expected, actual)]: slips } });
-// One sequence confirmed on `day`: what was seen of it up to then, and in the days after.
-function sequencePeriod(effect, key, day, before, after) {
+// One sequence confirmed on `day`, waiting or trained: what was seen of it
+// up to then, and in the days after.
+function sequencePeriod(effect, key, day, before, after, waits = false) {
   effect.observe(sequenceSeen(key, before), day);
-  effect.enrol({ kind: 'sequence', key }, day);
+  effect.enrol({ kind: 'sequence', key }, day, waits);
   effect.observe(sequenceSeen(key, after), day + 1);
 }
 const measureNamed = (report, name) => report.measures.find((m) => m.measure === name);
@@ -110,6 +111,14 @@ test('only the last two weeks of tallies are kept', () => {
   assert.equal(Object.keys(effect.toJSON().recent).length, DAYS);
 });
 
+test('an item waits as it was decided when it was enrolled, with no draw of its own', () => {
+  const effect = FT.effect.create();
+  effect.enrol({ kind: 'sequence', key: drawn(false)[0] }, 2, true);
+  effect.enrol({ kind: 'sequence', key: drawn(true)[0] }, 2, false);
+  assert.equal(effect.items()[FT.effect.itemKey.sequence(drawn(false)[0])].waits, true);
+  assert.equal(effect.items()[FT.effect.itemKey.sequence(drawn(true)[0])].waits, false);
+});
+
 test('an item is enrolled once, on the day it was first confirmed', () => {
   const effect = FT.effect.create();
   effect.enrol({ kind: 'sequence', key: 'rn' }, 2);
@@ -121,9 +130,9 @@ test('an item is enrolled once, on the day it was first confirmed', () => {
 // or less for each item), confirmed on day 1.
 function trial({ trained = 16, waiting = 16, trainedDrop = 0.1, waitingDrop = 0.02 } = {}) {
   const effect = FT.effect.create();
-  const enrol = (keys, drop) => keys.forEach((key, i) => sequencePeriod(effect, key, 1, [100, 20], [100, Math.round(100 * (0.2 - drop)) + (i % 3) - 1]));
-  enrol(drawn(false).slice(0, trained), trainedDrop);
-  enrol(drawn(true).slice(0, waiting), waitingDrop);
+  const enrol = (keys, drop, waits) => keys.forEach((key, i) => sequencePeriod(effect, key, 1, [100, 20], [100, Math.round(100 * (0.2 - drop)) + (i % 3) - 1], waits));
+  enrol(drawn(false).slice(0, trained), trainedDrop, false);
+  enrol(drawn(true).slice(0, waiting), waitingDrop, true);
   return effect;
 }
 
@@ -166,7 +175,7 @@ test('a waiting item practised by choice during its period leaves the comparison
 
 test('the report counts the items trained and waiting, and those still waiting their turn', () => {
   const effect = trial({ trained: 3, waiting: 2 });
-  sequencePeriod(effect, drawn(true)[5], DAYS, [100, 20], [100, 10]);
+  sequencePeriod(effect, drawn(true)[5], DAYS, [100, 20], [100, 10], true);
   assert.deepEqual(JSON.parse(JSON.stringify(effect.report(1 + DAYS).items)), { trained: 3, waiting: 3, waitingNow: 1 });
   assert.deepEqual([...effect.waitingNow(1 + DAYS)], [FT.effect.itemKey.sequence(drawn(true)[5])]);
 });

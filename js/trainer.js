@@ -109,11 +109,15 @@
     }
 
     // The items confirmed by this exercise join the effect measure (FT.effect):
-    // the sequences that got a stage, and the slip pairs confirmed now.
+    // the sequences that got a stage, waiting as their stage says, and the
+    // slip pairs confirmed now. Each item is drawn once (FT.effect.waits).
     function enrolConfirmed(raw, outcome) {
-      outcome.stageChanges.forEach(function (c) { if (!c.from) effect.enrol({ kind: 'sequence', key: c.key }, raw.day); });
-      if (feeds(raw.type, 'slipEvidence')) subs.confirmedPairs().forEach(function (r) { effect.enrol({ kind: 'pair', expected: r.expected, actual: r.actual }, raw.day); });
+      outcome.stageChanges.forEach(function (c) { if (!c.from) effect.enrol({ kind: 'sequence', key: c.key }, raw.day, c.to === 'waiting'); });
+      if (feeds(raw.type, 'slipEvidence')) subs.confirmedPairs().forEach(function (r) {
+        effect.enrol({ kind: 'pair', expected: r.expected, actual: r.actual }, raw.day, FT.effect.waits(FT.effect.itemKey.pair(r.expected, r.actual)));
+      });
     }
+    function sequenceWaits(key) { return FT.effect.waits(FT.effect.itemKey.sequence(key)); }
 
     // The experimental fluency index (FT.fluency) is computed once per
     // exercise, from the model and the history as they stand: 'after' an
@@ -210,7 +214,7 @@
       var outcome = { stageChanges: [], difficulty: null };
       if (feeds(raw.type, 'sequences')) {
         model.ingest(m.tm.records, { session: session, day: raw.day, late: m.late });
-        outcome.stageChanges = model.endSession({ session: session, day: raw.day });
+        outcome.stageChanges = model.endSession({ session: session, day: raw.day, drawable: true, waits: sequenceWaits });
       }
       if (feeds(raw.type, 'substitutions')) subs.ingest(m.analyses, {
         equivalence: m.options.equivalence, exercise: raw.type, session: session, t: raw.startedAt, confirms: feeds(raw.type, 'slipEvidence'),

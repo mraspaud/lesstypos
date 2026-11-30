@@ -9,7 +9,7 @@
   'use strict';
 
   // obs: { flagged, suspect, localN, localWords, session, day, waits (drawn
-  // for the waiting list, FT.effect.waits) }
+  // for the waiting list) }
   var STAGE_CFG = { reviewN: 10, reviewWords: 3, masteredInterval: 8 };
   function next(stage, obs, cfg) {
     var c = Object.assign({}, STAGE_CFG, cfg && cfg.stages);
@@ -59,7 +59,10 @@
 
   // Updates the stages after a training session, using the overall
   // judgement (evaluation, FT.judgement) plus this session's own
-  // observations of each context. Returns the changes.
+  // observations of each context. meta: { session, day, drawable (the
+  // session may put newly confirmed contexts on the waiting list), waits
+  // (key -> whether the waiting list draws that context, FT.effect.waits) }.
+  // Returns the changes.
   function endSession(state, evaluation, meta, cfg) {
     var changes = [];
     Object.keys(state.contexts).forEach(function (k) {
@@ -73,7 +76,7 @@
         (j.pSlower > 0.8 && j.latRel >= 1 + (cfg.minLatRel - 1) / 2));
       var nx = next(c.stage, { flagged: j.weak || j.hesitant, suspect: suspect,
         localN: seen.count, localWords: seen.distinctWords, session: meta.session, day: meta.day,
-        waits: !c.stage && FT.effect.waits(FT.effect.itemKey.sequence(k)) }, cfg);
+        waits: !!meta.drawable && !c.stage && meta.waits(k) }, cfg);
       var from = c.stage ? c.stage.name : null, to = nx ? nx.name : null;
       if (from !== to) changes.push({ key: k, from: from, to: to, reason: j.state });
       c.stage = nx;

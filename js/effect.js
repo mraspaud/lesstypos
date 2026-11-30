@@ -130,12 +130,13 @@
       });
     }
     // A newly confirmed item ({ kind: 'sequence', key } or { kind: 'pair',
-    // expected, actual }), on the day it was confirmed; the waiting list
-    // draws whether it waits. An item is enrolled once.
-    function enrol(spec, day) {
+    // expected, actual }), on the day it was confirmed; waits: whether the
+    // waiting list drew it, as decided once, by the trainer. An item is
+    // enrolled once.
+    function enrol(spec, day, waits) {
       var key = keyOf(spec);
       if (st.items[key]) return st.items[key];
-      var item = Object.assign({}, spec, { day: day, waits: waits(key) });
+      var item = Object.assign({}, spec, { day: day, waits: !!waits });
       item.before = Object.keys(st.recent).filter(function (d) { return +d > day - WAITING_DAYS && +d <= day; })
         .reduce(function (total, d) { return sum(total, seenOf(item, st.recent[d])); }, seenOf(item, emptyTally()));
       item.after = item.before.map(function () { return 0; });
