@@ -14,6 +14,11 @@
 // not found when the edit distance prefers another alignment (it has no
 // transposition operation, unlike Damerau-Levenshtein). "premature" is a
 // post-hoc tag.
+// Transposition across one press (design choice): two different letters with
+// one target press between them, typed in swapped order with that press right
+// ("vil" for "liv"), are one swap too, found and counted the same way and
+// tagged gap 1. Each swapped letter is a press of its own; the press between
+// may be a declared multi-letter key.
 // Presses (design choice, user decision): one key action is one mistake. With
 // declared multi-letter keys (opts.macros), letters of one wrong press, on the
 // typed side (FT.presses.ids) or the target side (FT.presses.ofTarget),
@@ -120,9 +125,9 @@
       },
       firstCorrect: function (pos, e, i) { setFirst(pos, 0, 'none', e.ch, e.t, i); },
       transpose: function (sw, corrected, a, b) {
-        var start = { type: 'transpose', swapStart: true, partner: sw.partner, corrected: corrected, pos: sw.pos, expected: presented[sw.pos], actual: a.ch, t: a.t, idx: sw.i };
-        var end = { type: 'transpose', corrected: corrected, pos: sw.partner, expected: presented[sw.partner], actual: b.ch, t: b.t, idx: sw.j };
-        if (sw.gap) start.gap = end.gap = sw.gap;
+        var start = { corrected: corrected, pos: sw.pos, expected: presented[sw.pos], actual: a.ch, t: a.t, idx: sw.i };
+        var end = { corrected: corrected, pos: sw.partner, expected: presented[sw.partner], actual: b.ch, t: b.t, idx: sw.j };
+        markSwap(start, end, sw);
         events.push(start, end);
         setFirst(sw.pos, 1, 'transpose', a.ch, a.t, sw.i);
         setFirst(sw.partner, 1, 'transpose', b.ch, b.t, sw.j);
@@ -179,14 +184,9 @@
       } else if (e.k === 'b') {
         if (live.length) attempting = live.pop(); // back to where the erased letter was typed
       } else if (swaps.done[i]) {
-        // second letter of an erased swap, recorded with the first
+        // a later letter of an erased swap, recorded with its first
       } else if (swaps.at[i] && swaps.at[i].pos === attempting && !flags[swaps.at[i].j]) {
-        var sw = swaps.at[i];
-        rec.transpose(sw, true, e, stream[sw.j]);
-        for (var k = i + 1; k <= sw.j; k++) swaps.done[k] = true;
-        for (var between = i + 1; between < sw.j; between++) rec.correct(attempting + between - i, true, stream[between], between);
-        for (var p = sw.pos; p <= sw.partner; p++) live.push(p);
-        attempting = sw.partner + 1;
+        attempting = erasedSwap(rec, stream, swaps, swaps.at[i], live);
       } else {
         live.push(attempting);
         attempting = corrected(rec, presented, e, i, attempting, pressErr, equivalence.same);
@@ -200,7 +200,27 @@
     return { events: rec.events, first: rec.first };
   }
 
-  // Positions whose first attempt was one of the swaps found: [pos, pos + 1].
+  // A swap typed as consecutive keystrokes and erased, from its first
+  // keystroke: the swapped letters and the press between them, recorded
+  // together. Returns the next target position.
+  function erasedSwap(rec, stream, swaps, sw, live) {
+    rec.transpose(sw, true, stream[sw.i], stream[sw.j]);
+    for (var between = sw.i + 1; between < sw.j; between++) rec.correct(sw.pos + between - sw.i, true, stream[between], between);
+    for (var k = sw.i + 1; k <= sw.j; k++) swaps.done[k] = true;
+    for (var p = sw.pos; p <= sw.partner; p++) live.push(p);
+    return sw.partner + 1;
+  }
+
+  // The two events of a swap, tagged as a transposition: the first knows its
+  // partner's position, and both the gap between them, if any.
+  function markSwap(start, end, sw) {
+    start.type = end.type = 'transpose';
+    start.swapStart = true;
+    start.partner = sw.partner;
+    if (sw.gap) start.gap = end.gap = sw.gap;
+  }
+
+  // Positions whose first attempt was one of the swaps found: [pos, partner].
   function swapLinks(rec, swaps) {
     var links = [];
     swaps.list.forEach(function (sw) {
@@ -210,11 +230,14 @@
     return links;
   }
 
-  // Swaps, read from the text on screen as it was typed: whenever its last two
-  // letters read presented[k+1] presented[k] (two different letters) after
-  // presented[0..k) (letters of swaps already found count as right),
-  // keystrokes i, j typed a swap at k.
-  // list: every swap; at: swaps typed as two consecutive keystrokes, by i.
+  // Swaps, read from the text on screen as it was typed: whenever its last
+  // letter, at partner, and the letter at pos read presented[partner] and
+  // presented[pos] (two different letters) swapped, after presented[0..pos)
+  // (letters of swaps already found count as right) and with the letters
+  // between right, keystrokes i, j typed a swap: { i, j, pos, partner, gap }.
+  // pos is partner - 1 (gap 0), or the letter one target press before it
+  // (gap 1, acrossOnePress).
+  // list: every swap; at: swaps typed as consecutive keystrokes, by i.
   function findSwaps(presented, stream, same, pressOf) {
     var list = [], at = {}, text = [], swapPos = {};
     var prefixOk = function (k) {
@@ -226,16 +249,15 @@
       if (e.k === 'b') { text.pop(); continue; }
       if (e.k !== 'c') continue;
       text.push({ ch: e.ch, i: i });
-      var partner = text.length - 1;
-      [[partner - 1, 0], [acrossOnePress(pressOf, partner), 1]].forEach(function (candidate) {
-        var k = candidate[0], gap = candidate[1];
-        if (k < 0 || partner >= presented.length || same(presented[k], presented[partner])) return;
-        if (!same(text[k].ch, presented[partner]) || !same(text[partner].ch, presented[k]) || !prefixOk(k)) return;
-        for (var q = k + 1; q < partner; q++) if (!same(text[q].ch, presented[q])) return;
-        var sw = { i: text[k].i, j: i, pos: k, partner: partner, gap: gap };
+      var partner = text.length - 1, startByGap = [partner - 1, acrossOnePress(pressOf, partner)];
+      startByGap.forEach(function (pos, gap) {
+        if (pos < 0 || partner >= presented.length || same(presented[pos], presented[partner])) return;
+        if (!same(text[pos].ch, presented[partner]) || !same(text[partner].ch, presented[pos]) || !prefixOk(pos)) return;
+        for (var q = pos + 1; q < partner; q++) if (!same(text[q].ch, presented[q])) return;
+        var sw = { i: text[pos].i, j: i, pos: pos, partner: partner, gap: gap };
         list.push(sw);
-        swapPos[sw.i] = k; swapPos[sw.j] = partner;
-        if (sw.j === sw.i + partner - k) at[sw.i] = sw;
+        swapPos[sw.i] = pos; swapPos[sw.j] = partner;
+        if (sw.j - sw.i === partner - pos) at[sw.i] = sw;
       });
     }
     return { list: list, at: at, done: {} };
@@ -315,9 +337,8 @@
       var x = find(sw.i, sw.pos), y = find(sw.j, sw.partner);
       if (!x || !y) return;
       if (x.type === 'transpose' && x.swapStart) { y.type = 'transpose'; y.premature = false; return; } // already counted
-      x.type = y.type = 'transpose'; x.swapStart = true; x.partner = sw.partner;
+      markSwap(x, y, sw);
       x.premature = y.premature = false;
-      if (sw.gap) x.gap = y.gap = sw.gap;
     });
   }
 

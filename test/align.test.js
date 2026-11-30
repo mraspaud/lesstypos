@@ -13,6 +13,8 @@ const FT = load();
 const A = (p, s) => FT.align.analyzeWord(p, stream(s));
 const errs = (r) => plain(r.events.filter((e) => e.type !== 'none').map((e) => [e.type, e.corrected, e.pos, e.expected ?? null, e.actual ?? null]));
 const firstErr = (r) => plain(r.targets.map((x) => x.err));
+const swapsOf = (r) => r.events.filter((e) => e.type === 'transpose');
+const swapEvents = (r) => plain(swapsOf(r).map((e) => [e.pos, e.expected, e.actual, e.corrected, e.gap ?? 0]));
 
 test('a perfectly typed word has only correct keystrokes', () => {
   const r = A('cat ', 'cat ');
@@ -65,9 +67,7 @@ test('correct letters erased and retyped are corrected no-errors', () => {
 
 test('adjacent swapped letters are tagged as a transposition', () => {
   const r = A('form ', 'from ');
-  const tr = r.events.filter((e) => e.type === 'transpose');
-  assert.equal(tr.length, 2);
-  assert.deepEqual(plain(tr.map((e) => e.pos)), [1, 2]);
+  assert.deepEqual(plain(swapsOf(r).map((e) => e.pos)), [1, 2]);
 });
 
 test('a substitution by a letter occurring later in the word is premature', () => {
@@ -267,14 +267,13 @@ test('display: a press whose extra letter was erased is not marked as a multi-le
 test('swapped letters left in the text are one error', () => {
   const r = A('people ', 'poeple ');
   assert.equal(total(r), 1);
-  assert.equal(r.events.filter((e) => e.type === 'transpose').length, 2);
+  assert.equal(swapsOf(r).length, 2);
 });
 
 test('swapped letters erased and retyped are one transposition, not a substitution further on', () => {
   const r = A('people ', 'poe<<eople ');
   assert.equal(total(r), 1);
-  assert.deepEqual(plain(r.events.filter((e) => e.type === 'transpose').map((e) => [e.pos, e.expected, e.actual, e.corrected])),
-    [[1, 'e', 'o', true], [2, 'o', 'e', true]]);
+  assert.deepEqual(swapEvents(r), [[1, 'e', 'o', true, 0], [2, 'o', 'e', true, 0]]);
   assert.equal(r.events.filter((e) => e.type === 'sub').length, 0);
 });
 
@@ -287,11 +286,10 @@ test('the user\'s "people": a wrong first key, then a swap, are two mistakes and
 
 test('a doubled letter is not a swap', () => {
   const r = A('book ', 'bok<ok ');
-  assert.equal(r.events.filter((e) => e.type === 'transpose').length, 0);
+  assert.equal(swapsOf(r).length, 0);
 });
 
 // Review findings on transpositions.
-const swapsOf = (r) => r.events.filter((e) => e.type === 'transpose');
 test('crossed letters after a wrong prefix are not a swap', () => {
   const r = A('people ', 'xoeple ');
   assert.equal(swapsOf(r).length, 0);
@@ -313,7 +311,6 @@ test('a swap partly erased and retyped is still one swap', () => {
 // Functionality: two letters with one letter between them typed in swapped
 // order ("vil" for "liv") are one mistake too, a transposition across the
 // letter between (gap 1), not a substitution and a letter typed early.
-const swapEvents = (r) => plain(swapsOf(r).map((e) => [e.pos, e.expected, e.actual, e.corrected, e.gap ?? 0]));
 test('letters swapped around the letter between, erased and retyped, are one transposition', () => {
   const r = A('living, ', 'vil<<<living, ');
   assert.equal(total(r), 1);
@@ -352,7 +349,6 @@ test('with the th key declared, a letter of the th key is not swapped around the
 
 test('adjacent swapped letters are still a transposition without a gap', () => {
   assert.deepEqual(swapEvents(A('form ', 'from ')), [[1, 'o', 'r', false, 0], [2, 'r', 'o', false, 0]]);
-  assert.deepEqual(swapEvents(A('people ', 'poe<<eople ')), [[1, 'e', 'o', true, 0], [2, 'o', 'e', true, 0]]);
 });
 
 test('after an early letter is erased, the next attempt is compared with the right position', () => {

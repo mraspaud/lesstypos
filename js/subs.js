@@ -27,7 +27,9 @@
 // Slips typed in speed bursts or in contrast words are counted but are no
 // evidence (user decisions).
 // Swapped letters (transpositions, Salthouse 1986) are their own kind of slip:
-// counted per intended letter pair over that pair's occurrences in targets.
+// counted per intended letters over their occurrences in targets, a pair of
+// neighbours or two letters with one press between them (FT.align's gap 1,
+// design choice), "liv" typed "vil".
 (function (FT) {
   'use strict';
   var MAX_EXAMPLES = 20, SHRINKAGE = 50, MIN_OPPORTUNITIES = 30;
@@ -74,19 +76,20 @@
     function pressName(chars) { return Array.from(chars).length > 1 ? chars.toLowerCase() : chars; }
 
     // Each press of an intended key is an opportunity for a slip; so is each
-    // pair of different letters, for a swap.
+    // pair of different neighbouring letters, and each pair of different
+    // one-letter presses with one press between them, for a swap.
     function countOpportunities(target, keys, equivalence, confirms) {
       keys.list.forEach(function (k) {
         st.opp[k.name] = (st.opp[k.name] || 0) + 1;
         if (confirms) st.evidenceOpp[k.name] = (st.evidenceOpp[k.name] || 0) + 1;
       });
+      var swapOpportunity = function (letters) { st.pairOpp[letters] = (st.pairOpp[letters] || 0) + 1; };
       for (var p = 0; p + 1 < target.length; p++) {
-        var letters = target[p] + target[p + 1];
-        if (!equivalence.same(target[p], target[p + 1])) st.pairOpp[letters] = (st.pairOpp[letters] || 0) + 1;
+        if (!equivalence.same(target[p], target[p + 1])) swapOpportunity(target[p] + target[p + 1]);
       }
       for (var q = 0; q + 2 < keys.list.length; q++) {
-        var a = keys.list[q], between = keys.list[q + 1], b = keys.list[q + 2], around = a.chars + between.chars + b.chars;
-        if (a.length === 1 && b.length === 1 && !equivalence.same(a.chars, b.chars)) st.pairOpp[around] = (st.pairOpp[around] || 0) + 1;
+        var a = keys.list[q], between = keys.list[q + 1], b = keys.list[q + 2];
+        if (a.length === 1 && b.length === 1 && !equivalence.same(a.chars, b.chars)) swapOpportunity(a.chars + between.chars + b.chars);
       }
     }
     // The letters around position pos, with `marked` in brackets in its place.
@@ -195,7 +198,7 @@
       });
     }
 
-    // Swapped letter pairs: count and occurrences of the intended pair.
+    // Swapped letters: count and occurrences of the intended letters.
     function swaps(opts) {
       var minOpp = FT.valueOr(opts && opts.minOpp, MIN_OPPORTUNITIES);
       return Object.keys(st.swaps).map(function (k) {
