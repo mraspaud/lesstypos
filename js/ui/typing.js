@@ -241,15 +241,9 @@
       var left = durationMs - elapsed;
       if (el) el.textContent = clock(left);
       if (left > 0 || overtime) return;
-      if (type !== 'prose' || atSentenceEnd()) { finish(); return; }
+      if (type !== 'prose' || session.atSentenceEnd()) { finish(); return; }
       overtime = true;   // prose: time is up, but the sentence is finished first (user decision)
       hint('Time is up: finish the sentence.');
-    }
-    // At the start of a word that follows the end of a sentence or paragraph.
-    function atSentenceEnd() {
-      var st = session.state(), prev = st.words[st.wordIndex - 1], cur = st.words[st.wordIndex];
-      if (!prev || (cur && cur.typed.length)) return false;
-      return FT.text.endsSentence(prev.target) || FT.session.separatorOf(prev) === FT.session.PARAGRAPH;
     }
 
     // ---------- speed bursts ----------
@@ -342,7 +336,7 @@
         renderWords(from);
       }
       if (st.wordIndex >= st.words.length) { finish(); return; } // end of a prose text
-      if (overtime && st.wordIndex !== before && atSentenceEnd()) { finish(); return; }
+      if (overtime && st.wordIndex !== before && session.atSentenceEnd()) { finish(); return; }
       placeCaret();
       if (st.wordIndex !== before) trimAbove();
     }

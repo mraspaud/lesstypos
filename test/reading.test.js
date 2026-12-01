@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./helpers/load');
-const { typeCorrectly } = require('./helpers/typing');
+const { typeCorrectly, typist } = require('./helpers/typing');
 
 // Functionality: reading a book between daily trainings, and prose that ends
 // at a sentence end when its time is up.
@@ -34,4 +34,12 @@ test('a sentence ends at . ! ? or … , also inside closing quotes, but not afte
   const ends = FT.text.endsSentence;
   for (const w of ['tired.', 'conversations?”', 'Hi!', 'so…', '(end.)', 'said.’']) assert.ok(ends(w), w);
   for (const w of ['Mr.', 'Mrs.', 'Dr.', 'St.', 'word', 'well,', 'e.g.']) assert.ok(!ends(w), w);
+});
+
+test('timed prose may end at the start of a word after a sentence or a paragraph ends, not inside a sentence or a word', () => {
+  const s = FT.session.create(['One', 'two.', 'Three', { word: 'four', sep: '\n' }, 'Five']);
+  const hands = typist(s), ends = [];
+  for (const typed of ['One ', 'two. ', 'Three ', 'four\n', 'F']) { ends.push(s.atSentenceEnd()); hands.type(typed); }
+  ends.push(s.atSentenceEnd());
+  assert.deepEqual(ends, [false, false, true, false, true, false]);
 });
