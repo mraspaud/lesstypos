@@ -150,17 +150,15 @@
     }
     return sum / mass;
   }
-  // P(X > r Y) for independent X ~ Beta(a1, b1) and Y ~ Beta(a2, b2).
-  function betaRatioAbove(a1, b1, a2, b2, r) {
+  // P(X > g(Y)) for independent X ~ Beta(a1, b1) and Y ~ Beta(a2, b2).
+  function betaAboveOf(a1, b1, a2, b2, g) {
     var support = betaSupport(a1, b1);
-    return overBeta(a2, b2, function (y) { return betaAbove(r * y, a1, b1, support); });
+    return overBeta(a2, b2, function (y) { return betaAbove(g(y), a1, b1, support); });
   }
-
-  // P(X > Y + d) for independent X ~ Beta(a1, b1) and Y ~ Beta(a2, b2).
-  function betaDifferenceAbove(a1, b1, a2, b2, d) {
-    var support = betaSupport(a1, b1);
-    return overBeta(a2, b2, function (y) { return betaAbove(y + d, a1, b1, support); });
-  }
+  // P(X > r Y).
+  function betaRatioAbove(a1, b1, a2, b2, r) { return betaAboveOf(a1, b1, a2, b2, function (y) { return r * y; }); }
+  // P(X > Y + d).
+  function betaDifferenceAbove(a1, b1, a2, b2, d) { return betaAboveOf(a1, b1, a2, b2, function (y) { return y + d; }); }
 
   // Posterior FDR set selection (Newton et al. 2004; Müller, Parmigiani &
   // Rice 2006): of hypotheses with posterior probabilities p of being real,
