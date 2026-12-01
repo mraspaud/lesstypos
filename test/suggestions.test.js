@@ -1,0 +1,81 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { load, plain } = require('./helpers/load');
+
+// Functionality: the daily training suggests changes from the typist's own
+// evidence, each with its numbers and one sentence, and changes nothing
+// until a suggestion is accepted: bursts on 2 days a week, more targeted
+// time, more prose, and a lighter day after a demanding training.
+const FT = load();
+const P = FT.programme;
+
+const TODAY = 20000;
+const at = (day, minute = 0) => new Date(1970, 0, 1 + day, 10, minute).getTime();
+let made = 0;
+// A history entry of an exercise; keys: [presses, first-try errors] of its key presses.
+function entry(type, o = {}) {
+  const keys = o.keys || [1000, 10];
+  return Object.assign({ id: 'h' + (++made), type, startedAt: at(o.day == null ? TODAY - 1 : o.day, made % 600), words: 100, wpm: 50,
+    firstAttemptAccuracy: 1 - keys[1] / keys[0], effort: 2, keyPresses: { e: keys } }, o);
+}
+const many = (n, type, o) => Array.from({ length: n }, () => entry(type, o));
+const programme = (change) => {
+  const def = JSON.parse(JSON.stringify(P.DEFAULT));
+  if (change) change(def);
+  return def;
+};
+const stepOf = (def, type) => def.steps.find((s) => s.type === type);
+const quiet = { targets: [], contrastPairs: [], lighterDay: null };
+const suggest = (history, o = {}) => plain(P.suggestions(history, Object.assign({}, quiet, o.state), o.def || programme(), o.today || TODAY));
+const rule = (history, name, o) => suggest(history, o).find((s) => s.rule === name);
+
+// ---------- bursts 2 days a week ----------
+// Relaxed practice at 40 WPM, bursts at burstWpm.
+const burstsAt = (burstWpm, accuracy = 0.97, counts = [5, 5]) => many(counts[0], 'relaxed', { wpm: 40 })
+  .concat(many(counts[1], 'bursts', { wpm: burstWpm, firstAttemptAccuracy: accuracy }));
+
+test('bursts 1.15 times relaxed speed or more, at 95% accuracy or more, suggest bursts on Monday and Thursday', () => {
+  const s = rule(burstsAt(46), 'bursts-twice-weekly');
+  assert.equal(s.scope, 'programme');
+  assert.deepEqual(Object.keys(s.evidence).sort(), ['burstAccuracy', 'burstWpm', 'bursts', 'minutes', 'ratio', 'relaxed', 'relaxedWpm']);
+  assert.equal(s.evidence.bursts, 5);
+  assert.equal(s.evidence.ratio.toFixed(2), '1.15');
+  assert.match(s.text, /1\.15×/);
+  assert.match(s.text, /3 minutes shorter/);
+  const def = P.accept(s, programme(), TODAY).programme;
+  assert.deepEqual(plain(stepOf(def, 'bursts').days), [1, 4]);
+});
+
+test('bursts under 1.15 times relaxed speed, or under 95% accuracy, keep their every day', () => {
+  assert.equal(rule(burstsAt(45.6), 'bursts-twice-weekly'), undefined);
+  assert.equal(rule(burstsAt(52, 0.949), 'bursts-twice-weekly'), undefined);
+  assert.ok(rule(burstsAt(52, 0.95), 'bursts-twice-weekly'));
+});
+
+test('it takes 3 burst and 3 relaxed exercises among the last 5 of each', () => {
+  assert.ok(rule(burstsAt(52, 0.97, [3, 3]), 'bursts-twice-weekly'));
+  assert.equal(rule(burstsAt(52, 0.97, [2, 5]), 'bursts-twice-weekly'), undefined);
+  assert.equal(rule(burstsAt(52, 0.97, [5, 2]), 'bursts-twice-weekly'), undefined);
+  const olderSlow = many(5, 'bursts', { wpm: 40 }).concat(burstsAt(52));
+  assert.equal(rule(olderSlow, 'bursts-twice-weekly').evidence.bursts, 5, 'only the last 5');
+});
+
+test('bursts already on some days, or switched off, are not suggested again', () => {
+  assert.equal(rule(burstsAt(52), 'bursts-twice-weekly', { def: programme((d) => { stepOf(d, 'bursts').days = [2]; }) }), undefined);
+  assert.equal(rule(burstsAt(52), 'bursts-twice-weekly', { def: programme((d) => { stepOf(d, 'bursts').enabled = false; }) }), undefined);
+});
+
+// ---------- dismissing ----------
+test('a dismissed suggestion stays hidden until new evidence arrives', () => {
+  const history = burstsAt(52);
+  const s = rule(history, 'bursts-twice-weekly');
+  assert.equal(s.day, TODAY - 1);
+  const dismissed = P.dismiss([], s);
+  assert.deepEqual(plain(dismissed), [{ rule: 'bursts-twice-weekly', day: TODAY - 1 }]);
+  assert.equal(P.pending(suggest(history), dismissed).length, 0);
+  const later = history.concat(entry('bursts', { day: TODAY, wpm: 70 }));
+  assert.equal(P.pending(suggest(later), dismissed).length, 1);
+  assert.deepEqual(plain(P.dismiss(dismissed, rule(later, 'bursts-twice-weekly'))), [{ rule: 'bursts-twice-weekly', day: TODAY }]);
+});
+

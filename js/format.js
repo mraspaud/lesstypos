@@ -129,11 +129,28 @@
   function keyOf(item) { return seq(item.key); }
   function focusPhrase(focus) { return focus ? FOCUS_PHRASES[focus.kind](focus.items) : ''; }
 
+  // Local weekdays (0 for Sunday, FT.days.weekday), Monday first: "Mon, Thu".
+  var WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  function weekdays(days) {
+    return days.slice().sort(function (a, b) { return (a + 6) % 7 - (b + 6) % 7; }).map(function (d) { return WEEKDAY_NAMES[d]; }).join(', ');
+  }
+  // When a daily-training step runs: "on Mon, Thu" or "every day".
+  function schedule(step) { return step.days ? 'on ' + weekdays(step.days) : 'every day'; }
+
+  // The sentence of a daily-training suggestion (FT.programme.suggestions), plain text.
+  var SUGGESTIONS = {
+    'bursts-twice-weekly': function (e) {
+      return 'Your speed bursts already run ' + fix(e.ratio, 2) + '× your relaxed speed (' + fix(e.burstWpm) + ' against ' + fix(e.relaxedWpm) + ' WPM) at ' +
+        pct(e.burstAccuracy) + ' accuracy (first try): on ' + weekdays(FT.programme.BURST_DAYS) + ' only, the other days are ' + e.minutes + ' minutes shorter.';
+    },
+  };
+  function suggestion(s) { return SUGGESTIONS[s.rule](s.evidence); }
+
   // When an exercise started: its day and time, short.
   function dateTime(t) {
     var d = new Date(t);
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  FT.fmt = { focusPhrase: focusPhrase, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
+  FT.fmt = { focusPhrase: focusPhrase, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
 })(globalThis.FT);

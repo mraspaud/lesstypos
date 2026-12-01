@@ -130,3 +130,9 @@ test('a flagged sequence names the sessions of each measure it is flagged on, an
 test('a sequence with nothing to confirm has no confirmation line', () => {
   assert.equal(FT.fmt.confirmation(explained({ state: 'ok' }), AGAINST), '');
 });
+
+test('a daily-training step runs every day or on its weekdays, Monday first', () => {
+  assert.equal(FT.fmt.schedule({ type: 'bursts' }), 'every day');
+  assert.equal(FT.fmt.schedule({ type: 'bursts', days: [4, 1] }), 'on Mon, Thu');
+  assert.equal(FT.fmt.schedule({ type: 'bursts', days: [0, 6] }), 'on Sat, Sun');
+});
