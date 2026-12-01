@@ -27,7 +27,7 @@ const programme = (change) => {
   return def;
 };
 const stepOf = (def, type) => def.steps.find((s) => s.type === type);
-const quiet = { targets: [], contrastPairs: [], lighterDay: null };
+const quiet = { targets: [], contrastPairs: [], lighterDay: null, resumable: false };
 // What a suggestion is computed from: the history, the trainer's state, the saved programme and today.
 const inputs = (history, o = {}) => ({ history, state: Object.assign({}, quiet, o.state), def: o.def || programme(), today: o.today || TODAY });
 const suggest = (history, o) => plain(S.all(inputs(history, o)));
@@ -43,7 +43,8 @@ const burstsAt = (burstWpm, accuracy = 0.97, counts = [5, 5]) => many(counts[0],
 test('bursts 1.15 times relaxed speed or more, at 95% accuracy or more, suggest bursts on Monday and Thursday', () => {
   const s = rule(burstsAt(46), 'bursts-twice-weekly');
   assert.equal(s.scope, 'programme');
-  assert.deepEqual(Object.keys(s.evidence).sort(), ['burstAccuracy', 'burstWpm', 'bursts', 'minutes', 'ratio', 'relaxed', 'relaxedWpm']);
+  assert.deepEqual(Object.keys(s.evidence).sort(), ['burstAccuracy', 'burstWpm', 'bursts', 'days', 'minutes', 'ratio', 'relaxed', 'relaxedWpm']);
+  assert.deepEqual(s.evidence.days, [1, 4]);
   assert.equal(s.evidence.bursts, 5);
   assert.equal(s.evidence.ratio.toFixed(2), '1.15');
   assert.match(s.text, /1\.15×/);
@@ -131,7 +132,8 @@ const lastTraining = (efforts, day = TODAY - 1) => efforts.map((effort) => entry
 test('a last training rated 4 or more on average suggests a lighter day: today only, without bursts and targeted practice', () => {
   const s = rule(lastTraining([4, 5, 3, null]), 'lighter-day');
   assert.equal(s.scope, 'today');
-  assert.deepEqual(s.evidence, { rated: 3, meanEffort: 4 });
+  assert.deepEqual(s.evidence, { rated: 3, meanEffort: 4, leftOut: ['bursts', 'targeted'] });
+  assert.match(s.text, /leave out speed bursts and targeted practice/);
   const before = programme();
   assert.deepEqual(accepted('lighter-day', lastTraining([4, 5, 3, null]), { def: before }), { lighterDay: TODAY });
   assert.deepEqual(before, programme(), 'the saved programme is untouched');
@@ -144,6 +146,27 @@ test('a last training under 4, unrated, already trained today or already lighter
   assert.equal(rule(lastTraining([5, 5]).concat(lastTraining([2], TODAY)), 'lighter-day'), undefined);
   assert.equal(rule(lastTraining([5, 5]), 'lighter-day', { state: { lighterDay: TODAY } }), undefined);
   assert.equal(rule(lastTraining([5, 5]).concat(entry('relaxed', { effort: 1 })), 'lighter-day').evidence.meanEffort, 5, 'exercises outside a training do not count');
+  assert.equal(rule(lastTraining([5, 5], TODAY - 2).concat(lastTraining([2, 2], TODAY - 1)), 'lighter-day'), undefined, 'only the last training counts');
+});
+
+test('a lighter day is suggested only the day after a training or the day after that (design choice)', () => {
+  assert.ok(rule(lastTraining([5, 5], TODAY - 1), 'lighter-day'));
+  assert.ok(rule(lastTraining([5, 5], TODAY - 2), 'lighter-day'));
+  assert.equal(rule(lastTraining([5, 5], TODAY - 3), 'lighter-day'), undefined);
+});
+
+test('no lighter day while today’s training can be resumed, it would change nothing, or would leave nothing', () => {
+  assert.equal(rule(lastTraining([5, 5]), 'lighter-day', { state: { resumable: true } }), undefined);
+  const without = programme((d) => { stepOf(d, 'bursts').enabled = false; stepOf(d, 'targeted').enabled = false; });
+  assert.equal(rule(lastTraining([5, 5]), 'lighter-day', { def: without }), undefined, 'nothing to leave out');
+  const only = programme((d) => d.steps.forEach((st) => { st.enabled = ['bursts', 'targeted'].includes(st.type); }));
+  assert.equal(rule(lastTraining([5, 5]), 'lighter-day', { def: only }), undefined, 'nothing would be left');
+});
+
+test('a lighter day names what it leaves out of today’s run', () => {
+  const s = rule(lastTraining([5, 5]), 'lighter-day', { def: programme((d) => { stepOf(d, 'bursts').days = [1]; }) });
+  assert.deepEqual(s.evidence.leftOut, ['targeted']);
+  assert.match(s.text, /leave out targeted practice,/);
 });
 
 // ---------- dismissing and accepting: until there is new evidence ----------

@@ -53,7 +53,7 @@
       if (bursts.length < AT_LEAST || relaxed.length < AT_LEAST) return null;
       var burstWpm = median(bursts, 'wpm'), relaxedWpm = median(relaxed, 'wpm'), burstAccuracy = median(bursts, 'firstAttemptAccuracy');
       if (burstWpm / relaxedWpm < BURSTS.above || burstAccuracy < BURSTS.accuracy) return null;
-      return { window: bursts.concat(relaxed), evidence: { bursts: bursts.length, relaxed: relaxed.length, burstWpm: burstWpm, relaxedWpm: relaxedWpm,
+      return { window: bursts.concat(relaxed), evidence: { days: BURSTS.days.slice(), bursts: bursts.length, relaxed: relaxed.length, burstWpm: burstWpm, relaxedWpm: relaxedWpm,
         ratio: burstWpm / relaxedWpm, burstAccuracy: burstAccuracy, minutes: step.minutes } };
     },
     accept: function (o) { return changed(o.def, function (def) { stepOf(def, 'bursts').days = BURSTS.days.slice(); }); },
@@ -129,11 +129,14 @@
     },
   };
 
-  // A lighter day: after a training whose rated exercises took effort
-  // LIGHTER.effort or more on average (4, demanding: constant
-  // concentration), today's run leaves out the most demanding steps, speed
-  // bursts and targeted practice (design choices); the saved programme stays.
-  var LIGHTER = { effort: 4, leftOut: ['bursts', 'targeted'] };
+  // A lighter day: the day after a training, or the day after that
+  // (LIGHTER.withinDays), whose rated exercises took effort LIGHTER.effort
+  // or more on average (4, demanding: constant concentration), today's run
+  // leaves out the most demanding steps, speed bursts and targeted practice
+  // (design choices); the saved programme stays. Not while today's run can
+  // be resumed (it keeps its steps), nor when it would leave out nothing, or
+  // everything, today.
+  var LIGHTER = { effort: 4, withinDays: 2, leftOut: ['bursts', 'targeted'] };
   function leftOutOnALighterDay(step) { return LIGHTER.leftOut.indexOf(step.type) >= 0; }
   function lighter(def) {
     var light = P.copy(def);
@@ -155,14 +158,15 @@
       clean: function (mark) { return typeof mark === 'string' ? mark : null; },
     },
     find: function (o) {
-      var history = o.history, today = o.today, def = o.def;
-      if (o.state.lighterDay === today || FT.history.trainedOn(history, today)) return null;
-      var lightens = P.stepsOn(def, today).some(leftOutOnALighterDay);
+      var history = o.history, today = o.today;
+      if (o.state.lighterDay === today || o.state.resumable || FT.history.trainedOn(history, today)) return null;
+      var steps = P.stepsOn(o.def, today), leftOut = steps.filter(leftOutOnALighterDay).map(function (st) { return st.type; });
+      if (!leftOut.length || leftOut.length === steps.length) return null;
       var training = lastTraining(history), rated = training.filter(function (h) { return h.effort != null; });
-      if (!lightens || !rated.length) return null;
+      if (!rated.length || today - FT.days.number(training[0].startedAt) > LIGHTER.withinDays) return null;
       var meanEffort = FT.stats.mean(rated.map(function (h) { return h.effort; }));
       if (meanEffort < LIGHTER.effort) return null;
-      return { run: training[0].run, evidence: { rated: rated.length, meanEffort: meanEffort } };
+      return { run: training[0].run, evidence: { rated: rated.length, meanEffort: meanEffort, leftOut: leftOut } };
     },
     accept: function (o) { return { lighterDay: o.today }; },
   };
@@ -210,6 +214,6 @@
     }, []);
   }
 
-  FT.suggestions = { BURST_DAYS: BURSTS.days, LIGHTER_LEAVES_OUT: LIGHTER.leftOut, lighter: lighter, all: all, accept: accept, handled: handled, pending: pending, cleanRecords: cleanRecords,
+  FT.suggestions = { LIGHTER_LEAVES_OUT: LIGHTER.leftOut, lighter: lighter, all: all, accept: accept, handled: handled, pending: pending, cleanRecords: cleanRecords,
     RULES: RULES.map(function (r) { return r.rule; }) };
 })(globalThis.FT);

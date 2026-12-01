@@ -140,6 +140,12 @@ export default async function programme() {
     const tired = await freshPage();
     try {
       await seedExercises(tired, { count: 2, run: 'yesterday', effort: 4, ago: 36 * 3600e3 });
+      await tired.evaluate(() => {   // today's training started and paused
+        const U = window.FT.ui;
+        U.app.settings.programmeRun = window.FT.programme.runner(U.programmeDef(), { day: U.today() }).toJSON();
+      });
+      assert.ok(!(await pendingRules(tired)).includes('lighter-day'), 'not while today’s run can be resumed');
+      await saveSettings(tired, { programmeRun: null });
       await navDrawn(tired, 'settings/training');
       assert.match(await tired.locator('#suggestions').textContent(), /took effort 4\.0 on average over 2 rated exercises/);
       await tabTo(tired, 'accept-lighter-day');
