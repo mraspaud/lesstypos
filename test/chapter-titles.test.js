@@ -102,3 +102,19 @@ test('timed prose stops before a chapter title, never inside or right after it',
   for (const typed of ['was ', 'tired.\n', 'CHAPTER ', 'II. ', 'The ', 'Pool\n', 'Curiouser ']) { hands.type(typed); ends.push(s.atSentenceEnd()); }
   assert.deepEqual(ends, [false, true, false, false, false, false, false]);
 });
+
+// Functionality: title words are typed text, so they feed the statistics
+// like prose, and a past exercise's summary still opens.
+test('a title typed in prose counts in its summary, also when the summary is opened again later', () => {
+  const tr = FT.trainer.create({ seed: 3 });
+  const ex = tr.newExercise({ type: 'prose', text: { ...LONG, pos: 4 } });
+  const { words, t } = typeCorrectly(FT, ex.words.slice(0, 11));
+  const { raw, summary } = tr.finish({ type: 'prose', startedAt: Date.UTC(2026, 11, 1), durationMs: t, words, text: ex.text });
+  assert.equal(summary.metrics.words, 11);
+  assert.deepEqual(plain(summary.sources), { prose: 11 });
+  const stored = FT.codec.decodeSession(JSON.parse(JSON.stringify(FT.codec.encodeSession(raw))));
+  assert.ok(stored.words.some((w) => w.meta.title));
+  const reopened = tr.summarize(stored);
+  assert.deepEqual(plain(reopened.metrics), plain(summary.metrics));
+  assert.deepEqual(plain(reopened.timeline), plain(summary.timeline));
+});
