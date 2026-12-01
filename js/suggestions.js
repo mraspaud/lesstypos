@@ -98,7 +98,35 @@
     change: function (def) { stepOf(def, 'prose').minutes += PROSE.extra; },
   };
 
-  var RULES = [burstsTwiceWeekly, moreTargeted, moreProse];
+  // A lighter day: after a training whose rated exercises took effort
+  // LIGHTER.effort or more on average (4, demanding: constant
+  // concentration), today's run leaves out the most demanding steps, speed
+  // bursts and targeted practice (design choices); the saved programme stays.
+  var LIGHTER = { effort: 4, leftOut: ['bursts', 'targeted'] };
+  function lighter(def) {
+    var light = copy(def);
+    light.steps.forEach(function (s) { if (LIGHTER.leftOut.indexOf(s.type) >= 0) s.enabled = false; });
+    return light;
+  }
+  // The exercises of the last daily training.
+  function lastTraining(history) {
+    var last = history.filter(function (h) { return h.run; }).slice(-1)[0];
+    return last ? history.filter(function (h) { return h.run === last.run; }) : [];
+  }
+  var lighterDay = {
+    rule: 'lighter-day', scope: 'today',
+    evidence: function (history, state, def, today) {
+      if (state.lighterDay === today || FT.history.trainedOn(history, today)) return null;
+      var lightens = P.stepsOn(def, today).some(function (s) { return LIGHTER.leftOut.indexOf(s.type) >= 0; });
+      var training = lastTraining(history), rated = training.filter(function (h) { return h.effort != null; });
+      if (!lightens || !rated.length) return null;
+      var meanEffort = FT.stats.mean(rated.map(function (h) { return h.effort; }));
+      if (meanEffort < LIGHTER.effort) return null;
+      return { day: lastDay(training), evidence: { rated: rated.length, meanEffort: meanEffort } };
+    },
+  };
+
+  var RULES = [burstsTwiceWeekly, moreTargeted, moreProse, lighterDay];
 
   // history: the trainer's; state: { targets, contrastPairs, lighterDay };
   // def: the saved daily training; today: a day number. Returns the
@@ -114,9 +142,10 @@
     }).filter(Boolean);
   }
   function ruleOf(s) { return RULES.filter(function (r) { return r.rule === s.rule; })[0]; }
-  // What accepting s changes in the settings: { programme } (a new
-  // definition; def is left as it is).
-  function accept(s, def) {
+  // What accepting s on today changes in the settings: { programme } (a new
+  // definition; def is left as it is), or { lighterDay } for today's run only.
+  function accept(s, def, today) {
+    if (s.scope === 'today') return { lighterDay: today };
     var changed = copy(def);
     ruleOf(s).change(changed);
     return { programme: changed };
@@ -130,6 +159,6 @@
     return list.filter(function (s) { return !dismissed.some(function (d) { return d.rule === s.rule && d.day === s.day; }); });
   }
 
-  Object.assign(P, { BURST_DAYS: BURSTS.days, suggestions: suggestions, accept: accept, dismiss: dismiss, pending: pending,
+  Object.assign(P, { BURST_DAYS: BURSTS.days, LIGHTER_LEAVES_OUT: LIGHTER.leftOut, lighter: lighter, suggestions: suggestions, accept: accept, dismiss: dismiss, pending: pending,
     SUGGESTION_RULES: RULES.map(function (r) { return r.rule; }) });
 })(globalThis.FT);

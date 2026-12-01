@@ -121,6 +121,27 @@ test('it takes 3 prose and 3 word exercises (relaxed or warm-up), the last 5 of 
   assert.equal(rule(warmups, 'more-prose').evidence.words, 3);
 });
 
+// ---------- a lighter day ----------
+const lastTraining = (efforts, day = TODAY - 1) => efforts.map((effort) => entry('relaxed', { run: 'run-' + day, day, effort }));
+
+test('a last training rated 4 or more on average suggests a lighter day: today only, without bursts and targeted practice', () => {
+  const s = rule(lastTraining([4, 5, 3, null]), 'lighter-day');
+  assert.equal(s.scope, 'today');
+  assert.deepEqual(s.evidence, { rated: 3, meanEffort: 4 });
+  const before = programme();
+  assert.deepEqual(plain(P.accept(s, before, TODAY)), { lighterDay: TODAY });
+  assert.deepEqual(before, programme(), 'the saved programme is untouched');
+  assert.deepEqual(plain(P.lighter(before).steps.filter((st) => st.enabled).map((st) => st.type)), ['warmup', 'relaxed', 'prose']);
+});
+
+test('a last training under 4, unrated, already trained today or already lighter today: no lighter day', () => {
+  assert.equal(rule(lastTraining([4, 4, 3]), 'lighter-day'), undefined);
+  assert.equal(rule(lastTraining([null, null]), 'lighter-day'), undefined);
+  assert.equal(rule(lastTraining([5, 5]).concat(lastTraining([2], TODAY)), 'lighter-day'), undefined);
+  assert.equal(rule(lastTraining([5, 5]), 'lighter-day', { state: { lighterDay: TODAY } }), undefined);
+  assert.equal(rule(lastTraining([5, 5]).concat(entry('relaxed', { effort: 1 })), 'lighter-day').evidence.meanEffort, 5, 'exercises outside a training do not count');
+});
+
 // ---------- dismissing ----------
 test('a dismissed suggestion stays hidden until new evidence arrives', () => {
   const history = burstsAt(52);
@@ -134,3 +155,15 @@ test('a dismissed suggestion stays hidden until new evidence arrives', () => {
   assert.deepEqual(plain(P.dismiss(dismissed, rule(later, 'bursts-twice-weekly'))), [{ rule: 'bursts-twice-weekly', day: TODAY }]);
 });
 
+// ---------- nothing by itself ----------
+test('suggesting changes nothing: the same evidence gives the same suggestions, and the history and programme are left as they were', () => {
+  const history = proseAgainstWords(300, 150).concat(burstsAt(52), lastTraining([5, 5]));
+  const def = programme(), state = Object.assign({}, quiet, { targets: [weakTarget] });
+  const before = JSON.stringify([history, def, state]);
+  const first = suggest(history, { def, state });
+  assert.deepEqual(first.map((s) => s.rule), ['bursts-twice-weekly', 'more-targeted', 'more-prose', 'lighter-day']);
+  assert.deepEqual(suggest(history, { def, state }), first);
+  assert.equal(JSON.stringify([history, def, state]), before);
+  P.accept(first[0], def, TODAY);
+  assert.equal(JSON.stringify(def), JSON.stringify(programme()), 'accepting returns a new programme');
+});

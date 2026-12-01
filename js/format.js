@@ -156,6 +156,11 @@
     return 'Prose has ' + pct(e.proseAccuracy) + ' accuracy (first try) against ' + pct(e.wordAccuracy) + ' in the word exercises, credibly lower (probability ' + pct(e.probability, 0) +
       '): its punctuation and capitals are probably part of the reason, and ' + (e.toMinutes - e.minutes) + ' more minutes of prose would practise them.';
   };
+  SUGGESTIONS['lighter-day'] = function (e) {
+    var leftOut = FT.programme.LIGHTER_LEAVES_OUT.map(function (type) { return FT.exercises.name(type).toLowerCase(); });
+    return 'Your last training took effort ' + fix(e.meanEffort, 1) + ' on average over ' + count(e.rated, 'rated exercise', 'rated exercises') +
+      ': a lighter day today would leave out ' + list(leftOut) + ', and your saved training stays as it is.';
+  };
   function suggestion(s) { return SUGGESTIONS[s.rule](s.evidence); }
 
   // When an exercise started: its day and time, short.
