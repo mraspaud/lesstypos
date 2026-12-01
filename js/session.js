@@ -61,6 +61,7 @@
         if (obj && it.target) meta.target = it.target;
         if (obj && it.contrast) meta.contrast = it.contrast;
         if (obj && it.sep === PARAGRAPH) meta.sep = PARAGRAPH;
+        if (obj && it.title) meta.title = true;
         words.push({ target: obj ? it.word : it, typed: '', stream: [], committed: false, meta: meta });
       }
     }

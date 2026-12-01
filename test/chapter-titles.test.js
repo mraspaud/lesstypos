@@ -55,3 +55,38 @@ test('a title is split into words as the book is, its punctuation kept and lone 
   assert.deepEqual(plain(FT.books.titleWords('Book II — The Return…')), ['Book', 'II', 'The', 'Return...']);
   assert.deepEqual(plain(FT.books.titleWords('I—The Æsir')), ['I—The', 'AEsir']);
 });
+
+// Functionality: title words are not words of the text, so the reading
+// place counts and matches only the text's own words.
+const { typeCorrectly } = require('./helpers/typing');
+const LONG = chaptered([['CHAPTER I. Down the Rabbit-Hole', 'one two three four five six seven eight'], ['CHAPTER II. The Pool', 'nine ten eleven twelve thirteen fourteen']]);
+function typedProse(text, n) {
+  const tr = FT.trainer.create({ seed: 2 });
+  const ex = tr.newExercise({ type: 'prose', text });
+  const { words, t } = typeCorrectly(FT, ex.words.slice(0, n));
+  return tr.finish({ type: 'prose', startedAt: Date.UTC(2026, 11, 1), durationMs: t, words, text: ex.text }).raw;
+}
+
+test('typed title words keep their mark', () => {
+  const raw = typedProse({ ...LONG, pos: 6 }, 4);
+  assert.deepEqual(plain(raw.words.map((w) => !!w.meta.title)), [false, false, true, true]);
+});
+
+test('an exercise typed across a chapter title saves the same place as the same words without it', () => {
+  const untitled = { ...LONG, chapters: undefined, pos: 4 };
+  const across = typedProse({ ...LONG, pos: 4 }, 4 + 4 + 3), plainly = typedProse(untitled, 4 + 3);
+  assert.deepEqual(plain(across.text), plain(plainly.text));
+  assert.equal(across.text.to, 11);
+  assert.equal(FT.books.placeAfter(LONG, across.text.from, across.words), 11);
+});
+
+test('an exercise that stops inside a title saves the chapter start, so the title comes again', () => {
+  const raw = typedProse({ ...LONG, pos: 8 }, 2);
+  assert.equal(raw.text.to, 8);
+  assert.equal(FT.books.placeAfter(LONG, raw.text.from, raw.words), 8);
+});
+
+test('a place saved after a skip is repaired across a chapter title too', () => {
+  const raw = typedProse({ ...LONG, pos: 4 }, 4 + 4 + 3);
+  assert.equal(FT.books.placeAfterSkip(LONG, raw.text.from, raw.words), 11);
+});

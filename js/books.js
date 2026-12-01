@@ -276,15 +276,18 @@
 
   // ---- reading place ----
   var MATCH_RUN = 3;   // design choice: words that must match in a row to resume after a skip
+  // The typed words that are the text's own: not a chapter's title.
+  function textWords(words) { return words.filter(function (w) { return !(w.meta && w.meta.title); }); }
   // The place after typed words that follow the book from `from`; null if they don't.
-  function placeAfter(text, from, words) {
+  function placeAfter(text, from, typed) {
+    var words = textWords(typed);
     for (var i = 0; i < words.length; i++) if (words[i].target !== text.words[from + i]) return null;
     return from + words.length;
   }
   // The same, allowing forward skips (prose skipped part of the book until
   // the typing screen was fixed); null if the words can't be followed.
-  function placeAfterSkip(text, from, words) {
-    var at = from;
+  function placeAfterSkip(text, from, typed) {
+    var words = textWords(typed), at = from;
     for (var k = 0; k < words.length; k++) {
       if (words[k].target !== text.words[at]) at = resumeAt(text, at, words, k);
       if (at < 0) return null;
@@ -325,5 +328,5 @@
 
   FT.books = { fromEpub: fromEpub, fromText: fromText, toText: toText, chapterAt: chapterAt, titleWords: titleWords, readXhtml: readXhtml,
     bundled: bundled, bundledText: bundledText, BUNDLED_ID: BUNDLED_ID,
-    placeAfter: placeAfter, placeAfterSkip: placeAfterSkip, repairedPlace: repairedPlace };
+    textWords: textWords, placeAfter: placeAfter, placeAfterSkip: placeAfterSkip, repairedPlace: repairedPlace };
 })(globalThis.FT);
