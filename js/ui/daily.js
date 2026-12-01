@@ -9,7 +9,7 @@
   var goHome = U.goHome, HOME_KEYS = U.HOME_KEYS;
 
   function startProgramme(run) {
-    app.run = run || FT.programme.runner(U.programmeDef(), { day: U.today() });
+    app.run = run || FT.programme.runner(U.programmeDef(), { day: U.today(), focus: U.todaysFocus() });
     U.saveRun();
     return runStep();
   }
@@ -75,13 +75,14 @@
   // ---------- the end ----------
   function viewProgrammeSummary() {
     var res = app.run ? app.run.results() : [];
-    var runId = app.run && app.run.id();
+    var runId = app.run && app.run.id(), focus = app.run && app.run.focus();
     var mins = res.reduce(function (a, r) { return a + (r.ms || 0); }, 0) / 60000;
     app.run = null;   // today's training is over
     U.saveRun();
     U.screen('summary', { keys: HOME_KEYS, render: function () {
       var html = '<section class="stack"><h1>Daily training finished</h1><p class="muted">' + fix(mins, 1) + ' minutes of typing across ' +
-        res.filter(function (r) { return !r.skipped; }).length + ' exercises.</p></section>' +
+        res.filter(function (r) { return !r.skipped; }).length + ' exercises.</p>' +
+        (focus ? '<p>Today’s focus was ' + FT.fmt.focusPhrase(focus) + '.</p>' : '') + '</section>' +
         H.table(['Exercise', 'Min', 'WPM', 'Accuracy', 'Effort', 'Note'], res.map(function (r) {
           return H.row([H.cell(esc(exerciseName(r.type)))].concat(r.skipped ? ['<td colspan="4" class="muted">skipped</td>', H.cell('')]
             : [H.cell(fix(r.ms / 60000, 1), 'num'), H.cell(fix(r.wpm), 'num'), H.cell(pct(r.faa), 'num'), H.cell(r.effort || '–', 'num'), H.cell(esc(r.note || ''))]));

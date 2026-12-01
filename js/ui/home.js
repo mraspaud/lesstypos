@@ -11,7 +11,7 @@
   function primaryAction(id, run, def, steps, reading) {
     if (id === 'choose') return { label: 'Choose exercises', lead: 'No exercises are switched on for the daily training.', act: function () { U.go('settings/training'); } };
     if (id === 'read') return { label: esc(reading.label), lead: esc(reading.detail || ''), act: reading.act };
-    var plan = FT.programme.totalMinutes(def) + ' min: ' + steps.map(function (x) { return esc(exerciseName(x.type).toLowerCase()) + ' ' + esc(String(x.minutes)); }).join(', ');
+    var plan = FT.programme.totalMinutes(def, U.today()) + ' min: ' + steps.map(function (x) { return esc(exerciseName(x.type).toLowerCase()) + ' ' + esc(String(x.minutes)); }).join(', ');
     if (id === 'resume') {
       var done = run.results().length, total = done + run.upcoming().length;
       return { label: 'Resume: ' + esc(exerciseName(run.current().type).toLowerCase()) + ' (' + (done + 1) + ' of ' + total + ')', lead: plan, act: function () { return U.startProgramme(run); } };
@@ -21,7 +21,7 @@
   // Every other way to train, by its id in FT.programme.homeLayout: label
   // and detail (markup), its key if it has one, and what it starts.
   function otherWays(def, reading, first, h) {
-    var trainAgain = function () { return U.startProgramme(null); }, total = FT.programme.totalMinutes(def) + ' min';
+    var trainAgain = function () { return U.startProgramme(null); }, total = FT.programme.totalMinutes(def, U.today()) + ' min';
     var chapterStart = reading && reading.chapterStart;
     return {
       read: reading && { label: esc(reading.label), detail: esc(reading.detail || ''), key: 'c', act: reading.act },
@@ -60,7 +60,7 @@
     var t = app.trainer, d = t.difficulty.state(), h = t.history();
     var targets = t.targets(), first = targets[0], last = lastRelaxed(h);
     var def = U.programmeDef(), run = FT.programme.resume(app.settings.programmeRun, U.today());
-    var steps = def.steps.filter(function (x) { return x.enabled; });
+    var steps = FT.programme.stepsOn(def, U.today()), focus = U.todaysFocus();
     var bench = FT.progress.benchmarkStatus(h, Date.now());
     var layout = FT.programme.homeLayout({ steps: steps.length > 0, trainedToday: FT.history.trainedOn(h, U.today()), resumable: !!run,
       reading: !!reading, chapterStart: !!(reading && reading.chapterStart), target: !!first,
@@ -70,6 +70,7 @@
     var html = '<section class="home-start"><h1 class="sr-only">Train</h1>' +
       '<div class="row">' + U.keyButton({ label: main.label, key: 'Enter', id: 'primary', kind: 'primary', onClick: main.act }) + '</div>' +
       (main.lead ? '<p class="lead">' + main.lead + '</p>' : '') +
+      (focus ? '<p class="focusline" id="focusline">Today’s focus: ' + FT.fmt.focusPhrase(focus) + '</p>' : '') +
       wayList(layout.shown, ways) +
       H.disclosure('More ' + U.shortcut({ key: 'm', label: 'More ways to train', act: toggleMore }), wayList(layout.more, ways), { id: 'more' }) +
       '</section>' +

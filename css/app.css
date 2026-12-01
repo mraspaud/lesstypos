@@ -152,7 +152,7 @@ details.tableview summary, details.about summary { cursor: pointer; color: var(-
 /* one primary action; the other ways are quiet rows: key, name, detail */
 .home-start { display: flex; flex-direction: column; gap: 14px; padding-block: 9vh 8px; }
 .home-start .btn.primary { padding: 12px 20px; font-size: 1.1rem; }
-.home-start .lead { font-size: 0.9rem; color: var(--muted); margin-top: -4px; }
+.home-start .lead, .home-start .focusline { font-size: 0.9rem; color: var(--muted); margin-top: -4px; }
 .ways { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-width: 46rem; }
 .way { display: grid; grid-template-columns: 2.2rem auto 1fr; gap: 0 6px; align-items: baseline; width: 100%; text-align: left;
   background: none; border: 0; border-radius: 6px; padding: 6px 8px; margin-left: -8px; cursor: pointer; }

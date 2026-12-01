@@ -34,6 +34,8 @@
   }
   function programmeDef() { return app.settings.programme || FT.programme.DEFAULT; }
   function today() { return FT.days.number(Date.now()); }
+  // What the training works on first now (FT.focus.today), or null.
+  function todaysFocus() { return FT.focus.today({ targets: app.trainer.targets(), contrastPairs: app.trainer.contrastPairs() }); }
   function saveSettings() {
     applySettings();
     return app.store.saveSettings(app.settings).catch(storageError);
@@ -80,6 +82,6 @@
   }
 
   FT.ui = { app: app, EFFORT: EFFORT, testing: testing, macros: macros, equivalence: equivalence, analysisOptions: analysisOptions, applySettings: applySettings,
-    programmeDef: programmeDef, today: today, saveSettings: saveSettings, saveRun: saveRun, saveProfile: saveProfile, storageError: storageError,
+    programmeDef: programmeDef, today: today, todaysFocus: todaysFocus, saveSettings: saveSettings, saveRun: saveRun, saveProfile: saveProfile, storageError: storageError,
     makeTrainer: makeTrainer, listRaw: listRaw, setVocabulary: setVocabulary, reloadFromStore: reloadFromStore };
 })(globalThis.FT);
