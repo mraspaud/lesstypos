@@ -13,8 +13,9 @@ const weak = (key) => target(key);
 const due = (key) => target(key, { stage: 'consolidating', due: true, state: 'ok', errors: false });
 const slower = (key) => target(key, { state: 'hesitant', errors: false });
 const pair = (expected, actual) => ({ expected, actual, examples: [] });
-const focus = (o) => plain(FT.focus.today(Object.assign({ targets: [], contrastPairs: [] }, o)));
-const shown = (o) => FT.fmt.focusPhrase(FT.focus.today(Object.assign({ targets: [], contrastPairs: [] }, o)));
+const trainerState = (o) => Object.assign({ targets: [], contrastPairs: [] }, o);
+const focus = (o) => plain(FT.focus.today(trainerState(o)));
+const shown = (o) => FT.fmt.focusPhrase(FT.focus.today(trainerState(o)));
 
 test('slip pairs in contrast training come first: telling the intended letter from the one typed', () => {
   const f = focus({ contrastPairs: [pair('t', 'd'), pair('l', 'n')], targets: [weak('nt')] });
@@ -44,7 +45,7 @@ test('the line names the first two, in the order training takes them', () => {
 });
 
 test('nothing in training: no focus', () => {
-  assert.equal(FT.focus.today({ targets: [], contrastPairs: [] }), null);
-  assert.equal(FT.focus.today({ targets: [target('ab', { stage: 'improving', state: 'ok', errors: false })], contrastPairs: [] }), null);
+  assert.equal(focus({}), null);
+  assert.equal(focus({ targets: [target('ab', { stage: 'improving', state: 'ok', errors: false })] }), null);
   assert.equal(FT.fmt.focusPhrase(null), '');
 });

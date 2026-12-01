@@ -9,12 +9,14 @@
   var FOCUS_ITEMS = 2;
   var KINDS = ['contrast', 'errors', 'checks', 'smoother'];
 
-  var sequences = function (list) { return list.map(function (t) { return { key: t.key }; }); };
+  function sequencesWhere(test) {
+    return function (o) { return o.targets.filter(test).map(function (t) { return { key: t.key }; }); };
+  }
   var CHOICES = [
     { kind: 'contrast', items: function (o) { return o.contrastPairs.map(function (p) { return { intended: p.expected, typed: p.actual }; }); } },
-    { kind: 'errors', items: function (o) { return sequences(o.targets.filter(function (t) { return t.errors && !t.due; })); } },
-    { kind: 'checks', items: function (o) { return sequences(o.targets.filter(function (t) { return t.due; })); } },
-    { kind: 'smoother', items: function (o) { return sequences(o.targets.filter(function (t) { return t.state === 'hesitant' && !t.errors && !t.due; })); } },
+    { kind: 'errors', items: sequencesWhere(function (t) { return t.errors && !t.due; }) },
+    { kind: 'checks', items: sequencesWhere(function (t) { return t.due; }) },
+    { kind: 'smoother', items: sequencesWhere(function (t) { return t.state === 'hesitant' && !t.errors && !t.due; }) },
   ];
 
   // o: { targets (the trainer's), contrastPairs (the trainer's, those in
