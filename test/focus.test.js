@@ -13,7 +13,8 @@ const weak = (key) => target(key);
 const due = (key) => target(key, { stage: 'consolidating', due: true, state: 'ok', errors: false });
 const slower = (key) => target(key, { state: 'hesitant', errors: false });
 const pair = (expected, actual) => ({ expected, actual, examples: [] });
-const trainerState = (o) => Object.assign({ targets: [], contrastPairs: [] }, o);
+const EVERY_STEP = ['warmup', 'relaxed', 'bursts', 'prose', 'targeted'];
+const trainerState = (o) => Object.assign({ targets: [], contrastPairs: [], steps: EVERY_STEP }, o);
 const focus = (o) => plain(FT.focus.today(trainerState(o)));
 const shown = (o) => FT.fmt.focusPhrase(FT.focus.today(trainerState(o)));
 
@@ -48,6 +49,14 @@ test('nothing in training: no focus', () => {
   assert.equal(focus({}), null);
   assert.equal(focus({ targets: [target('ab', { stage: 'improving', state: 'ok', errors: false })] }), null);
   assert.equal(FT.fmt.focusPhrase(null), '');
+});
+
+test('the focus names only what today’s run trains: slip pairs in targeted practice, sequences in relaxed or targeted practice', () => {
+  const both = { contrastPairs: [pair('t', 'd')], targets: [weak('nt')] };
+  assert.equal(focus(Object.assign({ steps: ['warmup', 'relaxed', 'prose'] }, both)).kind, 'errors', 'no targeted practice today');
+  assert.equal(focus(Object.assign({ steps: ['targeted'] }, both)).kind, 'contrast');
+  assert.equal(focus(Object.assign({ steps: ['warmup', 'bursts', 'prose'] }, both)), null, 'neither runs today');
+  assert.equal(focus({ steps: ['relaxed'], targets: [slower('eal')] }).kind, 'smoother');
 });
 
 test('a daily training keeps the focus it started with, so its summary can say what it was', () => {

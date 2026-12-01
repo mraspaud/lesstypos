@@ -58,6 +58,18 @@ export default async function programme() {
     });
   });
 
+  await step('while today’s training waits to be resumed, Train shows the focus it started with', async () => {
+    await withProgramme(page, null, async () => {
+      await page.evaluate(() => {
+        const U = window.FT.ui, focus = { kind: 'errors', items: [{ key: 'zq' }] };
+        U.app.settings.programmeRun = window.FT.programme.runner(U.programmeDef(), { day: U.today(), focus }).toJSON();
+      });
+      await home(page);
+      assert.match(await page.locator('#primary').textContent(), /^Resume/);
+      assert.equal(await page.locator('#focusline').textContent(), 'Today’s focus: fewer errors in zq');
+    });
+  });
+
   await step('Train has one quiet line for the pending suggestion, linking to Settings: Daily training', async () => {
     await home(page);
     assert.deepEqual(await pendingRules(page), ['more-targeted']);

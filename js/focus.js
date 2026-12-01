@@ -13,18 +13,23 @@
   function sequencesWhere(test) {
     return function (o) { return o.targets.filter(test).map(function (t) { return { key: t.key }; }); };
   }
+  // Each kind with the steps that train it: contrast words come in targeted
+  // practice, the sequences' words in relaxed and targeted practice.
+  var SEQUENCE_STEPS = ['relaxed', 'targeted'];
   var CHOICES = [
-    { kind: 'contrast', items: function (o) { return o.contrastPairs.map(function (p) { return { intended: p.expected, typed: p.actual }; }); } },
-    { kind: 'errors', items: sequencesWhere(withErrors) },
-    { kind: 'checks', items: sequencesWhere(function (t) { return t.due; }) },
-    { kind: 'smoother', items: sequencesWhere(function (t) { return t.state === 'hesitant' && !t.due; }) },
+    { kind: 'contrast', steps: ['targeted'], items: function (o) { return o.contrastPairs.map(function (p) { return { intended: p.expected, typed: p.actual }; }); } },
+    { kind: 'errors', steps: SEQUENCE_STEPS, items: sequencesWhere(withErrors) },
+    { kind: 'checks', steps: SEQUENCE_STEPS, items: sequencesWhere(function (t) { return t.due; }) },
+    { kind: 'smoother', steps: SEQUENCE_STEPS, items: sequencesWhere(function (t) { return t.state === 'hesitant' && !t.due; }) },
   ];
 
   // o: { targets (the trainer's), contrastPairs (the trainer's, those in
-  // training) }. Returns { kind, items } or null.
+  // training), steps (the types of today's steps) }. Returns { kind, items }
+  // or null.
   function today(o) {
     for (var i = 0; i < CHOICES.length; i++) {
-      var items = CHOICES[i].items(o);
+      var trainedToday = CHOICES[i].steps.some(function (type) { return o.steps.indexOf(type) >= 0; });
+      var items = trainedToday ? CHOICES[i].items(o) : [];
       if (items.length) return { kind: CHOICES[i].kind, items: items.slice(0, FOCUS_ITEMS) };
     }
     return null;

@@ -60,7 +60,7 @@
     var t = app.trainer, d = t.difficulty.state(), h = t.history(), state = U.trainingState();
     var targets = state.targets, first = targets[0], last = lastRelaxed(h);
     var def = U.todaysProgramme(), run = FT.programme.resume(app.settings.programmeRun, U.today());
-    var steps = FT.programme.stepsOn(def, U.today()), focus = U.todaysFocus(state), suggested = U.pendingSuggestions(state).length;
+    var steps = FT.programme.stepsOn(def, U.today()), focus = run ? run.focus() : U.todaysFocus(state), suggested = U.pendingSuggestions(state).length;
     var bench = FT.progress.benchmarkStatus(h, Date.now());
     var layout = FT.programme.homeLayout({ steps: steps.length > 0, trainedToday: FT.history.trainedOn(h, U.today()), resumable: !!run,
       reading: !!reading, chapterStart: !!(reading && reading.chapterStart), target: !!first,

@@ -43,8 +43,11 @@
     return { targets: app.trainer.targets(), contrastPairs: app.trainer.contrastPairs(), lighterDay: app.settings.lighterDay,
       resumable: !!FT.programme.resume(app.settings.programmeRun, today()) };
   }
-  // What the training works on first now (FT.focus.today), or null.
-  function todaysFocus(state) { return FT.focus.today(state || trainingState()); }
+  // What today's run works on first now (FT.focus.today), or null.
+  function todaysFocus(state) {
+    var steps = FT.programme.stepsOn(todaysProgramme(), today()).map(function (st) { return st.type; });
+    return FT.focus.today(Object.assign({ steps: steps }, state || trainingState()));
+  }
   // What the suggestions for the daily training are computed from (FT.suggestions.all).
   function suggestionInputs(state) { return { history: app.trainer.history(), state: state || trainingState(), def: programmeDef(), today: today() }; }
   // The suggestions not accepted or dismissed on the evidence they stand on.
