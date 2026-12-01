@@ -76,6 +76,26 @@ test('a book stored before titles were marked does not type its Opening either',
   assert.deepEqual(shown(prose(text, 4).words), ['Before', 'it', 'began.¶', '#CHAPTER', '#I.¶', 'It']);
 });
 
+// Functionality: a chapter whose text already opens with its title (an EPUB
+// heading set as a paragraph) types it once, as the text.
+test('a title the chapter already opens with is not typed twice', async () => {
+  const { buildEpub } = require('./helpers/zip');
+  const body = (title, word) => `<p class="chapter-title">${title}</p><p>${words(160, word)}</p>`;
+  const book = await FT.books.fromEpub(buildEpub({
+    chapters: [{ href: 'one.xhtml', body: body('CHAPTER ONE', 'one') }, { href: 'two.xhtml', body: body('Chapter Two.', 'two') }],
+    nav: '<li><a href="one.xhtml">CHAPTER ONE</a></li><li><a href="two.xhtml">Chapter two</a></li>',
+  }));
+  const text = FT.books.toText(book, 'e');
+  assert.deepEqual(shown(prose(text, 3).words), ['CHAPTER', 'ONE¶', 'one']);
+  assert.deepEqual(shown(prose({ ...text, pos: 161 }, 4).words), ['one¶', 'Chapter', 'Two.¶', 'two']);
+  assert.equal(text.words[text.chapters[1].start], 'Chapter');   // the stored words are as they were
+});
+
+test('a chapter that opens with only part of its title still has the title typed', () => {
+  const text = chaptered([['One', 'One day.'], ['The Pool of Tears', 'The pool was deep.']]);
+  assert.deepEqual(shown(prose({ ...text, pos: 2 }, 2).words), ['#The', '#Pool', '#of', '#Tears¶', 'The', 'pool']);
+});
+
 test('a title is split into words as the book is, its punctuation kept and lone dashes dropped', () => {
   assert.deepEqual(plain(FT.books.titleWords('CHAPTER I. Down the Rabbit-Hole')), ['CHAPTER', 'I.', 'Down', 'the', 'Rabbit-Hole']);
   assert.deepEqual(plain(FT.books.titleWords('Book II — The Return…')), ['Book', 'II', 'The', 'Return...']);

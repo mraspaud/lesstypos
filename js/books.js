@@ -282,15 +282,19 @@
     return text;
   }
   // The words of the titles typed before their chapters, by chapter start
-  // (user decision): in a text of several chapters, each title but a made-up one.
+  // (user decision): in a text of several chapters, each title but a made-up
+  // one, or one the chapter's text already opens with.
   function typedTitles(text) {
     var chapters = text.chapters || [], out = {};
     if (chapters.length < 2) return out;
     chapters.forEach(function (c, i) {
       var words = madeUp(c, i) ? [] : titleWords(c.title);
-      if (words.length) out[c.start] = words;
+      if (words.length && !opensWith(text, c.start, words)) out[c.start] = words;
     });
     return out;
+  }
+  function opensWith(text, start, words) {
+    return norm(text.words.slice(start, start + words.length).join(' ')) === norm(words.join(' '));
   }
   // Texts stored before made-up titles were marked: their lead is 'Opening'.
   function madeUp(chapter, index) { return !!chapter.synthetic || (index === 0 && chapter.title === MADE_UP_LEAD); }
