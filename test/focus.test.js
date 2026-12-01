@@ -49,3 +49,21 @@ test('nothing in training: no focus', () => {
   assert.equal(focus({ targets: [target('ab', { stage: 'improving', state: 'ok', errors: false })] }), null);
   assert.equal(FT.fmt.focusPhrase(null), '');
 });
+
+test('a daily training keeps the focus it started with, so its summary can say what it was', () => {
+  const started = focus({ targets: [weak('nt')] });
+  const run = FT.programme.runner(FT.programme.DEFAULT, { day: 3, focus: started });
+  run.complete({});
+  const saved = plain(FT.settings.clean({ programmeRun: plain(run.toJSON()) }).programmeRun);
+  assert.deepEqual(saved.focus, started);
+  assert.deepEqual(plain(FT.programme.resume(saved, 3).focus()), started);
+  assert.equal(FT.programme.runner(FT.programme.DEFAULT, { day: 3 }).focus(), null);
+});
+
+test('a stored focus is kept only when it is one the training could have had', () => {
+  const runWith = (f) => FT.settings.clean({ programmeRun: Object.assign(plain(FT.programme.runner(FT.programme.DEFAULT, { day: 3 }).toJSON()), { focus: f }) }).programmeRun;
+  for (const bad of [{ kind: 'evil', items: [{ key: 'a' }] }, { kind: 'errors', items: [{ key: 7 }] }, { kind: 'contrast', items: [{ intended: 't' }] }, { kind: 'errors', items: [] }, 'x']) {
+    assert.equal(runWith(bad).focus, null, JSON.stringify(bad));
+  }
+  assert.deepEqual(plain(runWith({ kind: 'contrast', items: [{ intended: 't', typed: 'd', extra: '<b>' }] }).focus), { kind: 'contrast', items: [{ intended: 't', typed: 'd' }] });
+});

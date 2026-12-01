@@ -25,7 +25,7 @@
   function newId() { return 'run-' + Date.now().toString(36) + '-' + (++counter).toString(36); }
 
   function runner(def, opts, state) {
-    var st = state || { id: newId(), def: JSON.parse(JSON.stringify(def)), day: opts.day, index: -1, results: [], finished: false };
+    var st = state || { id: newId(), def: JSON.parse(JSON.stringify(def)), day: opts.day, focus: opts.focus || null, index: -1, results: [], finished: false };
     function nextToday(from) {
       for (var i = from; i < st.def.steps.length; i++) if (runsOn(st.def.steps[i], st.day)) return i;
       return -1;
@@ -59,6 +59,8 @@
       done: function () { return st.finished; },
       results: function () { return st.results; },
       definition: function () { return st.def; },
+      // Today's focus as the run started (FT.focus.today), or null.
+      focus: function () { return st.focus || null; },
       upcoming: function () {
         return st.finished || st.index < 0 ? [] : st.def.steps.slice(st.index).filter(function (s) { return runsOn(s, st.day); });
       },
@@ -106,7 +108,7 @@
     if (!def || def.steps.length !== run.def.steps.length) return null;
     if (!Number.isInteger(run.index) || run.index < -1 || run.index >= def.steps.length) return null;
     if (!run.results.every(function (r) { return r && STEP_TYPES.indexOf(r.type) >= 0; })) return null;
-    return Object.assign({}, run, { def: def });
+    return Object.assign({}, run, { def: def, focus: FT.focus.clean(run.focus) });
   }
 
   // What home offers first. Practice spread over days is learnt better per

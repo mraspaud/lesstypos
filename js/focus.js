@@ -7,7 +7,6 @@
 (function (FT) {
   'use strict';
   var FOCUS_ITEMS = 2;
-  var KINDS = ['contrast', 'errors', 'checks', 'smoother'];
 
   function sequencesWhere(test) {
     return function (o) { return o.targets.filter(test).map(function (t) { return { key: t.key }; }); };
@@ -29,5 +28,20 @@
     return null;
   }
 
-  FT.focus = { today: today, KINDS: KINDS, FOCUS_ITEMS: FOCUS_ITEMS };
+  // A focus read from storage (a saved run): kept only when it is of a known
+  // kind with items of its shape, reduced to their fields; null otherwise.
+  var isText = function (x) { return typeof x === 'string' && x.length > 0; };
+  var ITEM_FIELDS = { contrast: ['intended', 'typed'], errors: ['key'], checks: ['key'], smoother: ['key'] };
+  function clean(f) {
+    if (!f || typeof f !== 'object' || !ITEM_FIELDS[f.kind] || !Array.isArray(f.items) || !f.items.length) return null;
+    var fields = ITEM_FIELDS[f.kind], items = f.items.slice(0, FOCUS_ITEMS);
+    var whole = items.every(function (item) { return item && fields.every(function (name) { return isText(item[name]); }); });
+    return whole ? { kind: f.kind, items: items.map(function (item) {
+      var kept = {};
+      fields.forEach(function (name) { kept[name] = item[name]; });
+      return kept;
+    }) } : null;
+  }
+
+  FT.focus = { today: today, clean: clean, FOCUS_ITEMS: FOCUS_ITEMS };
 })(globalThis.FT);
