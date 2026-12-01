@@ -87,7 +87,7 @@
         vocab: { manual: !!difficulty.state().manual, frontier: difficulty.state().frontier },
         waitingList: FT.effect.WAITING_LIST,
       };
-      if (input.text) raw.text = { id: input.text.id, from: input.text.from, to: input.text.from + FT.books.textWords(input.words).length };
+      if (input.text) raw.text = { id: input.text.id, from: input.text.from, to: FT.books.placeReached(input.text.from, input.words) };
       if (input.rounds) raw.rounds = input.rounds;
       return raw;
     }

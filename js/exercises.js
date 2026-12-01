@@ -70,9 +70,9 @@
     (text.breaks || []).forEach(function (i) { ends[i] = true; });
     var chapters = text.chapters || [];
     if (chapters.length > 1) chapters.forEach(function (c) { titled[c.start] = c.title; });
-    function proseItem(w, sep) {
+    function proseItem(w, endsParagraph) {
       var item = { word: w, source: 'prose' };
-      if (sep) item.sep = FT.session.PARAGRAPH;
+      if (endsParagraph) item.sep = FT.session.PARAGRAPH;
       return item;
     }
     function titleItems(title) {

@@ -133,7 +133,7 @@
       var frag = document.createDocumentFragment();
       for (var i = from; i < words.length; i++) {
         var el = document.createElement('span');
-        el.className = words[i].meta && words[i].meta.title ? 'w title' : 'w';
+        el.className = FT.session.isTitle(words[i]) ? 'w title' : 'w';
         els[i] = el;
         paintWord(i, el);
         frag.appendChild(el);
@@ -369,8 +369,7 @@
     function showChapter() {
       var el = document.getElementById('chapter');
       if (!el || !ex.text) return;
-      var st = session.state(), place = ex.text.from + FT.books.textWords(st.words.slice(0, st.wordIndex)).length;
-      var c = FT.books.chapterAt(opts.text, place);
+      var st = session.state(), c = FT.books.chapterAt(opts.text, FT.books.placeReached(ex.text.from, st.words.slice(0, st.wordIndex)));
       if (c && el.textContent !== c.title) el.textContent = c.title;
     }
     // Backspace at the start of a word after a correctly typed word does nothing;
