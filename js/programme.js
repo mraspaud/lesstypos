@@ -26,11 +26,15 @@
 
   function runner(def, opts, state) {
     var st = state || { id: newId(), def: JSON.parse(JSON.stringify(def)), day: opts.day, index: -1, results: [], finished: false };
-    function nextEnabled(from) {
+    function nextToday(from) {
       for (var i = from; i < st.def.steps.length; i++) if (runsOn(st.def.steps[i], st.day)) return i;
       return -1;
     }
-    if (st.index === -1) st.index = nextEnabled(0);
+    function moveOn(after) {
+      st.index = nextToday(after + 1);
+      if (st.index < 0) st.finished = true;
+    }
+    if (st.index === -1) st.index = nextToday(0);
     var api = {
       id: function () { return st.id; },
       current: function () { return st.finished || st.index < 0 ? null : Object.assign({ index: st.index }, st.def.steps[st.index]); },
@@ -39,15 +43,13 @@
         if (!c) return;
         st.results.push(Object.assign({ type: c.type, index: c.index }, result));
         st.lastIndex = c.index;
-        st.index = nextEnabled(c.index + 1);
-        if (st.index < 0) st.finished = true;
+        moveOn(c.index);
       },
       skip: function () {
         var c = api.current();
         if (!c) return;
         st.results.push({ type: c.type, index: c.index, skipped: true });
-        st.index = nextEnabled(c.index + 1);
-        if (st.index < 0) st.finished = true;
+        moveOn(c.index);
       },
       repeat: function () {
         if (st.lastIndex == null) return;
@@ -58,9 +60,7 @@
       results: function () { return st.results; },
       definition: function () { return st.def; },
       upcoming: function () {
-        var out = [];
-        for (var i = st.index; i >= 0 && i < st.def.steps.length; i++) if (runsOn(st.def.steps[i], st.day)) out.push(st.def.steps[i]);
-        return st.finished ? [] : out;
+        return st.finished || st.index < 0 ? [] : st.def.steps.slice(st.index).filter(function (s) { return runsOn(s, st.day); });
       },
       toJSON: function () { return st; },
     };
@@ -91,10 +91,12 @@
     }) };
   }
   // Distinct weekdays in order; none or all seven: every day (undefined).
+  var WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
   function cleanDays(days) {
     if (!Array.isArray(days)) return undefined;
-    var kept = [0, 1, 2, 3, 4, 5, 6].filter(function (d) { return days.some(function (x) { return x !== null && x !== '' && Number(x) === d; }); });
-    return kept.length && kept.length < 7 ? kept : undefined;
+    var given = days.map(function (x) { return typeof x === 'string' && /^\d$/.test(x) ? +x : x; });
+    var kept = WEEKDAYS.filter(function (d) { return given.indexOf(d) >= 0; });
+    return kept.length && kept.length < WEEKDAYS.length ? kept : undefined;
   }
   // A saved run is kept only when it is whole and made of known steps; it is
   // returned cleaned like a definition.
