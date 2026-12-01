@@ -8,7 +8,7 @@ It is a static web app with no server and no account. Open `index.html` directly
 
 ## Status
 
-In daily use. One keypress starts a daily training: warm-up, relaxed practice, speed bursts with an adaptive target, prose from a book (an EPUB or a Project Gutenberg text, by chapter; *Alice's Adventures in Wonderland* comes with the app) and targeted practice. A benchmark (3 × 1 min) measures progress on a fixed kind of text. The Insights pages show the focus list, errors (including a keyboard heatmap) and progress over time. Train says today's focus in one line, and Settings: Daily training suggests changes to the training (bursts on 2 days a week, more targeted time, more prose, a lighter day after a demanding one) that change nothing until accepted. See `docs/plan.md`.
+In daily use. One keypress starts a daily training: warm-up, relaxed practice, speed bursts with an adaptive target, prose from a book (an EPUB or a Project Gutenberg text, by chapter; *Alice's Adventures in Wonderland* comes with the app) and targeted practice. In prose, each chapter's title is shown and typed as a heading line that ends with Enter; it never moves the reading place. A benchmark (3 × 1 min) measures progress on a fixed kind of text. The Insights pages show the focus list, errors (including a keyboard heatmap) and progress over time. Train says today's focus in one line, and Settings: Daily training suggests changes to the training (bursts on 2 days a week, more targeted time, more prose, a lighter day after a demanding one) that change nothing until accepted. See `docs/plan.md`.
 
 ## How the analysis works
 

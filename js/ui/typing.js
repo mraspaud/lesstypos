@@ -22,7 +22,7 @@
   }
   function proseChapter(text) {
     var c = FT.books.chapterAt(text, text.pos);
-    return c ? ' · ' + esc(c.title) : '';
+    return c ? ' · <span id="chapter">' + esc(c.title) + '</span>' : '';
   }
   // The card over the text: what to do and what counts, read before starting.
   function briefingCard(exDef, nRounds, type) {
@@ -133,7 +133,7 @@
       var frag = document.createDocumentFragment();
       for (var i = from; i < words.length; i++) {
         var el = document.createElement('span');
-        el.className = 'w';
+        el.className = FT.session.isTitle(words[i]) ? 'w title' : 'w';
         els[i] = el;
         paintWord(i, el);
         frag.appendChild(el);
@@ -241,15 +241,9 @@
       var left = durationMs - elapsed;
       if (el) el.textContent = clock(left);
       if (left > 0 || overtime) return;
-      if (type !== 'prose' || atSentenceEnd()) { finish(); return; }
+      if (type !== 'prose' || session.atSentenceEnd()) { finish(); return; }
       overtime = true;   // prose: time is up, but the sentence is finished first (user decision)
       hint('Time is up: finish the sentence.');
-    }
-    // At the start of a word that follows the end of a sentence or paragraph.
-    function atSentenceEnd() {
-      var st = session.state(), prev = st.words[st.wordIndex - 1], cur = st.words[st.wordIndex];
-      if (!prev || (cur && cur.typed.length)) return false;
-      return FT.text.endsSentence(prev.target) || FT.session.separatorOf(prev) === FT.session.PARAGRAPH;
     }
 
     // ---------- speed bursts ----------
@@ -342,9 +336,9 @@
         renderWords(from);
       }
       if (st.wordIndex >= st.words.length) { finish(); return; } // end of a prose text
-      if (overtime && st.wordIndex !== before && atSentenceEnd()) { finish(); return; }
+      if (overtime && st.wordIndex !== before && session.atSentenceEnd()) { finish(); return; }
       placeCaret();
-      if (st.wordIndex !== before) trimAbove();
+      if (st.wordIndex !== before) { trimAbove(); showChapter(before); }
     }
     // The prepared words in order, then more from the exercise: a book must not skip.
     function nextWords(n) {
@@ -368,8 +362,16 @@
     function repaintAround(before) {
       var now = session.state().wordIndex;
       paintWord(now);
-      if (now !== before) paintWord(before);
+      if (now !== before) { paintWord(before); showChapter(before); }
       placeCaret();
+    }
+    // The head names the chapter the caret is in (FT.books.chapterReached),
+    // which changes only where the caret moved from `before` across a title.
+    function showChapter(before) {
+      var el = document.getElementById('chapter'), st = session.state();
+      if (!el || !ex.text || !st.words.slice(Math.min(before, st.wordIndex), Math.max(before, st.wordIndex) + 1).some(FT.session.isTitle)) return;
+      var c = FT.books.chapterReached(opts.text, ex.text.from, st.words.slice(0, st.wordIndex));
+      if (c && el.textContent !== c.title) el.textContent = c.title;
     }
     // Backspace at the start of a word after a correctly typed word does nothing;
     // say why, briefly, and nudge the caret.

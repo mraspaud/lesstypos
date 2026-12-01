@@ -34,4 +34,5 @@
 - Effort is rated after each exercise. Benchmark trials are the exception: they are measurement only, so no rating.
 - Leaving an exercise in progress pauses it; nothing is saved or discarded without asking.
 - Prose accepts the exact character or its ASCII equivalent.
+- In prose, a chapter's title is shown and typed, ending with Enter; it never moves the reading place.
 - Themes are Kanagawa Paper: Canvas (light) and Ink (dark).

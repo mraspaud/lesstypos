@@ -7,6 +7,7 @@
   var REACH = 5, PARAGRAPH = '\n';
   function isSeparator(ch) { return ch === ' ' || ch === PARAGRAPH; }
   function separatorOf(w) { return (w.meta && w.meta.sep) || ' '; }
+  function isTitle(w) { return !!(w.meta && w.meta.title); }
   function targetOf(w) { return w.target + separatorOf(w); }
   // How a committed word was ended: 'ok' by its own separator (or one the
   // app added at the end of a text), 'bad' by the other one; null while open.
@@ -61,12 +62,20 @@
         if (obj && it.target) meta.target = it.target;
         if (obj && it.contrast) meta.contrast = it.contrast;
         if (obj && it.sep === PARAGRAPH) meta.sep = PARAGRAPH;
+        if (obj && it.title) meta.title = true;
         words.push({ target: obj ? it.word : it, typed: '', stream: [], committed: false, meta: meta });
       }
     }
     add(targets || []);
 
     function current() { return words[wordIndex]; }
+    // At the start of a word that follows the end of a sentence or paragraph.
+    // A chapter title ends neither: it belongs with the chapter it opens.
+    function atSentenceEnd() {
+      var prev = words[wordIndex - 1], cur = words[wordIndex];
+      if (!prev || (cur && cur.typed.length) || isTitle(prev)) return false;
+      return FT.text.endsSentence(prev.target) || separatorOf(prev) === PARAGRAPH;
+    }
 
     function commit() {
       var w = current();
@@ -120,8 +129,9 @@
       onCommit: function (fn) { listeners.push(fn); },
       state: function () { return { wordIndex: wordIndex, words: words }; },
       current: current,
+      atSentenceEnd: atSentenceEnd,
     };
   }
 
-  FT.session = { create: create, targetOf: targetOf, separatorOf: separatorOf, separatorStatus: separatorStatus, PARAGRAPH: PARAGRAPH };
+  FT.session = { create: create, targetOf: targetOf, separatorOf: separatorOf, isTitle: isTitle, separatorStatus: separatorStatus, PARAGRAPH: PARAGRAPH };
 })(globalThis.FT);

@@ -10,9 +10,12 @@
   // Design choice: equivalence is per character (FT.text.equivalence), so letters
   // whose ASCII form is two letters are spelled out, as … becomes ... .
   var SPELLED = { 'æ': 'ae', 'Æ': 'AE', 'œ': 'oe', 'Œ': 'OE', 'ß': 'ss', '½': '1/2', '¼': '1/4', '¾': '3/4' };
+  // Emphasis marks of plain-text books, and invisible characters no key types:
+  // the soft hyphen and the zero-width ones.
+  var UNTYPEABLE = /[_{}­​-‍⁠﻿]/g;
   function cleanWord(w) {
     if (/^\[[\w*]{1,3}\]$/.test(w)) return ''; // a footnote marker
-    w = w.replace(/[_{}]/g, '').replace(/[æÆœŒß½¼¾]/g, function (c) { return SPELLED[c]; });
+    w = w.replace(UNTYPEABLE, '').replace(/[æÆœŒß½¼¾]/g, function (c) { return SPELLED[c]; });
     return /[\p{L}\p{N}]/u.test(w) ? w : '';
   }
   // Design choice: a paragraph opening with a word in capitals followed by a
@@ -34,19 +37,30 @@
   function wordsOf(paragraphs, keep) {
     var words = [], breaks = [];
     paragraphs.forEach(function (p) {
-      var text = softenOpening(p, keep).replace(/(\d)([½¼¾])/g, '$1 $2');
-      var got = FT.text.prepare(text).map(cleanWord).filter(Boolean);
+      var got = paragraphWords(softenOpening(p, keep));
       if (!got.length) return;
       words.push.apply(words, got);
       breaks.push(words.length - 1);
     });
     return { words: words, breaks: breaks };
   }
+  // A paragraph's words to type, split and cleaned.
+  function paragraphWords(paragraph) {
+    return FT.text.prepare(paragraph.replace(/(\d)([½¼¾])/g, '$1 $2')).map(cleanWord).filter(Boolean);
+  }
+  // A chapter title's words, as the same line in the book gives them.
+  function titleWords(title) { return paragraphWords(title); }
 
+  // A chapter title the import made up (the text before the first heading,
+  // a text of one chapter) is marked synthetic: it is no title of the book.
+  function withMark(chapter, from) {
+    if (from.synthetic) chapter.synthetic = true;
+    return chapter;
+  }
   function book(title, author, chapters) {
-    var split = chapters.map(function (c) { return { title: c.title, paragraphs: c.text.split(/\n\s*\n/) }; });
+    var split = chapters.map(function (c) { return { title: c.title, synthetic: c.synthetic, paragraphs: c.text.split(/\n\s*\n/) }; });
     var keep = capitalsInside([].concat.apply([], split.map(function (c) { return c.paragraphs; })));
-    chapters = split.map(function (c) { var w = wordsOf(c.paragraphs, keep); return { title: c.title, words: w.words, breaks: w.breaks }; })
+    chapters = split.map(function (c) { var w = wordsOf(c.paragraphs, keep); return withMark({ title: c.title, words: w.words, breaks: w.breaks }, c); })
       .filter(function (c) { return c.words.length && !NOT_PROSE.test(c.title.trim()); });
     var start = chapters.findIndex(function (c) { return c.words.length >= BODY_MIN_WORDS; });
     return { title: title, author: author, chapters: chapters, start: Math.max(0, start) };
@@ -173,7 +187,7 @@
         var to = i + 1 < entries.length ? entries[i + 1].from : events.length;
         return { title: entry.title, text: events.slice(entry.from, to).filter(function (e) { return e.text; }).map(function (e) { return e.text; }).join('\n\n') };
       });
-      if (!chapters.length) chapters = [{ title: title || 'Text', text: events.filter(function (e) { return e.text; }).map(function (e) { return e.text; }).join('\n\n') }];
+      if (!chapters.length) chapters = [{ title: title || 'Text', synthetic: true, text: events.filter(function (e) { return e.text; }).map(function (e) { return e.text; }).join('\n\n') }];
       return book(title, authors.join(', '), chapters);
     });
   }
@@ -189,6 +203,7 @@
       .replace(/^\s*Produced by[\s\S]*?(?=\n\s*\n|(?![\s\S]))/mi, '\n')
       .replace(/^\s*Transcriber['’]s Notes?[.:]?\s*\n\s*\n[\s\S]*?(?=\n\s*\n|(?![\s\S]))/mi, '\n');
   }
+  var MADE_UP_LEAD = 'Opening';
   var PAGE_NUMBER = /\s{2,}(\d+|[ivxlc]+|Frontispiece)\s*$/i;
   function norm(s) { return s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); }
   // Titles listed under "Contents": lines with a page number, or short plain
@@ -244,8 +259,8 @@
       }
       return kept.join('\n\n');
     };
-    if (!headings.length) return book(title, author, [{ title: title || 'Text', text: prose(0, paragraphs.length) }]);
-    var lead = headings[0] > 0 ? [{ title: title || 'Opening', text: prose(0, headings[0]) }] : [];
+    if (!headings.length) return book(title, author, [{ title: title || 'Text', synthetic: true, text: prose(0, paragraphs.length) }]);
+    var lead = headings[0] > 0 ? [{ title: title || MADE_UP_LEAD, synthetic: true, text: prose(0, headings[0]) }] : [];
     return book(title, author, lead.concat(headings.map(function (h, i) {
       return { title: headingTitle(paragraphs[h]), text: prose(h + 1, i + 1 < headings.length ? headings[i + 1] : paragraphs.length) };
     })));
@@ -258,7 +273,7 @@
       var start = words.length;
       words.push.apply(words, c.words);
       (c.breaks || []).forEach(function (i) { breaks.push(start + i); });
-      return { title: c.title, start: start };
+      return withMark({ title: c.title, start: start }, c);
     });
     if (breaks[breaks.length - 1] === words.length - 1) breaks.pop(); // the end of the text needs no Enter
     var text = { id: id, title: b.title || (words.slice(0, 5).join(' ')), words: words, breaks: breaks, chapters: chapters,
@@ -266,6 +281,23 @@
     if (b.author) text.author = b.author;
     return text;
   }
+  // The words of the titles typed before their chapters, by chapter start
+  // (user decision): in a text of several chapters, each title but a made-up
+  // one, or one the chapter's text already opens with.
+  function typedTitles(text) {
+    var chapters = text.chapters || [], out = {};
+    if (chapters.length < 2) return out;
+    chapters.forEach(function (c, i) {
+      var words = madeUp(c, i) ? [] : titleWords(c.title);
+      if (words.length && !opensWith(text, c.start, words)) out[c.start] = words;
+    });
+    return out;
+  }
+  function opensWith(text, start, words) {
+    return norm(text.words.slice(start, start + words.length).join(' ')) === norm(words.join(' '));
+  }
+  // Texts stored before made-up titles were marked: their lead is 'Opening'.
+  function madeUp(chapter, index) { return !!chapter.synthetic || (index === 0 && chapter.title === MADE_UP_LEAD); }
   function chapterAt(text, pos) {
     var found = null;
     (text.chapters || []).forEach(function (c) { if (c.start <= pos) found = c; });
@@ -274,15 +306,23 @@
 
   // ---- reading place ----
   var MATCH_RUN = 3;   // design choice: words that must match in a row to resume after a skip
+  // The typed words that are the text's own: not a chapter's title.
+  function textWords(typed) { return typed.filter(function (w) { return !FT.session.isTitle(w); }); }
+  // The place typed words reach from `from`, counting the text's own words.
+  function placeReached(from, typed) { return from + textWords(typed).length; }
+  // The chapter the next word belongs to, after words typed from `from`: a
+  // new chapter from the first word of its title on.
+  function chapterReached(text, from, typed) { return chapterAt(text, placeReached(from, typed)); }
   // The place after typed words that follow the book from `from`; null if they don't.
-  function placeAfter(text, from, words) {
+  function placeAfter(text, from, typed) {
+    var words = textWords(typed);
     for (var i = 0; i < words.length; i++) if (words[i].target !== text.words[from + i]) return null;
     return from + words.length;
   }
   // The same, allowing forward skips (prose skipped part of the book until
   // the typing screen was fixed); null if the words can't be followed.
-  function placeAfterSkip(text, from, words) {
-    var at = from;
+  function placeAfterSkip(text, from, typed) {
+    var words = textWords(typed), at = from;
     for (var k = 0; k < words.length; k++) {
       if (words[k].target !== text.words[at]) at = resumeAt(text, at, words, k);
       if (at < 0) return null;
@@ -321,7 +361,7 @@
       chapters: b.chapters.map(function (c) { return { title: c.title, words: c.text.split(' '), breaks: c.breaks || [] }; }) };
   }
 
-  FT.books = { fromEpub: fromEpub, fromText: fromText, toText: toText, chapterAt: chapterAt, readXhtml: readXhtml,
+  FT.books = { fromEpub: fromEpub, fromText: fromText, toText: toText, chapterAt: chapterAt, titleWords: titleWords, typedTitles: typedTitles, readXhtml: readXhtml,
     bundled: bundled, bundledText: bundledText, BUNDLED_ID: BUNDLED_ID,
-    placeAfter: placeAfter, placeAfterSkip: placeAfterSkip, repairedPlace: repairedPlace };
+    placeReached: placeReached, chapterReached: chapterReached, placeAfter: placeAfter, placeAfterSkip: placeAfterSkip, repairedPlace: repairedPlace };
 })(globalThis.FT);

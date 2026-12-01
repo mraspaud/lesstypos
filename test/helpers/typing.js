@@ -65,7 +65,15 @@ function typeCorrectly(FT, targets, { dt = 100, at = dt, session: sessionOpts } 
   return { words: session.state().words.filter((w) => w.committed), t: hands.t };
 }
 
+// Types every target of a new session as it is written: each word, then its
+// own separator (Enter at a paragraph end, as after a chapter title).
+function typeAsWritten(FT, targets, { dt = 100, at = dt } = {}) {
+  const session = FT.session.create(targets);
+  const hands = typist(session, { at, dt }).type(session.state().words.map(FT.session.targetOf).join(''));
+  return { words: session.state().words.filter((w) => w.committed), t: hands.t };
+}
+
 // The same text with a slip on every h after t: n typed, then corrected.
 const slipOnTh = (text) => text.replace(/th/g, 'tn<h');
 
-module.exports = { slipOnTh, presses, stream, word, typist, typedWords, correctly, typeCorrectly };
+module.exports = { slipOnTh, presses, stream, word, typist, typedWords, correctly, typeCorrectly, typeAsWritten };

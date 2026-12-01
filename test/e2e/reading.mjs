@@ -6,7 +6,8 @@ import { step, freshPage, closePage, root, nav, startExercise, typeWords, finish
   storedText, removeTexts, discard, current, openMore, openFold, opensWithKeyboard, navDrawn, untilResolved, readingOffered } from './harness.mjs';
 
 const rowOf = (page, title) => page.locator('tr', { hasText: title });
-const firstWord = async (page) => (await page.locator('.w').first().textContent()).replace('¶', '');
+// The first word of the text on view, after any chapter title.
+const firstWord = async (page) => (await page.locator('.w:not(.title)').first().textContent()).replace('¶', '');
 const numbered = (n, prefix = 'w') => Array.from({ length: n }, (_, i) => prefix + i);
 const SHORT = 'one two three four five six seven eight nine ten eleven twelve'.split(' ');
 const TWENTY = SHORT.concat('thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' '));
@@ -122,6 +123,30 @@ export default async function reading() {
     await seedText(page, { id: 'old-plain', title: 'Old plain book', words: Array.from({ length: 2500 }, (_, i) => 'word' + (i % 50)), addedAt: 1 }, { current: false });
     await nav(page, 'settings/texts');
     await rowOf(page, 'Old plain book').getByText(/add it again from its EPUB/).waitFor();
+  });
+
+  await step('a new chapter shows its title as a heading line, typed and ended with Enter; the head names it, and the place skips it', async () => {
+    const chapterOne = numbered(19, 'a').concat('end.'), chapterTwo = numbered(20, 'b');
+    await seedText(page, { id: 'chapters', title: 'Chapters', words: chapterOne.concat(chapterTwo), pos: 14,
+      chapters: [{ title: 'CHAPTER I. Down the Hole', start: 0 }, { title: 'CHAPTER II. The Pool', start: 20 }] }, { current: false });
+    await startExercise(page, 'prose', { text: await storedText(page, 'chapters'), free: true });
+    const head = page.locator('.ex-head');
+    assert.match(await head.textContent(), /CHAPTER I\. Down the Hole/);
+    const titles = await page.locator('.w.title').allTextContents();
+    assert.deepEqual(titles, ['CHAPTER', 'II.', 'The', 'Pool¶']);
+    const top = (selector) => page.locator(selector).first().evaluate((e) => e.getBoundingClientRect().top);
+    const [before, heading, after] = [await top('.w:has-text("end.")'), await top('.w.title'), await top('.w:has-text("b0")')];
+    assert.ok(before < heading && heading < after, 'the title is a line of its own');
+    await page.keyboard.type('a14 a15 a16 a17 a18 end.\n', { delay: 8 });
+    await head.getByText('CHAPTER II. The Pool').waitFor();   // the caret has reached the new title
+    assert.doesNotMatch(await head.textContent(), /Down the Hole/);
+    await page.keyboard.type('CHAPTER II. The Pool\n', { delay: 8 });
+    assert.equal(await page.locator('.w.title .l.sep.ok').count(), 1, 'Enter ends the title');
+    assert.equal(await page.locator('.w.title .l.bad').count(), 0);
+    await page.keyboard.type('b0 b1 b2 ', { delay: 8 });
+    await finishWithEffort(page, 0);
+    await untilResolved(page, () => window.FT.ui.app.store.getText('chapters').then((t) => t.pos === 23));
+    await page.evaluate(() => window.FT.ui.app.store.deleteText('chapters'));
   });
 
   await step('prose runs on through the book without a gap, and the place saved is where typing stopped', async () => {

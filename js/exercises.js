@@ -61,17 +61,28 @@
     function take(n) { return sample(n).map(function (w) { return { word: w, source: 'benchmark' }; }); }
     return { type: 'benchmark', words: take(FIRST_BATCH), more: take, targets: [] };
   }
-  // The next words of the current text, from its saved position.
+  // The next words of the current text, from its saved position, each
+  // chapter's typed title (FT.books.typedTitles) first, as words marked as a
+  // title.
   function prose(ctx, o) {
-    var text = o.text, at = text.pos || 0, ends = {};
+    var text = o.text, at = text.pos || 0, ends = {}, starts = {}, titles = FT.books.typedTitles(text);
     (text.breaks || []).forEach(function (i) { ends[i] = true; });
+    (text.chapters || []).forEach(function (c) { starts[c.start] = true; });
+    function proseItem(w, endsParagraph) {
+      var item = { word: w, source: 'prose' };
+      if (endsParagraph) item.sep = FT.session.PARAGRAPH;
+      return item;
+    }
+    function titleItems(words) {
+      return words.map(function (w, k) { var item = proseItem(w, k === words.length - 1); item.title = true; return item; });
+    }
     function take(n) {
-      var out = text.words.slice(at, at + n).map(function (w, k) {
-        var item = { word: w, source: 'prose' };
-        if (ends[at + k]) item.sep = FT.session.PARAGRAPH;
-        return item;
-      });
-      at += out.length;
+      var out = [], end = Math.min(at + n, text.words.length);
+      for (; at < end; at++) {
+        if (titles[at]) out.push.apply(out, titleItems(titles[at]));
+        // design choice: a chapter's last word ends its paragraph, so its title starts a line
+        out.push(proseItem(text.words[at], ends[at] || !!starts[at + 1]));
+      }
       return out;
     }
     return { type: 'prose', words: take(o.batch || FIRST_BATCH), more: take, targets: [], text: { id: text.id, from: text.pos || 0 } };
