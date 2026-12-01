@@ -51,10 +51,16 @@
   // A chapter title's words, as the same line in the book gives them.
   function titleWords(title) { return paragraphWords(title); }
 
+  // A chapter title the import made up (the text before the first heading,
+  // a text of one chapter) is marked synthetic: it is no title of the book.
+  function withMark(chapter, from) {
+    if (from.synthetic) chapter.synthetic = true;
+    return chapter;
+  }
   function book(title, author, chapters) {
-    var split = chapters.map(function (c) { return { title: c.title, paragraphs: c.text.split(/\n\s*\n/) }; });
+    var split = chapters.map(function (c) { return { title: c.title, synthetic: c.synthetic, paragraphs: c.text.split(/\n\s*\n/) }; });
     var keep = capitalsInside([].concat.apply([], split.map(function (c) { return c.paragraphs; })));
-    chapters = split.map(function (c) { var w = wordsOf(c.paragraphs, keep); return { title: c.title, words: w.words, breaks: w.breaks }; })
+    chapters = split.map(function (c) { var w = wordsOf(c.paragraphs, keep); return withMark({ title: c.title, words: w.words, breaks: w.breaks }, c); })
       .filter(function (c) { return c.words.length && !NOT_PROSE.test(c.title.trim()); });
     var start = chapters.findIndex(function (c) { return c.words.length >= BODY_MIN_WORDS; });
     return { title: title, author: author, chapters: chapters, start: Math.max(0, start) };
@@ -181,7 +187,7 @@
         var to = i + 1 < entries.length ? entries[i + 1].from : events.length;
         return { title: entry.title, text: events.slice(entry.from, to).filter(function (e) { return e.text; }).map(function (e) { return e.text; }).join('\n\n') };
       });
-      if (!chapters.length) chapters = [{ title: title || 'Text', text: events.filter(function (e) { return e.text; }).map(function (e) { return e.text; }).join('\n\n') }];
+      if (!chapters.length) chapters = [{ title: title || 'Text', synthetic: true, text: events.filter(function (e) { return e.text; }).map(function (e) { return e.text; }).join('\n\n') }];
       return book(title, authors.join(', '), chapters);
     });
   }
@@ -197,6 +203,7 @@
       .replace(/^\s*Produced by[\s\S]*?(?=\n\s*\n|(?![\s\S]))/mi, '\n')
       .replace(/^\s*Transcriber['’]s Notes?[.:]?\s*\n\s*\n[\s\S]*?(?=\n\s*\n|(?![\s\S]))/mi, '\n');
   }
+  var MADE_UP_LEAD = 'Opening';
   var PAGE_NUMBER = /\s{2,}(\d+|[ivxlc]+|Frontispiece)\s*$/i;
   function norm(s) { return s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); }
   // Titles listed under "Contents": lines with a page number, or short plain
@@ -252,8 +259,8 @@
       }
       return kept.join('\n\n');
     };
-    if (!headings.length) return book(title, author, [{ title: title || 'Text', text: prose(0, paragraphs.length) }]);
-    var lead = headings[0] > 0 ? [{ title: title || 'Opening', text: prose(0, headings[0]) }] : [];
+    if (!headings.length) return book(title, author, [{ title: title || 'Text', synthetic: true, text: prose(0, paragraphs.length) }]);
+    var lead = headings[0] > 0 ? [{ title: title || MADE_UP_LEAD, synthetic: true, text: prose(0, headings[0]) }] : [];
     return book(title, author, lead.concat(headings.map(function (h, i) {
       return { title: headingTitle(paragraphs[h]), text: prose(h + 1, i + 1 < headings.length ? headings[i + 1] : paragraphs.length) };
     })));
@@ -266,7 +273,7 @@
       var start = words.length;
       words.push.apply(words, c.words);
       (c.breaks || []).forEach(function (i) { breaks.push(start + i); });
-      return { title: c.title, start: start };
+      return withMark({ title: c.title, start: start }, c);
     });
     if (breaks[breaks.length - 1] === words.length - 1) breaks.pop(); // the end of the text needs no Enter
     var text = { id: id, title: b.title || (words.slice(0, 5).join(' ')), words: words, breaks: breaks, chapters: chapters,
@@ -274,6 +281,19 @@
     if (b.author) text.author = b.author;
     return text;
   }
+  // The words of the titles typed before their chapters, by chapter start
+  // (user decision): in a text of several chapters, each title but a made-up one.
+  function typedTitles(text) {
+    var chapters = text.chapters || [], out = {};
+    if (chapters.length < 2) return out;
+    chapters.forEach(function (c, i) {
+      var words = madeUp(c, i) ? [] : titleWords(c.title);
+      if (words.length) out[c.start] = words;
+    });
+    return out;
+  }
+  // Texts stored before made-up titles were marked: their lead is 'Opening'.
+  function madeUp(chapter, index) { return !!chapter.synthetic || (index === 0 && chapter.title === MADE_UP_LEAD); }
   function chapterAt(text, pos) {
     var found = null;
     (text.chapters || []).forEach(function (c) { if (c.start <= pos) found = c; });
@@ -334,7 +354,7 @@
       chapters: b.chapters.map(function (c) { return { title: c.title, words: c.text.split(' '), breaks: c.breaks || [] }; }) };
   }
 
-  FT.books = { fromEpub: fromEpub, fromText: fromText, toText: toText, chapterAt: chapterAt, titleWords: titleWords, readXhtml: readXhtml,
+  FT.books = { fromEpub: fromEpub, fromText: fromText, toText: toText, chapterAt: chapterAt, titleWords: titleWords, typedTitles: typedTitles, readXhtml: readXhtml,
     bundled: bundled, bundledText: bundledText, BUNDLED_ID: BUNDLED_ID,
     placeReached: placeReached, placeAfter: placeAfter, placeAfterSkip: placeAfterSkip, repairedPlace: repairedPlace };
 })(globalThis.FT);

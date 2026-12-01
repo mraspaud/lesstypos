@@ -51,6 +51,31 @@ test('a text without chapters, or of a single one, is typed as before', () => {
   }
 });
 
+// Functionality: a title the import made up (the text before the first
+// heading, a text of one chapter) is no title of the book, and is not typed.
+const words = (n, word) => Array.from({ length: n }, () => word).join(' ');
+const PREFACED = words(200, 'preface') + '\n\nCHAPTER I.\n\n' + words(200, 'story');
+const storedBook = (raw) => FT.books.toText(FT.books.fromText(raw), 'b');
+
+test('a pasted text with a long preface before its first chapter does not start with a made-up title', () => {
+  for (const raw of [PREFACED, 'Title: The Book\n\n*** START OF THE PROJECT GUTENBERG EBOOK THE BOOK ***\n\n' + PREFACED]) {   // the lead named after the book, too
+    const text = storedBook(raw);
+    assert.equal(text.pos, 0);
+    assert.deepEqual(shown(prose(text, 1).words), ['preface']);
+    assert.deepEqual(shown(prose({ ...text, pos: 199 }, 2).words), ['preface¶', '#CHAPTER', '#I.¶', 'story']);
+  }
+});
+
+test('a made-up title is marked when the book is stored', () => {
+  assert.deepEqual(plain(storedBook(PREFACED).chapters.map((c) => !!c.synthetic)), [true, false]);
+  assert.deepEqual(plain(storedBook(words(30, 'plain')).chapters.map((c) => !!c.synthetic)), [true]);
+});
+
+test('a book stored before titles were marked does not type its Opening either', () => {
+  const text = chaptered([['Opening', 'Before it began.'], ['CHAPTER I.', 'It began.']]);
+  assert.deepEqual(shown(prose(text, 4).words), ['Before', 'it', 'began.¶', '#CHAPTER', '#I.¶', 'It']);
+});
+
 test('a title is split into words as the book is, its punctuation kept and lone dashes dropped', () => {
   assert.deepEqual(plain(FT.books.titleWords('CHAPTER I. Down the Rabbit-Hole')), ['CHAPTER', 'I.', 'Down', 'the', 'Rabbit-Hole']);
   assert.deepEqual(plain(FT.books.titleWords('Book II — The Return…')), ['Book', 'II', 'The', 'Return...']);
