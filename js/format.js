@@ -140,6 +140,12 @@
     return days.slice().sort(function (a, b) { return (a + 6) % 7 - (b + 6) % 7; }).map(function (d) { return WEEKDAY_NAMES[d]; });
   }
   function weekdays(days) { return weekdayNames(days).join(', '); }
+  // The daily training's minutes (o.minutes): in total, or today's (o.today),
+  // with what a lighter day leaves out (o.leftOut, step types).
+  function programmeMinutes(o) {
+    var lighter = o.leftOut && o.leftOut.length ? ', a lighter day without ' + o.leftOut.map(function (type) { return FT.exercises.name(type).toLowerCase(); }).join(' or ') : '';
+    return o.minutes + ' minutes ' + (o.today ? 'today' : 'in total') + lighter + '.';
+  }
   // A day without training, and the weekday of the next one.
   function restDay(nextWeekday) { return 'No training planned today; next on ' + WEEKDAY_NAMES[nextWeekday] + '.'; }
   // When a daily-training step runs: "on Mon, Thu" or "every day".
@@ -151,7 +157,7 @@
   var SUGGESTIONS = {
     'bursts-twice-weekly': function (e) {
       return 'Your speed bursts already run ' + fix(e.ratio, 2) + '× your relaxed speed (' + fix(e.burstWpm) + ' against ' + fix(e.relaxedWpm) + ' WPM) at ' +
-        accuracy(e.burstAccuracy) + ' accuracy (first try): on ' + list(weekdayNames(e.days)) + ' only, the other days are ' + e.minutes + ' minutes shorter.';
+        accuracy(e.burstAccuracy) + ' accuracy (first try). With speed bursts on ' + list(weekdayNames(e.days)) + ' only, the other days are ' + e.minutes + ' minutes shorter.';
     },
     'more-targeted': function (e) {
       var trained = [e.pairs && count(e.pairs, 'slip pair', 'slip pairs'), e.sequences && count(e.sequences, 'sequence with more errors', 'sequences with more errors')].filter(Boolean);
@@ -179,5 +185,5 @@
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  FT.fmt = { restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
+  FT.fmt = { programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
 })(globalThis.FT);

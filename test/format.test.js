@@ -140,3 +140,9 @@ test('a daily-training step runs every day or on its weekdays, Monday first', ()
 test('a rest day says when the next training is', () => {
   assert.equal(FT.fmt.restDay(4), 'No training planned today; next on Thu.');
 });
+
+test('the daily training’s minutes: in total, or today’s, and what a lighter day leaves out', () => {
+  assert.equal(FT.fmt.programmeMinutes({ minutes: 20 }), '20 minutes in total.');
+  assert.equal(FT.fmt.programmeMinutes({ minutes: 17, today: true }), '17 minutes today.');
+  assert.equal(FT.fmt.programmeMinutes({ minutes: 14, today: true, leftOut: ['bursts', 'targeted'] }), '14 minutes today, a lighter day without speed bursts or targeted practice.');
+});

@@ -1,9 +1,9 @@
-// Today's focus: what the training works on first, as one quiet line. The
-// first kind that applies: slip pairs in contrast training (FT.contrast),
-// sequences with more errors, checks that are due, slower sequences
-// (FT.stages.trainingTargets, errors before slowness). Design choice: the
-// order follows what targeted practice gives most room to, and the line
-// names the first FOCUS_ITEMS of its kind.
+// Today's focus: what today's run works on first, as one quiet line (user
+// decision: a focus line). The first kind that applies: slip pairs in
+// contrast training (FT.contrast), sequences with more errors, checks that
+// are due, slower sequences (FT.stages.trainingTargets, errors before
+// slowness), each only when a step of today's run trains it. Design
+// choices: this order, and naming the first FOCUS_ITEMS of its kind.
 (function (FT) {
   'use strict';
   var FOCUS_ITEMS = 2;

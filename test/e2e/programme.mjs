@@ -146,6 +146,19 @@ export default async function programme() {
     });
   });
 
+  await step('the last weekday of a step stays ticked, with a short notice saying why', async () => {
+    await withProgramme(page, [{ type: 'relaxed', minutes: 1, enabled: true, days: [3] }], async () => {
+      await navDrawn(page, 'settings/training');
+      await page.locator('#days-0 > summary').focus();
+      await page.keyboard.press('Enter');
+      await page.locator('#day-0-3').focus();
+      await page.keyboard.press(' ');
+      await page.locator('#notice', { hasText: 'A step runs on at least one day; to leave it out, switch it off.' }).waitFor();
+      assert.equal(await page.locator('#day-0-3').isChecked(), true);
+      assert.equal(await page.locator('#days-0 > summary').textContent(), 'on Wed');
+    });
+  });
+
   await step('on a day with no step planned, Train says when the next training is and offers no training', async () => {
     const tomorrow = await page.evaluate(() => (new Date().getDay() + 1) % 7);
     await withProgramme(page, ['warmup', 'relaxed'].map((type) => ({ type, minutes: 1, enabled: true, days: [tomorrow] })), async () => {

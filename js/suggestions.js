@@ -38,11 +38,12 @@
   }
   var median = function (entries, field) { return FT.stats.median(entries.map(function (h) { return h[field]; })); };
 
-  // Bursts 2 days a week: speed bursts well above relaxed speed, at the
-  // accuracy a burst round needs to count as met (FT.bursts.MIN_ACC), have
-  // done their part, and the time can go to fewer days. Practice spread over
-  // days is learnt better per hour (Baddeley & Longman 1978, typing); the
-  // days and the 1.15× bar are design choices.
+  // Bursts 2 days a week (design choice): speed bursts well above relaxed
+  // speed, at the accuracy a burst round needs to count as met
+  // (FT.bursts.MIN_ACC), may need less time, and the time can go elsewhere.
+  // No study we know of tested practising one part of typing on fewer days:
+  // Baddeley & Longman 1978 spread a fixed amount of practice over days, which
+  // does not address this. The 1.15× bar and the days are design choices.
   var BURSTS = { above: 1.15, accuracy: FT.bursts.MIN_ACC, days: [1, 4] };
   var burstsTwiceWeekly = {
     rule: 'bursts-twice-weekly', scope: 'programme', record: windowRecord,
@@ -231,6 +232,6 @@
     }, []);
   }
 
-  FT.suggestions = { LIGHTER_LEAVES_OUT: LIGHTER.leftOut, lighter: lighter, all: all, accept: accept, handled: handled, pending: pending, cleanRecords: cleanRecords,
+  FT.suggestions = { lighter: lighter, all: all, accept: accept, handled: handled, pending: pending, cleanRecords: cleanRecords,
     RULES: RULES.map(function (r) { return r.rule; }) };
 })(globalThis.FT);

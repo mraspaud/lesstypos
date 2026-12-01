@@ -48,7 +48,7 @@ test('bursts 1.15 times relaxed speed or more, at 95% accuracy or more, suggest 
   assert.equal(s.evidence.bursts, 5);
   assert.equal(s.evidence.ratio.toFixed(2), '1.15');
   assert.match(s.text, /1\.15×/);
-  assert.match(s.text, /on Mon and Thu only, the other days are 3 minutes shorter/);
+  assert.match(s.text, /accuracy \(first try\)\. With speed bursts on Mon and Thu only, the other days are 3 minutes shorter\.$/);
   assert.deepEqual(stepOf(accepted('bursts-twice-weekly', burstsAt(46)).programme, 'bursts').days, [1, 4]);
 });
 

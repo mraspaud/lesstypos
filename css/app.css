@@ -308,6 +308,10 @@ table.compact th { letter-spacing: 0.02em; }
 .progstep .weekdays { gap: 10px; padding-top: 6px; }
 #suggestions { margin-bottom: 18px; }
 @media (max-width: 640px) { .form { grid-template-columns: 1fr; } .form label { padding-top: 0; } }
+@media (max-width: 480px) {   /* touch targets of at least 44 px */
+  .weekdays label { display: inline-flex; align-items: center; min-height: 44px; }
+  .suggestion .btn { min-height: 44px; }
+}
 
 /* ---------- keyboard help (?) ---------- */
 #keyhelp { position: fixed; inset: auto 16px 16px auto; max-width: min(420px, calc(100vw - 32px)); max-height: 70vh; overflow: auto;
