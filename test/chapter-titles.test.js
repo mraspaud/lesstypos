@@ -90,3 +90,15 @@ test('a place saved after a skip is repaired across a chapter title too', () => 
   const raw = typedProse({ ...LONG, pos: 4 }, 4 + 4 + 3);
   assert.equal(FT.books.placeAfterSkip(LONG, raw.text.from, raw.words), 11);
 });
+
+// Functionality: timed prose ends at a sentence end (user decision), and a
+// title ends no sentence, so it never stops inside a title or right after
+// one (the title would come again next time).
+const { typist } = require('./helpers/typing');
+
+test('timed prose stops before a chapter title, never inside or right after it', () => {
+  const s = FT.session.create(prose({ ...THREE, pos: 1 }, 4).words);
+  const hands = typist(s), ends = [];
+  for (const typed of ['was ', 'tired.\n', 'CHAPTER ', 'II. ', 'The ', 'Pool\n', 'Curiouser ']) { hands.type(typed); ends.push(s.atSentenceEnd()); }
+  assert.deepEqual(ends, [false, true, false, false, false, false, false]);
+});

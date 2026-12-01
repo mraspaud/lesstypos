@@ -69,9 +69,10 @@
 
     function current() { return words[wordIndex]; }
     // At the start of a word that follows the end of a sentence or paragraph.
+    // A chapter title ends neither: it belongs with the chapter it opens.
     function atSentenceEnd() {
       var prev = words[wordIndex - 1], cur = words[wordIndex];
-      if (!prev || (cur && cur.typed.length)) return false;
+      if (!prev || (cur && cur.typed.length) || prev.meta && prev.meta.title) return false;
       return FT.text.endsSentence(prev.target) || separatorOf(prev) === PARAGRAPH;
     }
 
