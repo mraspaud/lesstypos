@@ -146,6 +146,17 @@ export default async function programme() {
     });
   });
 
+  await step('on a day with no step planned, Train says when the next training is and offers no training', async () => {
+    const tomorrow = await page.evaluate(() => (new Date().getDay() + 1) % 7);
+    await withProgramme(page, ['warmup', 'relaxed'].map((type) => ({ type, minutes: 1, enabled: true, days: [tomorrow] })), async () => {
+      await home(page);
+      const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      assert.equal(await page.locator('#restline').textContent(), 'No training planned today; next on ' + names[tomorrow] + '.');
+      assert.doesNotMatch(await page.locator('.home-start').textContent(), /No exercises are switched on|Daily training again|Start daily training/);
+      assert.equal(await page.locator('#more #again, #more #restart').count(), 0);
+    });
+  });
+
   await closePage(page);
 
   await step('after a demanding training, accepting a lighter day changes today’s run only', async () => {

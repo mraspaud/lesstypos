@@ -10,6 +10,7 @@
   // What Enter does (FT.programme.homeLayout's primary), and the line under it.
   function primaryAction(id, run, def, steps, reading) {
     if (id === 'choose') return { label: 'Choose exercises', lead: 'No exercises are switched on for the daily training.', act: function () { U.go('settings/training'); } };
+    if (id === 'rest') return { label: 'Change the daily training', lead: '', act: function () { U.go('settings/training'); } };
     if (id === 'read') return { label: esc(reading.label), lead: esc(reading.detail || ''), act: reading.act };
     var plan = FT.programme.totalMinutes(def, U.today()) + ' min: ' + steps.map(function (x) { return esc(exerciseName(x.type).toLowerCase()) + ' ' + esc(String(x.minutes)); }).join(', ');
     if (id === 'resume') {
@@ -62,7 +63,8 @@
     var def = U.todaysProgramme(), run = FT.programme.resume(app.settings.programmeRun, U.today());
     var steps = FT.programme.stepsOn(def, U.today()), focus = run ? run.focus() : U.todaysFocus(state), suggested = U.pendingSuggestions(state).length;
     var bench = FT.progress.benchmarkStatus(h, Date.now());
-    var layout = FT.programme.homeLayout({ steps: steps.length > 0, trainedToday: FT.history.trainedOn(h, U.today()), resumable: !!run,
+    var switchedOn = def.steps.some(function (x) { return x.enabled; }), restDay = switchedOn && !steps.length;
+    var layout = FT.programme.homeLayout({ steps: switchedOn, restDay: restDay, trainedToday: FT.history.trainedOn(h, U.today()), resumable: !!run,
       reading: !!reading, chapterStart: !!(reading && reading.chapterStart), target: !!first,
       benchmarkDue: !!bench.last && bench.due });   // design choice: a first benchmark is offered under More, not pressed on a new profile
     var main = primaryAction(layout.primary, run, def, steps, reading), ways = otherWays(def, reading, first, h);
@@ -70,6 +72,7 @@
     var html = '<section class="home-start"><h1 class="sr-only">Train</h1>' +
       '<div class="row">' + U.keyButton({ label: main.label, key: 'Enter', id: 'primary', kind: 'primary', onClick: main.act }) + '</div>' +
       (main.lead ? '<p class="lead">' + main.lead + '</p>' : '') +
+      (restDay ? '<p class="focusline" id="restline">' + FT.fmt.restDay(FT.days.weekday(FT.programme.nextDay(def, U.today()))) + '</p>' : '') +
       (focus ? '<p class="focusline" id="focusline">' + FT.fmt.focusLine(focus) + '</p>' : '') +
       wayList(layout.shown, ways) +
       H.disclosure('More ' + U.shortcut({ key: 'm', label: 'More ways to train', act: toggleMore }), wayList(layout.more, ways), { id: 'more' }) +

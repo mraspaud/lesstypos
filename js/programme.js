@@ -16,6 +16,11 @@
   // FT.days.weekday); without them it runs every day.
   function scheduledOn(step, day) { return !step.days || step.days.indexOf(FT.days.weekday(day)) >= 0; }
   function runsOn(step, day) { return step.enabled && (day == null || scheduledOn(step, day)); }
+  // The first day after day with a step to run, within a week; null when none ever runs.
+  function nextDay(def, day) {
+    for (var d = day + 1; d <= day + 7; d++) if (stepsOn(def, d).length) return d;
+    return null;
+  }
   // The steps that run on day (a day number); every enabled one without it.
   function stepsOn(def, day) { return def.steps.filter(function (s) { return runsOn(s, day); }); }
   function totalMinutes(def, day) {
@@ -130,13 +135,16 @@
   // one swapped out of Enter first. o: whether there are steps, reading, a
   // chapter to go back to and a focus sequence; trainedToday, resumable,
   // benchmarkDue. Returns the ids home draws.
+  // On a rest day (o.restDay: steps switched on, none scheduled today) Enter
+  // reads, or opens the daily training's settings ('rest'), and no training
+  // is offered.
   function homeLayout(o) {
     var choice = homeDefault(o);
-    var primary = !o.steps ? 'choose' : choice === 'read' && !o.reading ? 'train' : choice;
-    var swappedOut = primary === 'read' ? 'again' : o.reading ? 'read' : null;
-    var more = [swappedOut, o.chapterStart && 'chapterstart', 'start', !o.benchmarkDue && 'bench', o.target && 'one', o.resumable && 'restart'];
+    var primary = !o.steps ? 'choose' : o.restDay ? (o.reading ? 'read' : 'rest') : choice === 'read' && !o.reading ? 'train' : choice;
+    var swappedOut = primary === 'read' ? (o.restDay ? null : 'again') : o.reading ? 'read' : null;
+    var more = [swappedOut, o.chapterStart && 'chapterstart', 'start', !o.benchmarkDue && 'bench', o.target && 'one', o.resumable && !o.restDay && 'restart'];
     return { primary: primary, shown: o.benchmarkDue ? ['bench'] : [], more: more.filter(Boolean) };
   }
 
-  FT.programme = { copy: copy, MIN_MINUTES: MIN_MINUTES, MAX_MINUTES: MAX_MINUTES, homeDefault: homeDefault, homeLayout: homeLayout, DEFAULT: DEFAULT, STEP_TYPES: STEP_TYPES, runner: runner, resume: resume, totalMinutes: totalMinutes, stepsOn: stepsOn, cleanDays: cleanDays, clean: clean, cleanRun: cleanRun };
+  FT.programme = { copy: copy, MIN_MINUTES: MIN_MINUTES, MAX_MINUTES: MAX_MINUTES, homeDefault: homeDefault, homeLayout: homeLayout, DEFAULT: DEFAULT, STEP_TYPES: STEP_TYPES, runner: runner, resume: resume, totalMinutes: totalMinutes, stepsOn: stepsOn, nextDay: nextDay, cleanDays: cleanDays, clean: clean, cleanRun: cleanRun };
 })(globalThis.FT);

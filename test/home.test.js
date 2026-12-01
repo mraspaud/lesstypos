@@ -40,3 +40,9 @@ test('without a focus sequence there is nothing to practise; with no step switch
   assert.equal(layout({ steps: false }).primary, 'choose');
   assert.equal(layout({ steps: false, trainedToday: true }).primary, 'choose');
 });
+
+test('on a rest day (steps switched on, none today), Enter reads or opens the daily training, and the training is not offered under More', () => {
+  assert.deepEqual(layout({ restDay: true }), { primary: 'read', shown: [], more: ['chapterstart', 'start', 'bench', 'one'] });
+  assert.equal(layout({ restDay: true, reading: false, chapterStart: false }).primary, 'rest');
+  assert.ok(!layout({ restDay: true, resumable: true }).more.includes('restart'));
+});

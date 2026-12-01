@@ -103,3 +103,12 @@ test('the minutes of a day count the steps scheduled that day; without a day, ev
   assert.equal(FT.programme.totalMinutes(def), 20);
   assert.deepEqual(plain(FT.programme.stepsOn(def, TUESDAY).map((s) => s.type)), ['warmup', 'relaxed', 'prose', 'targeted']);
 });
+
+test('the next day with a step to run: tomorrow or later in the week, none without steps', () => {
+  const allOn = (days) => { const d = JSON.parse(JSON.stringify(FT.programme.DEFAULT)); d.steps.forEach((s) => { s.days = days; }); return d; };
+  assert.equal(FT.programme.nextDay(allOn([4]), TUESDAY), THURSDAY);
+  assert.equal(FT.programme.nextDay(allOn([2]), TUESDAY), TUESDAY + 7);
+  assert.equal(FT.programme.nextDay(FT.programme.DEFAULT, TUESDAY), TUESDAY + 1);
+  const off = JSON.parse(JSON.stringify(FT.programme.DEFAULT)); off.steps.forEach((s) => { s.enabled = false; });
+  assert.equal(FT.programme.nextDay(off, TUESDAY), null);
+});

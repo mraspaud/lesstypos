@@ -136,3 +136,7 @@ test('a daily-training step runs every day or on its weekdays, Monday first', ()
   assert.equal(FT.fmt.schedule({ type: 'bursts', days: [4, 1] }), 'on Mon, Thu');
   assert.equal(FT.fmt.schedule({ type: 'bursts', days: [0, 6] }), 'on Sat, Sun');
 });
+
+test('a rest day says when the next training is', () => {
+  assert.equal(FT.fmt.restDay(4), 'No training planned today; next on Thu.');
+});
