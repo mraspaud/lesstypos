@@ -118,11 +118,22 @@
     return (shown >= 0 ? '+' : '−') + Math.abs(shown).toFixed(digits) + (measure === 'time' ? '%' : ' pts');
   }
 
+  // Today's focus (FT.focus.today) as a phrase: "telling t from d", "fewer
+  // errors in nt and oun"; '' for none.
+  var FOCUS_PHRASES = {
+    contrast: function (items) { return 'telling ' + list(items.map(function (p) { return seq(p.intended) + ' from ' + seq(p.typed); })); },
+    errors: function (items) { return 'fewer errors in ' + list(items.map(keyOf)); },
+    checks: function (items) { return 'checking ' + list(items.map(keyOf)) + ' again'; },
+    smoother: function (items) { return 'smoother ' + list(items.map(keyOf)); },
+  };
+  function keyOf(item) { return seq(item.key); }
+  function focusPhrase(focus) { return focus ? FOCUS_PHRASES[focus.kind](focus.items) : ''; }
+
   // When an exercise started: its day and time, short.
   function dateTime(t) {
     var d = new Date(t);
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  FT.fmt = { nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
+  FT.fmt = { focusPhrase: focusPhrase, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
 })(globalThis.FT);
