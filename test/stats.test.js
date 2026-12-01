@@ -45,6 +45,17 @@ test('the probability that one beta proportion exceeds a multiple of another', (
   near(above(3, 1201, 2, 601, 2), 0.1811, 3e-3);
 });
 
+// References from a 20,000-point grid of the two densities.
+test('the probability that one beta proportion exceeds another by at least d', () => {
+  const above = FT.stats.betaDifferenceAbove;
+  near(above(1, 1, 1, 1, 0), 0.5, 2e-3);
+  near(above(1, 1, 1, 1, 0.5), 0.125, 2e-3); // area of the triangle x > y + 0.5
+  near(above(990, 12, 980, 22, 0.005), 0.8076, 3e-3);
+  near(above(197, 5, 195, 7, 0.005), 0.6145, 3e-3);
+  near(above(50, 2, 48, 4, 0), 0.8186, 3e-3);
+  near(above(9851, 151, 9701, 301, 0.005), 1, 1e-4);
+});
+
 test('the probability that one beta proportion exceeds a multiple of another, with no errors or all errors', () => {
   const above = FT.stats.betaRatioAbove;
   near(above(1, 1501, 1, 751, 2), 0.2008, 3e-3); // no errors in either

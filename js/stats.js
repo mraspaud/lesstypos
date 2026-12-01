@@ -156,6 +156,12 @@
     return overBeta(a2, b2, function (y) { return betaAbove(r * y, a1, b1, support); });
   }
 
+  // P(X > Y + d) for independent X ~ Beta(a1, b1) and Y ~ Beta(a2, b2).
+  function betaDifferenceAbove(a1, b1, a2, b2, d) {
+    var support = betaSupport(a1, b1);
+    return overBeta(a2, b2, function (y) { return betaAbove(y + d, a1, b1, support); });
+  }
+
   // Posterior FDR set selection (Newton et al. 2004; Müller, Parmigiani &
   // Rice 2006): of hypotheses with posterior probabilities p of being real,
   // select the most probable, as many as keep the posterior expected false
@@ -224,7 +230,7 @@
     return { difference: difference, low: difference - half, high: difference + half, df: df };
   }
 
-  FT.stats = { bootstrapDifference: bootstrapDifference, welchDifference: welchDifference, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, normCdf: normCdf, vjTrim: vjTrim,
+  FT.stats = { bootstrapDifference: bootstrapDifference, welchDifference: welchDifference, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, betaDifferenceAbove: betaDifferenceAbove, normCdf: normCdf, vjTrim: vjTrim,
     vjCriterion: vjCriterion, recencyWeight: recencyWeight, meanSd: meanSd, median: median, mean: mean, meanLog: meanLog, logOf: logOf,
     posteriorFdrSet: posteriorFdrSet, posteriorFdrCutoff: posteriorFdrCutoff };
 })(globalThis.FT);
