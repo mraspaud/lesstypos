@@ -22,11 +22,14 @@
     return stepsOn(def, day).reduce(function (a, s) { return a + s.minutes; }, 0);
   }
 
+  // A definition (or run) to change without touching the original.
+  function copy(def) { return JSON.parse(JSON.stringify(def)); }
+
   var counter = 0;
   function newId() { return 'run-' + Date.now().toString(36) + '-' + (++counter).toString(36); }
 
   function runner(def, opts, state) {
-    var st = state || { id: newId(), def: JSON.parse(JSON.stringify(def)), day: opts.day, focus: opts.focus || null, index: -1, results: [], finished: false };
+    var st = state || { id: newId(), def: copy(def), day: opts.day, focus: opts.focus || null, index: -1, results: [], finished: false };
     function nextToday(from) {
       for (var i = from; i < st.def.steps.length; i++) if (runsOn(st.def.steps[i], st.day)) return i;
       return -1;
@@ -135,5 +138,5 @@
     return { primary: primary, shown: o.benchmarkDue ? ['bench'] : [], more: more.filter(Boolean) };
   }
 
-  FT.programme = { MIN_MINUTES: MIN_MINUTES, MAX_MINUTES: MAX_MINUTES, homeDefault: homeDefault, homeLayout: homeLayout, DEFAULT: DEFAULT, STEP_TYPES: STEP_TYPES, runner: runner, resume: resume, totalMinutes: totalMinutes, stepsOn: stepsOn, cleanDays: cleanDays, clean: clean, cleanRun: cleanRun };
+  FT.programme = { copy: copy, MIN_MINUTES: MIN_MINUTES, MAX_MINUTES: MAX_MINUTES, homeDefault: homeDefault, homeLayout: homeLayout, DEFAULT: DEFAULT, STEP_TYPES: STEP_TYPES, runner: runner, resume: resume, totalMinutes: totalMinutes, stepsOn: stepsOn, cleanDays: cleanDays, clean: clean, cleanRun: cleanRun };
 })(globalThis.FT);

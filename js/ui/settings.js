@@ -135,7 +135,7 @@
 
   // ---------- daily training ----------
   function editedProgramme(edit) {
-    var def = JSON.parse(JSON.stringify(U.programmeDef()));
+    var def = FT.programme.copy(U.programmeDef());
     edit(def);
     app.settings.programme = def;
     U.saveSettings();
@@ -193,7 +193,7 @@
     var lighter = U.lighterToday();
     if (!lighter && !def.steps.some(function (st) { return st.days; })) return FT.programme.totalMinutes(def) + ' minutes in total.';
     return FT.programme.totalMinutes(U.todaysProgramme(), U.today()) + ' minutes today' + (lighter ? ', a lighter day without ' +
-      FT.programme.LIGHTER_LEAVES_OUT.map(function (type) { return esc(exerciseName(type).toLowerCase()); }).join(' or ') : '') + '.';
+      FT.suggestions.LIGHTER_LEAVES_OUT.map(function (type) { return esc(exerciseName(type).toLowerCase()); }).join(' or ') : '') + '.';
   }
 
   // ---------- suggestions ----------
@@ -211,11 +211,11 @@
     }).join(''));
   }
   function acceptSuggestion(sg) {
-    Object.assign(app.settings, FT.programme.accept(sg, U.programmeDef(), U.today()));
+    Object.assign(app.settings, FT.suggestions.accept(sg, U.programmeDef(), U.today()));
     afterSuggestion(sg.scope === 'today' ? 'Today’s training is lighter.' : 'Your daily training is changed.');
   }
   function dismissSuggestion(sg) {
-    app.settings.dismissedSuggestions = FT.programme.dismiss(app.settings.dismissedSuggestions, sg);
+    app.settings.dismissedSuggestions = FT.suggestions.dismiss(app.settings.dismissedSuggestions, sg);
     afterSuggestion('Dismissed until there is new evidence.');
   }
   // Saved, drawn again, said, and the focus on the next suggestion or the editor.

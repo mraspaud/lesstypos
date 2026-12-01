@@ -141,13 +141,13 @@
   // When a daily-training step runs: "on Mon, Thu" or "every day".
   function schedule(step) { return step.days ? 'on ' + weekdays(step.days) : 'every day'; }
 
-  // The sentence of a daily-training suggestion (FT.programme.suggestions),
+  // The sentence of a daily-training suggestion (FT.suggestions.all),
   // plain text, from its evidence.
   function count(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   var SUGGESTIONS = {
     'bursts-twice-weekly': function (e) {
       return 'Your speed bursts already run ' + fix(e.ratio, 2) + '× your relaxed speed (' + fix(e.burstWpm) + ' against ' + fix(e.relaxedWpm) + ' WPM) at ' +
-        pct(e.burstAccuracy) + ' accuracy (first try): on ' + list(weekdayNames(FT.programme.BURST_DAYS)) + ' only, the other days are ' + e.minutes + ' minutes shorter.';
+        pct(e.burstAccuracy) + ' accuracy (first try): on ' + list(weekdayNames(FT.suggestions.BURST_DAYS)) + ' only, the other days are ' + e.minutes + ' minutes shorter.';
     },
     'more-targeted': function (e) {
       var trained = [e.pairs && count(e.pairs, 'slip pair', 'slip pairs'), e.sequences && count(e.sequences, 'sequence with more errors', 'sequences with more errors')].filter(Boolean);
@@ -160,7 +160,7 @@
         '): its punctuation and capitals are probably part of the reason, and ' + (e.toMinutes - e.minutes) + ' more minutes of prose would practise them.';
     },
     'lighter-day': function (e) {
-      var leftOut = FT.programme.LIGHTER_LEAVES_OUT.map(function (type) { return FT.exercises.name(type).toLowerCase(); });
+      var leftOut = FT.suggestions.LIGHTER_LEAVES_OUT.map(function (type) { return FT.exercises.name(type).toLowerCase(); });
       return 'Your last training took effort ' + fix(e.meanEffort, 1) + ' on average over ' + count(e.rated, 'rated exercise', 'rated exercises') +
         ': a lighter day today would leave out ' + list(leftOut) + ', and your saved training stays as it is.';
     },

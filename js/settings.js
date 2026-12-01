@@ -15,11 +15,11 @@
   function choice(key, v) { return CHOICES[key].indexOf(v) >= 0 ? v : DEFAULTS[key]; }
   function flag(key, v) { return v === undefined || v === null ? DEFAULTS[key] : !!v; }
 
-  // Dismissed suggestions (FT.programme.dismiss): a known rule and a day number each, one per rule.
+  // Dismissed suggestions (FT.suggestions.dismiss): a known rule and a day number each, one per rule.
   function dismissals(list) {
     return (Array.isArray(list) ? list : []).reduce(function (kept, d) {
-      if (!d || FT.programme.SUGGESTION_RULES.indexOf(d.rule) < 0 || !Number.isInteger(d.day)) return kept;
-      return FT.programme.dismiss(kept, d);
+      if (!d || FT.suggestions.RULES.indexOf(d.rule) < 0 || !Number.isInteger(d.day)) return kept;
+      return FT.suggestions.dismiss(kept, d);
     }, []);
   }
 

@@ -17,7 +17,7 @@
     { kind: 'contrast', items: function (o) { return o.contrastPairs.map(function (p) { return { intended: p.expected, typed: p.actual }; }); } },
     { kind: 'errors', items: sequencesWhere(withErrors) },
     { kind: 'checks', items: sequencesWhere(function (t) { return t.due; }) },
-    { kind: 'smoother', items: sequencesWhere(function (t) { return t.state === 'hesitant' && !t.errors && !t.due; }) },
+    { kind: 'smoother', items: sequencesWhere(function (t) { return t.state === 'hesitant' && !t.due; }) },
   ];
 
   // o: { targets (the trainer's), contrastPairs (the trainer's, those in

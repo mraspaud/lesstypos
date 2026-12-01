@@ -16,7 +16,6 @@
   function lastDay(entries) { return entries.reduce(function (a, h) { return Math.max(a, dayOf(h)); }, -Infinity); }
   function stepOf(def, type) { return def.steps.filter(function (s) { return s.type === type; })[0]; }
   function enabledStep(def, type) { var step = stepOf(def, type); return step && step.enabled ? step : null; }
-  function copy(def) { return JSON.parse(JSON.stringify(def)); }
   function recent(history, types) {
     return history.filter(function (h) { return types.indexOf(h.type) >= 0 && FT.history.isComparable(h); }).slice(-RECENT);
   }
@@ -74,12 +73,10 @@
   // prior (as the vocabulary's decision, FT.difficulty), gets PROSE.extra
   // more minutes (design choices: the gap, the probability, the minutes).
   var PROSE = { gap: 0.005, probability: 0.9, extra: 2 };
-  // Key presses and first-try errors of exercises (their history's keyPresses).
+  // Key presses and first-try errors of exercises (FT.progress.sumKeys of their keyPresses).
   function pressCounts(entries) {
-    var n = 0, errors = 0;
-    entries.forEach(function (h) {
-      Object.keys(h.keyPresses || {}).forEach(function (k) { n += h.keyPresses[k][0]; errors += h.keyPresses[k][1]; });
-    });
+    var keys = FT.progress.sumKeys(entries).keys, n = 0, errors = 0;
+    Object.keys(keys).forEach(function (k) { n += keys[k][0]; errors += keys[k][1]; });
     return { n: n, errors: errors, accuracy: n ? 1 - errors / n : null };
   }
   var moreProse = {
@@ -106,7 +103,7 @@
   var LIGHTER = { effort: 4, leftOut: ['bursts', 'targeted'] };
   function leftOutOnALighterDay(step) { return LIGHTER.leftOut.indexOf(step.type) >= 0; }
   function lighter(def) {
-    var light = copy(def);
+    var light = P.copy(def);
     light.steps.filter(leftOutOnALighterDay).forEach(function (s) { s.enabled = false; });
     return light;
   }
@@ -148,7 +145,7 @@
   // definition; def is left as it is), or { lighterDay } for today's run only.
   function accept(s, def, today) {
     if (s.scope === 'today') return { lighterDay: today };
-    var changed = copy(def);
+    var changed = P.copy(def);
     ruleOf(s).change(changed);
     return { programme: changed };
   }
@@ -161,6 +158,6 @@
     return list.filter(function (s) { return !dismissed.some(function (d) { return d.rule === s.rule && d.day === s.day; }); });
   }
 
-  Object.assign(P, { BURST_DAYS: BURSTS.days, LIGHTER_LEAVES_OUT: LIGHTER.leftOut, lighter: lighter, suggestions: suggestions, accept: accept, dismiss: dismiss, pending: pending,
-    SUGGESTION_RULES: RULES.map(function (r) { return r.rule; }) });
+  FT.suggestions = { BURST_DAYS: BURSTS.days, LIGHTER_LEAVES_OUT: LIGHTER.leftOut, lighter: lighter, all: suggestions, accept: accept, dismiss: dismiss, pending: pending,
+    RULES: RULES.map(function (r) { return r.rule; }) };
 })(globalThis.FT);

@@ -8,7 +8,7 @@ const { load, plain } = require('./helpers/load');
 // until a suggestion is accepted: bursts on 2 days a week, more targeted
 // time, more prose, and a lighter day after a demanding training.
 const FT = load();
-const P = FT.programme;
+const P = FT.programme, S = FT.suggestions;
 
 const TODAY = 20000;
 const at = (day, minute = 0) => new Date(1970, 0, 1 + day, 10, minute).getTime();
@@ -27,7 +27,7 @@ const programme = (change) => {
 };
 const stepOf = (def, type) => def.steps.find((s) => s.type === type);
 const quiet = { targets: [], contrastPairs: [], lighterDay: null };
-const suggest = (history, o = {}) => plain(P.suggestions(history, Object.assign({}, quiet, o.state), o.def || programme(), o.today || TODAY));
+const suggest = (history, o = {}) => plain(S.all(history, Object.assign({}, quiet, o.state), o.def || programme(), o.today || TODAY));
 const rule = (history, name, o) => suggest(history, o).find((s) => s.rule === name);
 
 // ---------- bursts 2 days a week ----------
@@ -43,7 +43,7 @@ test('bursts 1.15 times relaxed speed or more, at 95% accuracy or more, suggest 
   assert.equal(s.evidence.ratio.toFixed(2), '1.15');
   assert.match(s.text, /1\.15×/);
   assert.match(s.text, /on Mon and Thu only, the other days are 3 minutes shorter/);
-  const def = P.accept(s, programme(), TODAY).programme;
+  const def = S.accept(s, programme(), TODAY).programme;
   assert.deepEqual(plain(stepOf(def, 'bursts').days), [1, 4]);
 });
 
@@ -76,7 +76,7 @@ test('slip pairs or sequences with more errors in training, with targeted practi
   for (const state of [{ contrastPairs: [tdPair] }, { targets: [weakTarget] }]) {
     const s = rule(twoExercises, 'more-targeted', { state });
     assert.ok(s, JSON.stringify(state));
-    const def = P.accept(s, programme(), TODAY).programme;
+    const def = S.accept(s, programme(), TODAY).programme;
     assert.deepEqual([stepOf(def, 'targeted').minutes, stepOf(def, 'relaxed').minutes], [5, 3]);
   }
   const s = rule(twoExercises, 'more-targeted', { state: { contrastPairs: [tdPair], targets: [weakTarget, slowTarget] } });
@@ -86,7 +86,7 @@ test('slip pairs or sequences with more errors in training, with targeted practi
 test('relaxed practice never drops under 3 minutes for it', () => {
   const s = rule(twoExercises, 'more-targeted', { state: { targets: [weakTarget] }, def: programme((d) => { stepOf(d, 'relaxed').minutes = 4; }) });
   assert.equal(s.evidence.fromRelaxed, 1);
-  const def = P.accept(s, programme((d) => { stepOf(d, 'relaxed').minutes = 4; }), TODAY).programme;
+  const def = S.accept(s, programme((d) => { stepOf(d, 'relaxed').minutes = 4; }), TODAY).programme;
   assert.deepEqual([stepOf(def, 'targeted').minutes, stepOf(def, 'relaxed').minutes], [5, 3]);
 });
 
@@ -106,7 +106,7 @@ test('prose credibly less accurate than the word exercises by at least half a po
   assert.equal(s.evidence.proseAccuracy, 0.97);
   assert.equal(s.evidence.wordAccuracy, 0.985);
   assert.match(s.text, /punctuation and capitals/);
-  assert.equal(stepOf(P.accept(s, programme(), TODAY).programme, 'prose').minutes, 9);
+  assert.equal(stepOf(S.accept(s, programme(), TODAY).programme, 'prose').minutes, 9);
 });
 
 test('a gap under half a point, or one the evidence does not make credible, suggests nothing', () => {
@@ -129,9 +129,9 @@ test('a last training rated 4 or more on average suggests a lighter day: today o
   assert.equal(s.scope, 'today');
   assert.deepEqual(s.evidence, { rated: 3, meanEffort: 4 });
   const before = programme();
-  assert.deepEqual(plain(P.accept(s, before, TODAY)), { lighterDay: TODAY });
+  assert.deepEqual(plain(S.accept(s, before, TODAY)), { lighterDay: TODAY });
   assert.deepEqual(before, programme(), 'the saved programme is untouched');
-  assert.deepEqual(plain(P.lighter(before).steps.filter((st) => st.enabled).map((st) => st.type)), ['warmup', 'relaxed', 'prose']);
+  assert.deepEqual(plain(S.lighter(before).steps.filter((st) => st.enabled).map((st) => st.type)), ['warmup', 'relaxed', 'prose']);
 });
 
 test('a last training under 4, unrated, already trained today or already lighter today: no lighter day', () => {
@@ -147,12 +147,12 @@ test('a dismissed suggestion stays hidden until new evidence arrives', () => {
   const history = burstsAt(52);
   const s = rule(history, 'bursts-twice-weekly');
   assert.equal(s.day, TODAY - 1);
-  const dismissed = P.dismiss([], s);
+  const dismissed = S.dismiss([], s);
   assert.deepEqual(plain(dismissed), [{ rule: 'bursts-twice-weekly', day: TODAY - 1 }]);
-  assert.equal(P.pending(suggest(history), dismissed).length, 0);
+  assert.equal(S.pending(suggest(history), dismissed).length, 0);
   const later = history.concat(entry('bursts', { day: TODAY, wpm: 70 }));
-  assert.equal(P.pending(suggest(later), dismissed).length, 1);
-  assert.deepEqual(plain(P.dismiss(dismissed, rule(later, 'bursts-twice-weekly'))), [{ rule: 'bursts-twice-weekly', day: TODAY }]);
+  assert.equal(S.pending(suggest(later), dismissed).length, 1);
+  assert.deepEqual(plain(S.dismiss(dismissed, rule(later, 'bursts-twice-weekly'))), [{ rule: 'bursts-twice-weekly', day: TODAY }]);
 });
 
 // ---------- nothing by itself ----------
@@ -164,6 +164,6 @@ test('suggesting changes nothing: the same evidence gives the same suggestions, 
   assert.deepEqual(first.map((s) => s.rule), ['bursts-twice-weekly', 'more-targeted', 'more-prose', 'lighter-day']);
   assert.deepEqual(suggest(history, { def, state }), first);
   assert.equal(JSON.stringify([history, def, state]), before);
-  P.accept(first[0], def, TODAY);
+  S.accept(first[0], def, TODAY);
   assert.equal(JSON.stringify(def), JSON.stringify(programme()), 'accepting returns a new programme');
 });

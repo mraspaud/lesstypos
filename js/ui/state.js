@@ -36,15 +36,15 @@
   function today() { return FT.days.number(Date.now()); }
   // The daily training as today's run takes it: lighter when that was accepted for today.
   function lighterToday() { return app.settings.lighterDay === today(); }
-  function todaysProgramme() { return lighterToday() ? FT.programme.lighter(programmeDef()) : programmeDef(); }
+  function todaysProgramme() { return lighterToday() ? FT.suggestions.lighter(programmeDef()) : programmeDef(); }
   // What the training stands on now: the trainer's targets and contrast pairs, and a lighter day.
   function trainingState() { return { targets: app.trainer.targets(), contrastPairs: app.trainer.contrastPairs(), lighterDay: app.settings.lighterDay }; }
   // What the training works on first now (FT.focus.today), or null.
   function todaysFocus(state) { return FT.focus.today(state || trainingState()); }
-  // The suggestions for the daily training not dismissed (FT.programme.suggestions).
+  // The suggestions for the daily training not dismissed (FT.suggestions.all).
   function pendingSuggestions(state) {
-    var all = FT.programme.suggestions(app.trainer.history(), state || trainingState(), programmeDef(), today());
-    return FT.programme.pending(all, app.settings.dismissedSuggestions);
+    var all = FT.suggestions.all(app.trainer.history(), state || trainingState(), programmeDef(), today());
+    return FT.suggestions.pending(all, app.settings.dismissedSuggestions);
   }
   function saveSettings() {
     applySettings();
