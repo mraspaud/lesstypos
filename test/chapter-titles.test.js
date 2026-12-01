@@ -96,6 +96,13 @@ test('a chapter that opens with only part of its title still has the title typed
   assert.deepEqual(shown(prose({ ...text, pos: 2 }, 2).words), ['#The', '#Pool', '#of', '#Tears¶', 'The', 'pool']);
 });
 
+test('a title with no words to type gives no heading, and the chapter before still ends with Enter', () => {
+  for (const title of ['', '* * *', '—', '…']) {
+    const text = chaptered([['Day', 'One day.'], [title, 'Then night.']]);
+    assert.deepEqual(shown(prose(text, 4).words).slice(2), ['day.¶', 'Then', 'night.'], JSON.stringify(title));
+  }
+});
+
 test('a title is split into words as the book is, its punctuation kept and lone dashes dropped', () => {
   assert.deepEqual(plain(FT.books.titleWords('CHAPTER I. Down the Rabbit-Hole')), ['CHAPTER', 'I.', 'Down', 'the', 'Rabbit-Hole']);
   assert.deepEqual(plain(FT.books.titleWords('Book II — The Return…')), ['Book', 'II', 'The', 'Return...']);
