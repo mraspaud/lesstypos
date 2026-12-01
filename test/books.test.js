@@ -127,6 +127,12 @@ test('letters without an ASCII equivalent are spelled out, marks without letters
   assert.deepEqual(words, ['Caesar', 'and', 'OEdipus', 'met', 'a', 'Fräulein', 'at', 'the', 'café.']);
 });
 
+test('characters nobody can type, soft hyphens and zero-width ones, are left out', () => {
+  const words = plain(FT.books.fromText('co­operate wo​rd zero‌‍width jo⁠in ​ and﻿').chapters[0].words);
+  assert.deepEqual(words, ['cooperate', 'word', 'zerowidth', 'join', 'and']);
+  assert.deepEqual(plain(FT.books.titleWords('Chap­ter ​One')), ['Chapter', 'One']);
+});
+
 test('a book is stored as words with chapter starts', () => {
   const stored = FT.books.toText({ title: 'T', chapters: [{ title: 'A', words: ['a', 'b'] }, { title: 'B', words: ['c'] }], start: 1 }, 'id1');
   assert.deepEqual(plain(stored.words), ['a', 'b', 'c']);

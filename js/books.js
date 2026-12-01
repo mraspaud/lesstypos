@@ -10,9 +10,12 @@
   // Design choice: equivalence is per character (FT.text.equivalence), so letters
   // whose ASCII form is two letters are spelled out, as … becomes ... .
   var SPELLED = { 'æ': 'ae', 'Æ': 'AE', 'œ': 'oe', 'Œ': 'OE', 'ß': 'ss', '½': '1/2', '¼': '1/4', '¾': '3/4' };
+  // Emphasis marks of plain-text books, and invisible characters no key types:
+  // the soft hyphen and the zero-width ones.
+  var UNTYPEABLE = /[_{}­​-‍⁠﻿]/g;
   function cleanWord(w) {
     if (/^\[[\w*]{1,3}\]$/.test(w)) return ''; // a footnote marker
-    w = w.replace(/[_{}]/g, '').replace(/[æÆœŒß½¼¾]/g, function (c) { return SPELLED[c]; });
+    w = w.replace(UNTYPEABLE, '').replace(/[æÆœŒß½¼¾]/g, function (c) { return SPELLED[c]; });
     return /[\p{L}\p{N}]/u.test(w) ? w : '';
   }
   // Design choice: a paragraph opening with a word in capitals followed by a
