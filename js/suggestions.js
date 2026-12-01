@@ -67,7 +67,38 @@
     },
   };
 
-  var RULES = [burstsTwiceWeekly, moreTargeted];
+  // More prose: prose credibly less accurate (first try, per key press) than
+  // the word exercises (relaxed practice and the warm-up), by at least
+  // PROSE.gap, P > PROSE.probability under beta posteriors with a uniform
+  // prior (as the vocabulary's decision, FT.difficulty), gets PROSE.extra
+  // more minutes (design choices: the gap, the probability, the minutes).
+  var PROSE = { gap: 0.005, probability: 0.9, extra: 2 };
+  // Key presses and first-try errors of exercises (their history's keyPresses).
+  function pressCounts(entries) {
+    var n = 0, errors = 0;
+    entries.forEach(function (h) {
+      Object.keys(h.keyPresses || {}).forEach(function (k) { n += h.keyPresses[k][0]; errors += h.keyPresses[k][1]; });
+    });
+    return { n: n, errors: errors, accuracy: n ? 1 - errors / n : null };
+  }
+  var moreProse = {
+    rule: 'more-prose', scope: 'programme',
+    evidence: function (history, state, def) {
+      var step = stepOf(def, 'prose');
+      if (!step || !step.enabled || step.minutes + PROSE.extra > P.MAX_MINUTES) return null;
+      var prose = recent(history, ['prose']), words = recent(history, ['relaxed', 'warmup']);
+      if (prose.length < AT_LEAST || words.length < AT_LEAST) return null;
+      var p = pressCounts(prose), w = pressCounts(words);
+      if (!p.n || !w.n) return null;
+      var probability = FT.stats.betaDifferenceAbove(1 + w.n - w.errors, 1 + w.errors, 1 + p.n - p.errors, 1 + p.errors, PROSE.gap);
+      if (!(probability > PROSE.probability)) return null;
+      return { day: lastDay(prose.concat(words)), evidence: { prose: prose.length, words: words.length, proseAccuracy: p.accuracy, wordAccuracy: w.accuracy,
+        probability: probability, minutes: step.minutes, toMinutes: step.minutes + PROSE.extra } };
+    },
+    change: function (def) { stepOf(def, 'prose').minutes += PROSE.extra; },
+  };
+
+  var RULES = [burstsTwiceWeekly, moreTargeted, moreProse];
 
   // history: the trainer's; state: { targets, contrastPairs, lighterDay };
   // def: the saved daily training; today: a day number. Returns the

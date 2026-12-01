@@ -95,6 +95,32 @@ test('only slower sequences, or targeted practice of 5 minutes already, suggest 
   assert.equal(rule(some, 'more-targeted', { state: { targets: [weakTarget] }, def: programme((d) => { stepOf(d, 'targeted').minutes = 5; }) }), undefined);
 });
 
+// ---------- more prose ----------
+// errors per 10,000 key presses, in prose and in the word exercises.
+const proseAgainstWords = (proseErrors, wordErrors, presses = 10000, n = 5) =>
+  many(n, 'relaxed', { keys: [presses, wordErrors] }).concat(many(n, 'prose', { keys: [presses, proseErrors] }));
+
+test('prose credibly less accurate than the word exercises by at least half a point suggests 2 more minutes of prose', () => {
+  const s = rule(proseAgainstWords(300, 150), 'more-prose');
+  assert.ok(s.evidence.probability > 0.9);
+  assert.equal(s.evidence.proseAccuracy, 0.97);
+  assert.equal(s.evidence.wordAccuracy, 0.985);
+  assert.match(s.text, /punctuation and capitals/);
+  assert.equal(stepOf(P.accept(s, programme(), TODAY).programme, 'prose').minutes, 9);
+});
+
+test('a gap under half a point, or one the evidence does not make credible, suggests nothing', () => {
+  assert.equal(rule(proseAgainstWords(190, 150), 'more-prose'), undefined);         // 0.4 points
+  assert.equal(rule(proseAgainstWords(2, 1, 50), 'more-prose'), undefined);           // 2 points on few presses
+  assert.ok(rule(proseAgainstWords(260, 150), 'more-prose'), '1.1 points on many presses');
+});
+
+test('it takes 3 prose and 3 word exercises (relaxed or warm-up), the last 5 of each', () => {
+  assert.equal(rule(proseAgainstWords(300, 150, 10000, 2), 'more-prose'), undefined);
+  const warmups = many(3, 'warmup', { keys: [10000, 150] }).concat(many(3, 'prose', { keys: [10000, 300] }));
+  assert.equal(rule(warmups, 'more-prose').evidence.words, 3);
+});
+
 // ---------- dismissing ----------
 test('a dismissed suggestion stays hidden until new evidence arrives', () => {
   const history = burstsAt(52);

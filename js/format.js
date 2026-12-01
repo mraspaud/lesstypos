@@ -152,6 +152,10 @@
     return list(trained) + (one ? ' is' : ' are') + ' in training, with ' + e.minutes + ' minutes of targeted practice: ' + e.toMinutes + ' minutes' +
       (e.fromRelaxed ? ', ' + e.fromRelaxed + ' of them from relaxed practice,' : '') + ' would give ' + (one ? 'it' : 'them') + ' more practice.';
   };
+  SUGGESTIONS['more-prose'] = function (e) {
+    return 'Prose has ' + pct(e.proseAccuracy) + ' accuracy (first try) against ' + pct(e.wordAccuracy) + ' in the word exercises, credibly lower (probability ' + pct(e.probability, 0) +
+      '): its punctuation and capitals are probably part of the reason, and ' + (e.toMinutes - e.minutes) + ' more minutes of prose would practise them.';
+  };
   function suggestion(s) { return SUGGESTIONS[s.rule](s.evidence); }
 
   // When an exercise started: its day and time, short.
