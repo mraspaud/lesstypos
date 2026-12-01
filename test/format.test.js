@@ -146,3 +146,8 @@ test('the daily training’s minutes: in total, or today’s, and what a lighter
   assert.equal(FT.fmt.programmeMinutes({ minutes: 17, today: true }), '17 minutes today.');
   assert.equal(FT.fmt.programmeMinutes({ minutes: 14, today: true, leftOut: ['bursts', 'targeted'] }), '14 minutes today, a lighter day without speed bursts or targeted practice.');
 });
+
+test('Train counts the suggestions in the singular and the plural', () => {
+  assert.equal(FT.fmt.suggestionCount(1), '1 suggestion for your daily training');
+  assert.equal(FT.fmt.suggestionCount(2), '2 suggestions for your daily training');
+});

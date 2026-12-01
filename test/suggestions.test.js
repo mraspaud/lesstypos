@@ -58,6 +58,11 @@ test('bursts under 1.15 times relaxed speed, or under 95% accuracy, keep their e
   assert.ok(rule(burstsAt(52, 0.95), 'bursts-twice-weekly'));
 });
 
+test('the bursts’ accuracy is their median: one or two rough exercises do not hold the suggestion back', () => {
+  const rough = many(5, 'relaxed', { wpm: 40 }).concat([0.97, 0.97, 0.97, 0.8, 0.8].map((a) => entry('bursts', { wpm: 52, firstAttemptAccuracy: a })));
+  assert.equal(rule(rough, 'bursts-twice-weekly').evidence.burstAccuracy, 0.97);
+});
+
 test('it takes 3 burst and 3 relaxed exercises among the last 5 of each', () => {
   assert.ok(rule(burstsAt(52, 0.97, [3, 3]), 'bursts-twice-weekly'));
   assert.equal(rule(burstsAt(52, 0.97, [2, 5]), 'bursts-twice-weekly'), undefined);
@@ -93,6 +98,15 @@ test('relaxed practice never drops under 3 minutes for it', () => {
   assert.equal(s.evidence.fromRelaxed, 1);
   const def = accepted('more-targeted', twoExercises, { state: { targets: [weakTarget] }, def: programme((d) => { stepOf(d, 'relaxed').minutes = 4; }) }).programme;
   assert.deepEqual([stepOf(def, 'targeted').minutes, stepOf(def, 'relaxed').minutes], [5, 3]);
+});
+
+test('the targeted sentence counts in the singular and the plural', () => {
+  const one = rule(twoExercises, 'more-targeted', { state: { targets: [weakTarget] } }).text;
+  assert.match(one, /^1 sequence with more errors is in training, with 3 minutes of targeted practice: 5 minutes, 2 of them from relaxed practice, would give it more practice\.$/);
+  const two = rule(twoExercises, 'more-targeted', { state: { targets: [weakTarget], contrastPairs: [tdPair, { expected: 'l', actual: 'n' }] } }).text;
+  assert.match(two, /^2 slip pairs and 1 sequence with more errors are in training, .* would give them more practice\.$/);
+  const noneFromRelaxed = rule(twoExercises, 'more-targeted', { state: { targets: [weakTarget, Object.assign({}, weakTarget, { key: 'oun' })] }, def: programme((d) => { stepOf(d, 'relaxed').minutes = 3; }) }).text;
+  assert.match(noneFromRelaxed, /^2 sequences with more errors are in training, with 3 minutes of targeted practice: 5 minutes would give them more practice\.$/);
 });
 
 test('only slower sequences, or targeted practice of 5 minutes already, suggest nothing', () => {
@@ -146,6 +160,8 @@ test('prose’s capitals and punctuation are named only when their presses cost 
   assert.equal(unnamed.evidence.capitalsAndPunctuation, false);
   assert.match(unnamed.text, /: 2 more minutes of prose would give it more practice\.$/);
   assert.doesNotMatch(unnamed.text, /capitals/);
+  const twoWithCapitals = relaxedAt().concat(proseAt(0.015, 3, { e: [1000, 15] }), proseAt(0.015, 2, worse));
+  assert.equal(rule(twoWithCapitals, 'more-prose').evidence.capitalsAndPunctuation, false, 'it takes 3 prose exercises with them');
 });
 
 test('an accuracy just under 100% is shown as over 99.9%, never 100%', () => {
@@ -161,7 +177,8 @@ test('a last training rated 4 or more on average suggests a lighter day: today o
   const s = rule(lastTraining([4, 5, 3, null]), 'lighter-day');
   assert.equal(s.scope, 'today');
   assert.deepEqual(s.evidence, { rated: 3, meanEffort: 4, leftOut: ['bursts', 'targeted'] });
-  assert.match(s.text, /leave out speed bursts and targeted practice/);
+  assert.match(s.text, /^Your last training took effort 4\.0 on average over 3 rated exercises: a lighter day today would leave out speed bursts and targeted practice/);
+  assert.match(rule(lastTraining([4]), 'lighter-day').text, /over 1 rated exercise:/);
   const before = programme();
   assert.deepEqual(accepted('lighter-day', lastTraining([4, 5, 3, null]), { def: before }), { lighterDay: TODAY });
   assert.deepEqual(before, programme(), 'the saved programme is untouched');
@@ -174,7 +191,7 @@ test('a last training under 4, unrated, already trained today or already lighter
   assert.equal(rule(lastTraining([5, 5]).concat(lastTraining([2], TODAY)), 'lighter-day'), undefined);
   assert.equal(rule(lastTraining([5, 5]), 'lighter-day', { state: { lighterDay: TODAY } }), undefined);
   assert.equal(rule(lastTraining([5, 5]).concat(entry('relaxed', { effort: 1 })), 'lighter-day').evidence.meanEffort, 5, 'exercises outside a training do not count');
-  assert.equal(rule(lastTraining([5, 5], TODAY - 2).concat(lastTraining([2, 2], TODAY - 1)), 'lighter-day'), undefined, 'only the last training counts');
+  assert.equal(rule(lastTraining([5, 5, 5, 5], TODAY - 2).concat(lastTraining([3, 3], TODAY - 1)), 'lighter-day'), undefined, 'only the last training counts');
 });
 
 test('a lighter day is suggested only the day after a training or the day after that (design choice)', () => {

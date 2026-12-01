@@ -77,7 +77,7 @@
       wayList(layout.shown, ways) +
       H.disclosure('More ' + U.shortcut({ key: 'm', label: 'More ways to train', act: toggleMore }), wayList(layout.more, ways), { id: 'more' }) +
       '</section>' +
-      (suggested ? '<p class="suggestline" id="suggestline"><a href="#settings/training">' + suggested + ' suggestion' + (suggested === 1 ? '' : 's') + ' for your daily training</a></p>' : '') +
+      (suggested ? '<p class="suggestline" id="suggestline"><a href="#settings/training">' + FT.fmt.suggestionCount(suggested) + '</a></p>' : '') +
       '<p class="statusline muted num">' + Math.round(d.frontier).toLocaleString('en-US') + ' common words in use' + (d.manual ? ' (fixed)' : '') +
       ' · <a href="#insights/focus">' + targets.length + ' in the focus list</a>' +
       (last ? ' · last relaxed ' + fix(last.wpm) + ' WPM, ' + pct(last.firstAttemptAccuracy) : '') + '</p>';
