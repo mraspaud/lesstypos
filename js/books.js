@@ -34,16 +34,19 @@
   function wordsOf(paragraphs, keep) {
     var words = [], breaks = [];
     paragraphs.forEach(function (p) {
-      var text = softenOpening(p, keep).replace(/(\d)([½¼¾])/g, '$1 $2');
-      var got = FT.text.prepare(text).map(cleanWord).filter(Boolean);
+      var got = paragraphWords(softenOpening(p, keep));
       if (!got.length) return;
       words.push.apply(words, got);
       breaks.push(words.length - 1);
     });
     return { words: words, breaks: breaks };
   }
-  // A chapter title's words, split and cleaned as the book's words are.
-  function titleWords(title) { return FT.text.prepare(title).map(cleanWord).filter(Boolean); }
+  // A paragraph's words to type, split and cleaned.
+  function paragraphWords(paragraph) {
+    return FT.text.prepare(paragraph.replace(/(\d)([½¼¾])/g, '$1 $2')).map(cleanWord).filter(Boolean);
+  }
+  // A chapter title's words, as the same line in the book gives them.
+  function titleWords(title) { return paragraphWords(title); }
 
   function book(title, author, chapters) {
     var split = chapters.map(function (c) { return { title: c.title, paragraphs: c.text.split(/\n\s*\n/) }; });

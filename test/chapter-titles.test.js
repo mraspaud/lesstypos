@@ -57,6 +57,12 @@ test('a title is split into words as the book is, its punctuation kept and lone 
   assert.deepEqual(plain(FT.books.titleWords('I—The Æsir')), ['I—The', 'AEsir']);
 });
 
+test('a title gives the very words the same line gives in the book', () => {
+  for (const line of ['Chapter 3½', 'A Return — at 2¼ o’clock…', 'The [1] _café_ of Œdipus']) {
+    assert.deepEqual(plain(FT.books.titleWords(line)), plain(FT.books.fromText(line).chapters[0].words), line);
+  }
+});
+
 // Functionality: title words are not words of the text, so the reading
 // place counts and matches only the text's own words.
 const LONG = chaptered([['CHAPTER I. Down the Rabbit-Hole', 'one two three four five six seven eight'], ['CHAPTER II. The Pool', 'nine ten eleven twelve thirteen fourteen']]);
