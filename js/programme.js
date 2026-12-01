@@ -1,6 +1,7 @@
-// Training programmes: an ordered list of exercises with durations. The runner
-// walks the enabled steps, supports skip / repeat / finish early, and can be
-// saved and resumed on the same day.
+// Training programmes: an ordered list of exercises with durations, each
+// every day or on some local weekdays. The runner walks the steps enabled for
+// its day, supports skip / repeat / finish early, and can be saved and
+// resumed on the same day. Suggestions for it: js/suggestions.js.
 (function (FT) {
   'use strict';
   var DEFAULT = { name: 'Daily training', steps: [
