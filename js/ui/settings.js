@@ -139,6 +139,7 @@
     edit(def);
     app.settings.programme = def;
     U.saveSettings();
+    renderSuggestions();
     renderProgEdit();
   }
   function changeStep(input) {
@@ -167,7 +168,7 @@
     var j = i + d, same = document.getElementById((d > 0 ? 'down-' : 'up-') + j), other = document.getElementById((d > 0 ? 'up-' : 'down-') + j);
     (same && !same.disabled ? same : other).focus();
   }
-  function restoreDefault() { app.settings.programme = null; U.saveSettings(); renderProgEdit(); }
+  function restoreDefault() { app.settings.programme = null; U.saveSettings(); renderSuggestions(); renderProgEdit(); }
   function renderProgEdit() {
     var el = document.getElementById('progedit'), def = U.programmeDef();
     if (!el) return;
@@ -210,9 +211,11 @@
         U.button('Dismiss', function () { dismissSuggestion(sg); }, null, 'dismiss-' + sg.rule) + '</div></div>';
     }).join(''));
   }
+  // Accepted on the programme as it is now: a suggestion that no longer holds changes nothing.
   function acceptSuggestion(sg) {
-    Object.assign(app.settings, FT.suggestions.accept(sg, U.programmeDef(), U.today()));
-    afterSuggestion(sg.scope === 'today' ? 'Today’s training is lighter.' : 'Your daily training is changed.');
+    var change = FT.suggestions.accept(sg.rule, U.suggestionInputs());
+    if (change) Object.assign(app.settings, change);
+    afterSuggestion(!change ? 'That suggestion no longer applies.' : sg.scope === 'today' ? 'Today’s training is lighter.' : 'Your daily training is changed.');
   }
   function dismissSuggestion(sg) {
     app.settings.dismissedSuggestions = FT.suggestions.dismiss(app.settings.dismissedSuggestions, sg);

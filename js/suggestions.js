@@ -15,6 +15,12 @@
   function dayOf(h) { return FT.days.number(h.startedAt); }
   function lastDay(entries) { return entries.reduce(function (a, h) { return Math.max(a, dayOf(h)); }, -Infinity); }
   function stepOf(def, type) { return def.steps.filter(function (s) { return s.type === type; })[0]; }
+  // The settings change of a programme edited by edit, on a copy.
+  function changed(def, edit) {
+    var copy = P.copy(def);
+    edit(copy);
+    return { programme: copy };
+  }
   function enabledStep(def, type) { var step = stepOf(def, type); return step && step.enabled ? step : null; }
   function recent(history, types) {
     return history.filter(function (h) { return types.indexOf(h.type) >= 0 && FT.history.isComparable(h); }).slice(-RECENT);
@@ -29,8 +35,8 @@
   var BURSTS = { above: 1.15, accuracy: FT.bursts.MIN_ACC, days: [1, 4] };
   var burstsTwiceWeekly = {
     rule: 'bursts-twice-weekly', scope: 'programme',
-    find: function (history, state, def) {
-      var step = enabledStep(def, 'bursts');
+    find: function (o) {
+      var step = enabledStep(o.def, 'bursts'), history = o.history;
       if (!step || step.days) return null;
       var bursts = recent(history, ['bursts']), relaxed = recent(history, ['relaxed']);
       if (bursts.length < AT_LEAST || relaxed.length < AT_LEAST) return null;
@@ -39,7 +45,7 @@
       return { day: lastDay(bursts.concat(relaxed)), evidence: { bursts: bursts.length, relaxed: relaxed.length, burstWpm: burstWpm, relaxedWpm: relaxedWpm,
         ratio: burstWpm / relaxedWpm, burstAccuracy: burstAccuracy, minutes: step.minutes } };
     },
-    change: function (def) { stepOf(def, 'bursts').days = BURSTS.days.slice(); },
+    accept: function (o) { return changed(o.def, function (def) { stepOf(def, 'bursts').days = BURSTS.days.slice(); }); },
   };
 
   // More targeted time: slip pairs or sequences with more errors in
@@ -53,17 +59,19 @@
   }
   var moreTargeted = {
     rule: 'more-targeted', scope: 'programme',
-    find: function (history, state, def) {
-      var step = enabledStep(def, 'targeted');
-      var pairs = state.contrastPairs.length, sequences = state.targets.filter(FT.focus.withErrors).length;
+    find: function (o) {
+      var step = enabledStep(o.def, 'targeted'), history = o.history;
+      var pairs = o.state.contrastPairs.length, sequences = o.state.targets.filter(FT.focus.withErrors).length;
       if (!history.length || !step || step.minutes >= TARGETED.minutes || !(pairs || sequences)) return null;
       return { day: lastDay(history), evidence: { pairs: pairs, sequences: sequences, minutes: step.minutes, toMinutes: TARGETED.minutes,
-        fromRelaxed: fromRelaxed(def, TARGETED.minutes - step.minutes) } };
+        fromRelaxed: fromRelaxed(o.def, TARGETED.minutes - step.minutes) } };
     },
-    change: function (def) {
-      var step = stepOf(def, 'targeted'), taken = fromRelaxed(def, TARGETED.minutes - step.minutes);
-      if (taken) stepOf(def, 'relaxed').minutes -= taken;
-      step.minutes = TARGETED.minutes;
+    accept: function (o, found) {
+      return changed(o.def, function (def) {
+        var step = stepOf(def, 'targeted');
+        if (found.evidence.fromRelaxed) stepOf(def, 'relaxed').minutes -= found.evidence.fromRelaxed;
+        step.minutes = Math.max(step.minutes, TARGETED.minutes);
+      });
     },
   };
 
@@ -81,8 +89,8 @@
   }
   var moreProse = {
     rule: 'more-prose', scope: 'programme',
-    find: function (history, state, def) {
-      var step = enabledStep(def, 'prose');
+    find: function (o) {
+      var step = enabledStep(o.def, 'prose'), history = o.history;
       if (!step || step.minutes + PROSE.extra > P.MAX_MINUTES) return null;
       var prose = recent(history, ['prose']), words = recent(history, ['relaxed', 'warmup']);
       if (prose.length < AT_LEAST || words.length < AT_LEAST) return null;
@@ -93,7 +101,9 @@
       return { day: lastDay(prose.concat(words)), evidence: { prose: prose.length, words: words.length, proseAccuracy: p.accuracy, wordAccuracy: w.accuracy,
         probability: probability, minutes: step.minutes, toMinutes: step.minutes + PROSE.extra } };
     },
-    change: function (def) { stepOf(def, 'prose').minutes += PROSE.extra; },
+    accept: function (o) {
+      return changed(o.def, function (def) { var step = stepOf(def, 'prose'); step.minutes = Math.min(P.MAX_MINUTES, step.minutes + PROSE.extra); });
+    },
   };
 
   // A lighter day: after a training whose rated exercises took effort
@@ -114,8 +124,9 @@
   }
   var lighterDay = {
     rule: 'lighter-day', scope: 'today',
-    find: function (history, state, def, today) {
-      if (state.lighterDay === today || FT.history.trainedOn(history, today)) return null;
+    find: function (o) {
+      var history = o.history, today = o.today, def = o.def;
+      if (o.state.lighterDay === today || FT.history.trainedOn(history, today)) return null;
       var lightens = P.stepsOn(def, today).some(leftOutOnALighterDay);
       var training = lastTraining(history), rated = training.filter(function (h) { return h.effort != null; });
       if (!lightens || !rated.length) return null;
@@ -123,31 +134,32 @@
       if (meanEffort < LIGHTER.effort) return null;
       return { day: lastDay(training), evidence: { rated: rated.length, meanEffort: meanEffort } };
     },
+    accept: function (o) { return { lighterDay: o.today }; },
   };
 
   var RULES = [burstsTwiceWeekly, moreTargeted, moreProse, lighterDay];
 
-  // history: the trainer's; state: { targets, contrastPairs, lighterDay };
-  // def: the saved daily training; today: a day number. Returns the
-  // suggestions that apply, in the rules' order: { rule, scope ('programme'
-  // or 'today'), day (of the newest evidence), evidence, text }.
-  function suggestions(history, state, def, today) {
+  // o: { history (the trainer's), state ({ targets, contrastPairs,
+  // lighterDay }), def (the saved daily training), today (a day number) }.
+  // Returns the suggestions that apply, in the rules' order: { rule, scope
+  // ('programme' or 'today'), day (of the newest evidence), evidence, text }.
+  function all(o) {
     return RULES.map(function (r) {
-      var found = r.find(history, state, def, today);
+      var found = r.find(o);
       if (!found) return null;
       var s = { rule: r.rule, scope: r.scope, day: found.day, evidence: found.evidence };
       s.text = FT.fmt.suggestion(s);
       return s;
     }).filter(Boolean);
   }
-  function ruleOf(s) { return RULES.filter(function (r) { return r.rule === s.rule; })[0]; }
-  // What accepting s on today changes in the settings: { programme } (a new
-  // definition; def is left as it is), or { lighterDay } for today's run only.
-  function accept(s, def, today) {
-    if (s.scope === 'today') return { lighterDay: today };
-    var changed = P.copy(def);
-    ruleOf(s).change(changed);
-    return { programme: changed };
+  function ruleNamed(name) { return RULES.filter(function (r) { return r.rule === name; })[0]; }
+  // What accepting the rule named changes in the settings now: { programme }
+  // (a new definition; o.def is left as it is) or { lighterDay } (today's run
+  // only); null when the rule no longer holds, e.g. on a programme edited
+  // since the suggestion was shown.
+  function accept(name, o) {
+    var r = ruleNamed(name), found = r && r.find(o);
+    return found ? r.accept(o, found) : null;
   }
   // Dismissals ([{ rule, day }], settings.dismissedSuggestions) with s dismissed: one per rule, its latest.
   function dismiss(dismissed, s) {
@@ -158,6 +170,6 @@
     return list.filter(function (s) { return !dismissed.some(function (d) { return d.rule === s.rule && d.day === s.day; }); });
   }
 
-  FT.suggestions = { BURST_DAYS: BURSTS.days, LIGHTER_LEAVES_OUT: LIGHTER.leftOut, lighter: lighter, all: suggestions, accept: accept, dismiss: dismiss, pending: pending,
+  FT.suggestions = { BURST_DAYS: BURSTS.days, LIGHTER_LEAVES_OUT: LIGHTER.leftOut, lighter: lighter, all: all, accept: accept, dismiss: dismiss, pending: pending,
     RULES: RULES.map(function (r) { return r.rule; }) };
 })(globalThis.FT);

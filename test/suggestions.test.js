@@ -27,8 +27,12 @@ const programme = (change) => {
 };
 const stepOf = (def, type) => def.steps.find((s) => s.type === type);
 const quiet = { targets: [], contrastPairs: [], lighterDay: null };
-const suggest = (history, o = {}) => plain(S.all(history, Object.assign({}, quiet, o.state), o.def || programme(), o.today || TODAY));
+// What a suggestion is computed from: the history, the trainer's state, the saved programme and today.
+const inputs = (history, o = {}) => ({ history, state: Object.assign({}, quiet, o.state), def: o.def || programme(), today: o.today || TODAY });
+const suggest = (history, o) => plain(S.all(inputs(history, o)));
 const rule = (history, name, o) => suggest(history, o).find((s) => s.rule === name);
+// What accepting the rule now changes in the settings, or null.
+const accepted = (name, history, o) => plain(S.accept(name, inputs(history, o)));
 
 // ---------- bursts 2 days a week ----------
 // Relaxed practice at 40 WPM, bursts at burstWpm.
@@ -43,8 +47,7 @@ test('bursts 1.15 times relaxed speed or more, at 95% accuracy or more, suggest 
   assert.equal(s.evidence.ratio.toFixed(2), '1.15');
   assert.match(s.text, /1\.15×/);
   assert.match(s.text, /on Mon and Thu only, the other days are 3 minutes shorter/);
-  const def = S.accept(s, programme(), TODAY).programme;
-  assert.deepEqual(plain(stepOf(def, 'bursts').days), [1, 4]);
+  assert.deepEqual(stepOf(accepted('bursts-twice-weekly', burstsAt(46)).programme, 'bursts').days, [1, 4]);
 });
 
 test('bursts under 1.15 times relaxed speed, or under 95% accuracy, keep their every day', () => {
@@ -76,7 +79,7 @@ test('slip pairs or sequences with more errors in training, with targeted practi
   for (const state of [{ contrastPairs: [tdPair] }, { targets: [weakTarget] }]) {
     const s = rule(twoExercises, 'more-targeted', { state });
     assert.ok(s, JSON.stringify(state));
-    const def = S.accept(s, programme(), TODAY).programme;
+    const def = accepted('more-targeted', twoExercises, { state }).programme;
     assert.deepEqual([stepOf(def, 'targeted').minutes, stepOf(def, 'relaxed').minutes], [5, 3]);
   }
   const s = rule(twoExercises, 'more-targeted', { state: { contrastPairs: [tdPair], targets: [weakTarget, slowTarget] } });
@@ -86,7 +89,7 @@ test('slip pairs or sequences with more errors in training, with targeted practi
 test('relaxed practice never drops under 3 minutes for it', () => {
   const s = rule(twoExercises, 'more-targeted', { state: { targets: [weakTarget] }, def: programme((d) => { stepOf(d, 'relaxed').minutes = 4; }) });
   assert.equal(s.evidence.fromRelaxed, 1);
-  const def = S.accept(s, programme((d) => { stepOf(d, 'relaxed').minutes = 4; }), TODAY).programme;
+  const def = accepted('more-targeted', twoExercises, { state: { targets: [weakTarget] }, def: programme((d) => { stepOf(d, 'relaxed').minutes = 4; }) }).programme;
   assert.deepEqual([stepOf(def, 'targeted').minutes, stepOf(def, 'relaxed').minutes], [5, 3]);
 });
 
@@ -106,7 +109,7 @@ test('prose credibly less accurate than the word exercises by at least half a po
   assert.equal(s.evidence.proseAccuracy, 0.97);
   assert.equal(s.evidence.wordAccuracy, 0.985);
   assert.match(s.text, /punctuation and capitals/);
-  assert.equal(stepOf(S.accept(s, programme(), TODAY).programme, 'prose').minutes, 9);
+  assert.equal(stepOf(accepted('more-prose', proseAgainstWords(300, 150)).programme, 'prose').minutes, 9);
 });
 
 test('a gap under half a point, or one the evidence does not make credible, suggests nothing', () => {
@@ -129,7 +132,7 @@ test('a last training rated 4 or more on average suggests a lighter day: today o
   assert.equal(s.scope, 'today');
   assert.deepEqual(s.evidence, { rated: 3, meanEffort: 4 });
   const before = programme();
-  assert.deepEqual(plain(S.accept(s, before, TODAY)), { lighterDay: TODAY });
+  assert.deepEqual(accepted('lighter-day', lastTraining([4, 5, 3, null]), { def: before }), { lighterDay: TODAY });
   assert.deepEqual(before, programme(), 'the saved programme is untouched');
   assert.deepEqual(plain(S.lighter(before).steps.filter((st) => st.enabled).map((st) => st.type)), ['warmup', 'relaxed', 'prose']);
 });
@@ -164,6 +167,25 @@ test('suggesting changes nothing: the same evidence gives the same suggestions, 
   assert.deepEqual(first.map((s) => s.rule), ['bursts-twice-weekly', 'more-targeted', 'more-prose', 'lighter-day']);
   assert.deepEqual(suggest(history, { def, state }), first);
   assert.equal(JSON.stringify([history, def, state]), before);
-  S.accept(first[0], def, TODAY);
+  S.accept(first[0].rule, inputs(history, { def, state }));
   assert.equal(JSON.stringify(def), JSON.stringify(programme()), 'accepting returns a new programme');
+});
+
+// ---------- accepting what still applies ----------
+test('a suggestion accepted after the programme was edited applies only if its rule still holds on the edited programme', () => {
+  const edited = (change) => ({ def: programme(change) });
+  const targeted = { state: { targets: [weakTarget] } };
+  assert.equal(accepted('more-targeted', twoExercises, Object.assign(edited((d) => { stepOf(d, 'targeted').minutes = 8; }), targeted)), null);
+  assert.equal(accepted('more-targeted', twoExercises, Object.assign(edited((d) => { stepOf(d, 'targeted').enabled = false; }), targeted)), null);
+  assert.equal(accepted('more-prose', proseAgainstWords(300, 150), edited((d) => { stepOf(d, 'prose').enabled = false; })), null);
+  assert.equal(accepted('more-prose', proseAgainstWords(300, 150), edited((d) => { stepOf(d, 'prose').minutes = 29; })), null);
+  assert.equal(accepted('bursts-twice-weekly', burstsAt(52), edited((d) => { stepOf(d, 'bursts').days = [2]; })), null);
+  assert.equal(accepted('more-prose', proseAgainstWords(300, 300)), null, 'no longer credible');
+});
+
+test('an accepted change only adds: a step the typist edited keeps what is more', () => {
+  const def = accepted('more-targeted', twoExercises, { state: { targets: [weakTarget] }, def: programme((d) => { stepOf(d, 'targeted').minutes = 4.5; stepOf(d, 'relaxed').minutes = 9; }) }).programme;
+  assert.deepEqual([stepOf(def, 'targeted').minutes, stepOf(def, 'relaxed').minutes], [5, 8.5]);
+  const prose = accepted('more-prose', proseAgainstWords(300, 150), { def: programme((d) => { stepOf(d, 'prose').minutes = 28; }) }).programme;
+  assert.equal(stepOf(prose, 'prose').minutes, P.MAX_MINUTES);
 });

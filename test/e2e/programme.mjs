@@ -68,6 +68,18 @@ export default async function programme() {
     await page.locator('[data-stab="settings/training"][aria-current="page"]').waitFor();
   });
 
+  await step('a suggestion the typist’s own edit makes moot goes at once, and comes back with the default', async () => {
+    await withProgramme(page, null, async () => {
+      await navDrawn(page, 'settings/training');
+      await page.locator('#accept-more-targeted').waitFor();
+      await page.locator('input[type="number"][data-step="4"]').fill('6');
+      await page.locator('input[type="number"][data-step="4"]').press('Tab');
+      await page.locator('#accept-more-targeted').waitFor({ state: 'detached' });
+      await page.locator('#progreset').click();
+      await page.locator('#accept-more-targeted').waitFor();
+    });
+  });
+
   await step('accepting a suggestion with the keyboard changes the saved daily training, and it is no longer suggested', async () => {
     await withProgramme(page, null, async () => {
       await navDrawn(page, 'settings/training');

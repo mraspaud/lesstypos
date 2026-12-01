@@ -41,10 +41,11 @@
   function trainingState() { return { targets: app.trainer.targets(), contrastPairs: app.trainer.contrastPairs(), lighterDay: app.settings.lighterDay }; }
   // What the training works on first now (FT.focus.today), or null.
   function todaysFocus(state) { return FT.focus.today(state || trainingState()); }
-  // The suggestions for the daily training not dismissed (FT.suggestions.all).
+  // What the suggestions for the daily training are computed from (FT.suggestions.all).
+  function suggestionInputs(state) { return { history: app.trainer.history(), state: state || trainingState(), def: programmeDef(), today: today() }; }
+  // The suggestions not dismissed.
   function pendingSuggestions(state) {
-    var all = FT.suggestions.all(app.trainer.history(), state || trainingState(), programmeDef(), today());
-    return FT.suggestions.pending(all, app.settings.dismissedSuggestions);
+    return FT.suggestions.pending(FT.suggestions.all(suggestionInputs(state)), app.settings.dismissedSuggestions);
   }
   function saveSettings() {
     applySettings();
@@ -92,6 +93,6 @@
   }
 
   FT.ui = { app: app, EFFORT: EFFORT, testing: testing, macros: macros, equivalence: equivalence, analysisOptions: analysisOptions, applySettings: applySettings,
-    programmeDef: programmeDef, lighterToday: lighterToday, todaysProgramme: todaysProgramme, today: today, trainingState: trainingState, todaysFocus: todaysFocus, pendingSuggestions: pendingSuggestions, saveSettings: saveSettings, saveRun: saveRun, saveProfile: saveProfile, storageError: storageError,
+    programmeDef: programmeDef, lighterToday: lighterToday, todaysProgramme: todaysProgramme, today: today, trainingState: trainingState, todaysFocus: todaysFocus, suggestionInputs: suggestionInputs, pendingSuggestions: pendingSuggestions, saveSettings: saveSettings, saveRun: saveRun, saveProfile: saveProfile, storageError: storageError,
     makeTrainer: makeTrainer, listRaw: listRaw, setVocabulary: setVocabulary, reloadFromStore: reloadFromStore };
 })(globalThis.FT);
