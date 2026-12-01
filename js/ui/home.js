@@ -70,7 +70,7 @@
     var html = '<section class="home-start"><h1 class="sr-only">Train</h1>' +
       '<div class="row">' + U.keyButton({ label: main.label, key: 'Enter', id: 'primary', kind: 'primary', onClick: main.act }) + '</div>' +
       (main.lead ? '<p class="lead">' + main.lead + '</p>' : '') +
-      (focus ? '<p class="focusline" id="focusline">Today’s focus: ' + FT.fmt.focusPhrase(focus) + '</p>' : '') +
+      (focus ? '<p class="focusline" id="focusline">' + FT.fmt.focusLine(focus) + '</p>' : '') +
       wayList(layout.shown, ways) +
       H.disclosure('More ' + U.shortcut({ key: 'm', label: 'More ways to train', act: toggleMore }), wayList(layout.more, ways), { id: 'more' }) +
       '</section>' +

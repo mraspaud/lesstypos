@@ -134,5 +134,5 @@
     return { primary: primary, shown: o.benchmarkDue ? ['bench'] : [], more: more.filter(Boolean) };
   }
 
-  FT.programme = { MIN_MINUTES: MIN_MINUTES, MAX_MINUTES: MAX_MINUTES, homeDefault: homeDefault, homeLayout: homeLayout, DEFAULT: DEFAULT, STEP_TYPES: STEP_TYPES, runner: runner, resume: resume, totalMinutes: totalMinutes, stepsOn: stepsOn, clean: clean, cleanRun: cleanRun };
+  FT.programme = { MIN_MINUTES: MIN_MINUTES, MAX_MINUTES: MAX_MINUTES, homeDefault: homeDefault, homeLayout: homeLayout, DEFAULT: DEFAULT, STEP_TYPES: STEP_TYPES, runner: runner, resume: resume, totalMinutes: totalMinutes, stepsOn: stepsOn, cleanDays: cleanDays, clean: clean, cleanRun: cleanRun };
 })(globalThis.FT);

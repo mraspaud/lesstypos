@@ -82,7 +82,7 @@
     U.screen('summary', { keys: HOME_KEYS, render: function () {
       var html = '<section class="stack"><h1>Daily training finished</h1><p class="muted">' + fix(mins, 1) + ' minutes of typing across ' +
         res.filter(function (r) { return !r.skipped; }).length + ' exercises.</p>' +
-        (focus ? '<p>Today’s focus was ' + FT.fmt.focusPhrase(focus) + '.</p>' : '') + '</section>' +
+        (focus ? '<p>' + FT.fmt.focusWas(focus) + '</p>' : '') + '</section>' +
         H.table(['Exercise', 'Min', 'WPM', 'Accuracy', 'Effort', 'Note'], res.map(function (r) {
           return H.row([H.cell(esc(exerciseName(r.type)))].concat(r.skipped ? ['<td colspan="4" class="muted">skipped</td>', H.cell('')]
             : [H.cell(fix(r.ms / 60000, 1), 'num'), H.cell(fix(r.wpm), 'num'), H.cell(pct(r.faa), 'num'), H.cell(r.effort || '–', 'num'), H.cell(esc(r.note || ''))]));

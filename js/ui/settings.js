@@ -154,16 +154,12 @@
     editedProgramme(function (def) {
       var st = def.steps[i], days = st.days || WEEKDAYS.slice();
       days = input.checked ? days.concat([weekday]) : days.filter(function (d) { return d !== weekday; });
-      if (days.length) st.days = days;
-      cleanSchedule(st);
+      if (!days.length) return;
+      st.days = FT.programme.cleanDays(days);
+      if (!st.days) delete st.days;   // every weekday is every day
     });
     document.getElementById('days-' + i).open = true;
     document.getElementById(input.id).focus();
-  }
-  // Every weekday is every day: the step keeps no days.
-  function cleanSchedule(st) {
-    var cleaned = FT.programme.clean({ steps: [st] }).steps[0];
-    if (cleaned.days) st.days = cleaned.days; else delete st.days;
   }
   function moveStep(i, d) {
     editedProgramme(function (def) { def.steps.splice(i + d, 0, def.steps.splice(i, 1)[0]); });
@@ -194,9 +190,9 @@
   }
   // The minutes of the training: in total, or today's when the days differ.
   function minutesLine(def) {
-    var today = U.today(), todays = U.todaysProgramme(), lighter = todays !== def;
+    var lighter = U.lighterToday();
     if (!lighter && !def.steps.some(function (st) { return st.days; })) return FT.programme.totalMinutes(def) + ' minutes in total.';
-    return FT.programme.totalMinutes(todays, today) + ' minutes today' + (lighter ? ', a lighter day without ' +
+    return FT.programme.totalMinutes(U.todaysProgramme(), U.today()) + ' minutes today' + (lighter ? ', a lighter day without ' +
       FT.programme.LIGHTER_LEAVES_OUT.map(function (type) { return esc(exerciseName(type).toLowerCase()); }).join(' or ') : '') + '.';
   }
 

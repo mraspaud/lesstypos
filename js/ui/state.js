@@ -35,7 +35,8 @@
   function programmeDef() { return app.settings.programme || FT.programme.DEFAULT; }
   function today() { return FT.days.number(Date.now()); }
   // The daily training as today's run takes it: lighter when that was accepted for today.
-  function todaysProgramme() { return app.settings.lighterDay === today() ? FT.programme.lighter(programmeDef()) : programmeDef(); }
+  function lighterToday() { return app.settings.lighterDay === today(); }
+  function todaysProgramme() { return lighterToday() ? FT.programme.lighter(programmeDef()) : programmeDef(); }
   // What the training stands on now: the trainer's targets and contrast pairs, and a lighter day.
   function trainingState() { return { targets: app.trainer.targets(), contrastPairs: app.trainer.contrastPairs(), lighterDay: app.settings.lighterDay }; }
   // What the training works on first now (FT.focus.today), or null.
@@ -91,6 +92,6 @@
   }
 
   FT.ui = { app: app, EFFORT: EFFORT, testing: testing, macros: macros, equivalence: equivalence, analysisOptions: analysisOptions, applySettings: applySettings,
-    programmeDef: programmeDef, todaysProgramme: todaysProgramme, today: today, trainingState: trainingState, todaysFocus: todaysFocus, pendingSuggestions: pendingSuggestions, saveSettings: saveSettings, saveRun: saveRun, saveProfile: saveProfile, storageError: storageError,
+    programmeDef: programmeDef, lighterToday: lighterToday, todaysProgramme: todaysProgramme, today: today, trainingState: trainingState, todaysFocus: todaysFocus, pendingSuggestions: pendingSuggestions, saveSettings: saveSettings, saveRun: saveRun, saveProfile: saveProfile, storageError: storageError,
     makeTrainer: makeTrainer, listRaw: listRaw, setVocabulary: setVocabulary, reloadFromStore: reloadFromStore };
 })(globalThis.FT);
