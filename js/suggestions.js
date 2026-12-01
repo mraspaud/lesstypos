@@ -98,31 +98,48 @@
     },
   };
 
-  // More prose: prose credibly less accurate (first try, per key press) than
-  // the word exercises (relaxed practice and the warm-up), by at least
-  // PROSE.gap, P > PROSE.probability under beta posteriors with a uniform
-  // prior (as the vocabulary's decision, FT.difficulty), gets PROSE.extra
-  // more minutes (design choices: the gap, the probability, the minutes).
+  // More prose: prose credibly less accurate (first try) than relaxed
+  // practice, by more than PROSE.gap, gets PROSE.extra more minutes. The
+  // exercises are compared one by one, so the spread between them counts:
+  // the last 5 prose against the last 5 relaxed (the warm-up's words are
+  // easier), P > PROSE.probability under Welch's t (FT.stats.welchAbove).
+  // Its capitals and punctuation are named as a cause only when, prose
+  // exercise by exercise, their presses are credibly less accurate (P >
+  // PROSE.probability) than its other presses. Design choices: the gap, the
+  // probability, the comparison and the minutes.
   var PROSE = { gap: 0.005, probability: 0.9, extra: 2 };
-  // Key presses and first-try errors of exercises (FT.progress.sumKeys of their keyPresses).
-  function pressCounts(entries) {
-    var keys = FT.progress.sumKeys(entries).keys, n = 0, errors = 0;
-    Object.keys(keys).forEach(function (k) { n += keys[k][0]; errors += keys[k][1]; });
-    return { n: n, errors: errors, accuracy: n ? 1 - errors / n : null };
+  function accuracies(entries) { return entries.map(function (h) { return h.firstAttemptAccuracy; }); }
+  var CAPITAL_OR_PUNCTUATION = /^(\p{Lu}|[^\p{L}\p{N}\s])$/u;
+  // Per prose exercise, the accuracy (first try) of its capitals and
+  // punctuation and of its other presses (its keyPresses, FT.exerciseStats).
+  function pressAccuracies(entries) {
+    var special = [], other = [];
+    entries.forEach(function (h) {
+      var s = [0, 0], o = [0, 0], keys = h.keyPresses || {};
+      Object.keys(keys).forEach(function (k) {
+        var into = CAPITAL_OR_PUNCTUATION.test(k) ? s : o;
+        into[0] += keys[k][0]; into[1] += keys[k][1];
+      });
+      if (s[0] && o[0]) { special.push(1 - s[1] / s[0]); other.push(1 - o[1] / o[0]); }
+    });
+    return { special: special, other: other };
+  }
+  function capitalsAndPunctuationWorse(prose) {
+    var p = pressAccuracies(prose);
+    return p.special.length >= AT_LEAST && FT.stats.welchAbove(p.other, p.special, 0) > PROSE.probability;
   }
   var moreProse = {
     rule: 'more-prose', scope: 'programme', record: windowRecord,
     find: function (o) {
       var step = enabledStep(o.def, 'prose'), history = o.history;
       if (!step || step.minutes + PROSE.extra > P.MAX_MINUTES) return null;
-      var prose = recent(history, ['prose']), words = recent(history, ['relaxed', 'warmup']);
-      if (prose.length < AT_LEAST || words.length < AT_LEAST) return null;
-      var p = pressCounts(prose), w = pressCounts(words);
-      if (!p.n || !w.n) return null;
-      var probability = FT.stats.betaDifferenceAbove(1 + w.n - w.errors, 1 + w.errors, 1 + p.n - p.errors, 1 + p.errors, PROSE.gap);
+      var prose = recent(history, ['prose']), relaxed = recent(history, ['relaxed']);
+      if (prose.length < AT_LEAST || relaxed.length < AT_LEAST) return null;
+      var probability = FT.stats.welchAbove(accuracies(relaxed), accuracies(prose), PROSE.gap);
       if (!(probability > PROSE.probability)) return null;
-      return { window: prose.concat(words), evidence: { prose: prose.length, words: words.length, proseAccuracy: p.accuracy, wordAccuracy: w.accuracy,
-        probability: probability, minutes: step.minutes, toMinutes: step.minutes + PROSE.extra } };
+      return { window: prose.concat(relaxed), evidence: { prose: prose.length, relaxed: relaxed.length,
+        proseAccuracy: FT.stats.mean(accuracies(prose)), relaxedAccuracy: FT.stats.mean(accuracies(relaxed)), probability: probability,
+        capitalsAndPunctuation: capitalsAndPunctuationWorse(prose), minutes: step.minutes, toMinutes: step.minutes + PROSE.extra } };
     },
     accept: function (o) {
       return changed(o.def, function (def) { var step = stepOf(def, 'prose'); step.minutes = Math.min(P.MAX_MINUTES, step.minutes + PROSE.extra); });

@@ -101,29 +101,57 @@ test('only slower sequences, or targeted practice of 5 minutes already, suggest 
 });
 
 // ---------- more prose ----------
-// errors per 10,000 key presses, in prose and in the word exercises.
-const proseAgainstWords = (proseErrors, wordErrors, presses = 10000, n = 5) =>
-  many(n, 'relaxed', { keys: [presses, wordErrors] }).concat(many(n, 'prose', { keys: [presses, proseErrors] }));
+// Relaxed practice at these accuracies (first try), and prose gap below each
+// with some spread between exercises; keyPresses: each prose exercise's.
+const RELAXED_ACCURACY = [0.99, 0.985, 0.995, 0.98, 0.99], SPREAD = [0.002, -0.003, 0.004, -0.004, 0.001];
+const accuracies = (gap, n) => RELAXED_ACCURACY.slice(0, n).map((r, i) => +(r - gap + SPREAD[i]).toFixed(4));
+const relaxedAt = (n = 5) => RELAXED_ACCURACY.slice(0, n).map((a) => entry('relaxed', { firstAttemptAccuracy: a }));
+const proseAt = (gap, n = 5, keyPresses) => accuracies(gap, n).map((a) => entry('prose', Object.assign({ firstAttemptAccuracy: a }, keyPresses ? { keyPresses } : {})));
+const proseBelowRelaxed = (gap, n = 5, keyPresses) => relaxedAt(n).concat(proseAt(gap, n, keyPresses));
 
-test('prose credibly less accurate than the word exercises by at least half a point suggests 2 more minutes of prose', () => {
-  const s = rule(proseAgainstWords(300, 150), 'more-prose');
-  assert.ok(s.evidence.probability > 0.9);
-  assert.equal(s.evidence.proseAccuracy, 0.97);
-  assert.equal(s.evidence.wordAccuracy, 0.985);
-  assert.match(s.text, /punctuation and capitals/);
-  assert.equal(stepOf(accepted('more-prose', proseAgainstWords(300, 150)).programme, 'prose').minutes, 9);
+test('prose credibly less accurate than relaxed practice, exercise by exercise, by more than half a point suggests 2 more minutes of prose', () => {
+  const s = rule(proseBelowRelaxed(0.0125), 'more-prose');
+  assert.ok(s.evidence.probability > 0.9 && s.evidence.probability < 0.99, String(s.evidence.probability));
+  assert.equal(s.evidence.relaxedAccuracy.toFixed(4), '0.9880');
+  assert.equal(s.evidence.proseAccuracy.toFixed(4), '0.9755');
+  assert.deepEqual([s.evidence.prose, s.evidence.relaxed], [5, 5]);
+  assert.match(s.text, /^Prose has 97\.5% accuracy \(first try\) against 98\.8% in relaxed practice, credibly lower \(probability 92%\)/);
+  assert.equal(stepOf(accepted('more-prose', proseBelowRelaxed(0.0125)).programme, 'prose').minutes, 9);
 });
 
-test('a gap under half a point, or one the evidence does not make credible, suggests nothing', () => {
-  assert.equal(rule(proseAgainstWords(190, 150), 'more-prose'), undefined);         // 0.4 points
-  assert.equal(rule(proseAgainstWords(2, 1, 50), 'more-prose'), undefined);           // 2 points on few presses
-  assert.ok(rule(proseAgainstWords(260, 150), 'more-prose'), '1.1 points on many presses');
+test('a gap the spread between exercises leaves uncertain, or under half a point, suggests nothing', () => {
+  assert.equal(rule(proseBelowRelaxed(0.011), 'more-prose'), undefined, 'probability 0.875 of more than half a point (0.906 of more than 0.4)');
+  assert.equal(rule(proseBelowRelaxed(0.004), 'more-prose'), undefined);
+  const uneven = relaxedAt().concat([0.985, 0.975, 0.99, 0.965, 0.98].map((a) => entry('prose', { firstAttemptAccuracy: a })));
+  assert.equal(rule(uneven, 'more-prose'), undefined, '0.9 points on average, but uneven');
 });
 
-test('it takes 3 prose and 3 word exercises (relaxed or warm-up), the last 5 of each', () => {
-  assert.equal(rule(proseAgainstWords(300, 150, 10000, 2), 'more-prose'), undefined);
-  const warmups = many(3, 'warmup', { keys: [10000, 150] }).concat(many(3, 'prose', { keys: [10000, 300] }));
-  assert.equal(rule(warmups, 'more-prose').evidence.words, 3);
+test('it takes 3 prose and 3 relaxed exercises long enough to compare, the last 5 of each; the warm-up’s easier words do not count', () => {
+  assert.ok(rule(proseBelowRelaxed(0.02, 3), 'more-prose'));
+  assert.equal(rule(proseBelowRelaxed(0.02, 2), 'more-prose'), undefined, 'two would be credible, but too few');
+  const warmups = RELAXED_ACCURACY.map((a) => entry('warmup', { firstAttemptAccuracy: a })).concat(proseAt(0.015));
+  assert.equal(rule(warmups, 'more-prose'), undefined);
+  const short = proseBelowRelaxed(0.011).concat(many(5, 'prose', { firstAttemptAccuracy: 0.9, words: 20 }));
+  assert.equal(rule(short, 'more-prose'), undefined, 'too short to compare');
+  const older = proseAt(0.03).concat(proseBelowRelaxed(0.011));
+  assert.equal(rule(older, 'more-prose'), undefined, 'only the last 5');
+});
+
+test('prose’s capitals and punctuation are named only when their presses cost credibly more errors than its other keys', () => {
+  const worse = { e: [900, 9], T: [50, 5], ',': [50, 4] }, same = { e: [900, 18], T: [50, 1], ',': [50, 1] };
+  const named = rule(proseBelowRelaxed(0.015, 5, worse), 'more-prose');
+  assert.equal(named.evidence.capitalsAndPunctuation, true);
+  assert.match(named.text, /: its capitals and punctuation cost more errors than its other keys, and 2 more minutes of prose would practise them\.$/);
+  const unnamed = rule(proseBelowRelaxed(0.015, 5, same), 'more-prose');
+  assert.equal(unnamed.evidence.capitalsAndPunctuation, false);
+  assert.match(unnamed.text, /: 2 more minutes of prose would give it more practice\.$/);
+  assert.doesNotMatch(unnamed.text, /capitals/);
+});
+
+test('an accuracy just under 100% is shown as over 99.9%, never 100%', () => {
+  assert.equal(FT.fmt.accuracy(0.99996), '>99.9%');
+  assert.equal(FT.fmt.accuracy(1), '100.0%');
+  assert.equal(FT.fmt.accuracy(0.9755), '97.5%');
 });
 
 // ---------- a lighter day ----------
@@ -183,11 +211,11 @@ test('dismissed bursts stay hidden until the last 5 bursts and the last 5 relaxe
 });
 
 test('dismissed prose stays hidden until the last 5 prose and the last 5 relaxed exercises all came after', () => {
-  const history = proseAgainstWords(300, 150), records = handled(history, 'more-prose');
+  const history = proseBelowRelaxed(0.015), records = handled(history, 'more-prose');
   assert.deepEqual(pendingRules(history, records), []);
   const later = (list) => list.map((h) => Object.assign(h, { startedAt: h.startedAt + 864e5 }));
-  assert.deepEqual(pendingRules(history.concat(later(proseAgainstWords(300, 150, 10000, 4))), records), []);
-  assert.deepEqual(pendingRules(history.concat(later(proseAgainstWords(300, 150))), records), ['more-prose']);
+  assert.deepEqual(pendingRules(history.concat(later(proseBelowRelaxed(0.015, 4))), records), []);
+  assert.deepEqual(pendingRules(history.concat(later(proseBelowRelaxed(0.015))), records), ['more-prose']);
 });
 
 test('dismissed targeted time stays hidden, whatever is typed, until a new slip pair or sequence with more errors joins training', () => {
@@ -208,7 +236,7 @@ test('a dismissed lighter day stays hidden for the training it is about', () => 
 });
 
 test('an accepted suggestion is not suggested again on the same evidence, so accepting twice adds nothing', () => {
-  const history = proseAgainstWords(300, 150), records = handled(history, 'more-prose');
+  const history = proseBelowRelaxed(0.015), records = handled(history, 'more-prose');
   const longer = accepted('more-prose', history).programme;
   assert.ok(rule(history, 'more-prose', { def: longer }), 'the rule alone would still hold');
   assert.deepEqual(pendingRules(history, records, { def: longer }), []);
@@ -224,7 +252,7 @@ test('one record per rule, the latest', () => {
 
 // ---------- nothing by itself ----------
 test('suggesting changes nothing: the same evidence gives the same suggestions, and the history and programme are left as they were', () => {
-  const history = proseAgainstWords(300, 150).concat(burstsAt(52), lastTraining([5, 5]));
+  const history = proseBelowRelaxed(0.015).concat(burstsAt(52), lastTraining([5, 5]));
   const def = programme(), state = Object.assign({}, quiet, { targets: [weakTarget] });
   const before = JSON.stringify([history, def, state]);
   const first = suggest(history, { def, state });
@@ -241,15 +269,15 @@ test('a suggestion accepted after the programme was edited applies only if its r
   const targeted = { state: { targets: [weakTarget] } };
   assert.equal(accepted('more-targeted', twoExercises, Object.assign(edited((d) => { stepOf(d, 'targeted').minutes = 8; }), targeted)), null);
   assert.equal(accepted('more-targeted', twoExercises, Object.assign(edited((d) => { stepOf(d, 'targeted').enabled = false; }), targeted)), null);
-  assert.equal(accepted('more-prose', proseAgainstWords(300, 150), edited((d) => { stepOf(d, 'prose').enabled = false; })), null);
-  assert.equal(accepted('more-prose', proseAgainstWords(300, 150), edited((d) => { stepOf(d, 'prose').minutes = 29; })), null);
+  assert.equal(accepted('more-prose', proseBelowRelaxed(0.015), edited((d) => { stepOf(d, 'prose').enabled = false; })), null);
+  assert.equal(accepted('more-prose', proseBelowRelaxed(0.015), edited((d) => { stepOf(d, 'prose').minutes = 29; })), null);
   assert.equal(accepted('bursts-twice-weekly', burstsAt(52), edited((d) => { stepOf(d, 'bursts').days = [2]; })), null);
-  assert.equal(accepted('more-prose', proseAgainstWords(300, 300)), null, 'no longer credible');
+  assert.equal(accepted('more-prose', proseBelowRelaxed(0)), null, 'no longer credible');
 });
 
 test('an accepted change only adds: a step the typist edited keeps what is more', () => {
   const def = accepted('more-targeted', twoExercises, { state: { targets: [weakTarget] }, def: programme((d) => { stepOf(d, 'targeted').minutes = 4.5; stepOf(d, 'relaxed').minutes = 9; }) }).programme;
   assert.deepEqual([stepOf(def, 'targeted').minutes, stepOf(def, 'relaxed').minutes], [5, 8.5]);
-  const prose = accepted('more-prose', proseAgainstWords(300, 150), { def: programme((d) => { stepOf(d, 'prose').minutes = 28; }) }).programme;
+  const prose = accepted('more-prose', proseBelowRelaxed(0.015), { def: programme((d) => { stepOf(d, 'prose').minutes = 28; }) }).programme;
   assert.equal(stepOf(prose, 'prose').minutes, P.MAX_MINUTES);
 });

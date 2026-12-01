@@ -9,6 +9,8 @@
   function seq(k) { return '<span class="seq">' + esc(String(k).replace(/ /g, '␣')) + '</span>'; }
   function pct(x, d) { return x == null ? '–' : (100 * x).toFixed(d == null ? 1 : d) + '%'; }
   function fix(x, d) { return x == null || !isFinite(x) ? '–' : x.toFixed(d == null ? 0 : d); }
+  // An accuracy as a percentage, never 100% while under 1: '>99.9%'.
+  function accuracy(x) { return x != null && x < 1 && pct(x) === pct(1) ? '>99.9%' : pct(x); }
   function pill(name) { return name ? '<span class="pill ' + esc(name) + '">' + esc(name) + '</span>' : ''; }
 
   function list(items) {
@@ -147,7 +149,7 @@
   var SUGGESTIONS = {
     'bursts-twice-weekly': function (e) {
       return 'Your speed bursts already run ' + fix(e.ratio, 2) + '× your relaxed speed (' + fix(e.burstWpm) + ' against ' + fix(e.relaxedWpm) + ' WPM) at ' +
-        pct(e.burstAccuracy) + ' accuracy (first try): on ' + list(weekdayNames(e.days)) + ' only, the other days are ' + e.minutes + ' minutes shorter.';
+        accuracy(e.burstAccuracy) + ' accuracy (first try): on ' + list(weekdayNames(e.days)) + ' only, the other days are ' + e.minutes + ' minutes shorter.';
     },
     'more-targeted': function (e) {
       var trained = [e.pairs && count(e.pairs, 'slip pair', 'slip pairs'), e.sequences && count(e.sequences, 'sequence with more errors', 'sequences with more errors')].filter(Boolean);
@@ -156,8 +158,10 @@
         (e.fromRelaxed ? ', ' + e.fromRelaxed + ' of them from relaxed practice,' : '') + ' would give ' + (one ? 'it' : 'them') + ' more practice.';
     },
     'more-prose': function (e) {
-      return 'Prose has ' + pct(e.proseAccuracy) + ' accuracy (first try) against ' + pct(e.wordAccuracy) + ' in the word exercises, credibly lower (probability ' + pct(e.probability, 0) +
-        '): its punctuation and capitals are probably part of the reason, and ' + (e.toMinutes - e.minutes) + ' more minutes of prose would practise them.';
+      var more = (e.toMinutes - e.minutes) + ' more minutes of prose';
+      return 'Prose has ' + accuracy(e.proseAccuracy) + ' accuracy (first try) against ' + accuracy(e.relaxedAccuracy) + ' in relaxed practice, credibly lower (probability ' +
+        pct(e.probability, 0) + '): ' + (e.capitalsAndPunctuation ? 'its capitals and punctuation cost more errors than its other keys, and ' + more + ' would practise them.'
+          : more + ' would give it more practice.');
     },
     'lighter-day': function (e) {
       var leftOut = e.leftOut.map(function (type) { return FT.exercises.name(type).toLowerCase(); });
@@ -173,5 +177,5 @@
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  FT.fmt = { focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
+  FT.fmt = { accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
 })(globalThis.FT);
