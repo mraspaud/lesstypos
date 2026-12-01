@@ -152,6 +152,13 @@ test('a place saved after a skip is repaired across a chapter title too', () => 
   assert.equal(FT.books.placeAfterSkip(LONG, raw.text.from, raw.words), 11);
 });
 
+test('the chapter reached is the new one from the first word of its title on', () => {
+  const words = prose({ ...LONG, pos: 6 }, 4).words.map((w) => ({ target: w.word, meta: w.title ? { title: true } : null }));
+  const reached = (n) => FT.books.chapterReached(LONG, 6, words.slice(0, n)).title;
+  assert.deepEqual([0, 1, 2, 3, 6].map(reached), ['CHAPTER I. Down the Rabbit-Hole', 'CHAPTER I. Down the Rabbit-Hole',
+    'CHAPTER II. The Pool', 'CHAPTER II. The Pool', 'CHAPTER II. The Pool']);
+});
+
 // Functionality: timed prose ends at a sentence end (user decision), and a
 // title ends no sentence, so it never stops inside a title or right after
 // one (the title would come again next time).

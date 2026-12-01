@@ -310,6 +310,9 @@
   function textWords(typed) { return typed.filter(function (w) { return !FT.session.isTitle(w); }); }
   // The place typed words reach from `from`, counting the text's own words.
   function placeReached(from, typed) { return from + textWords(typed).length; }
+  // The chapter the next word belongs to, after words typed from `from`: a
+  // new chapter from the first word of its title on.
+  function chapterReached(text, from, typed) { return chapterAt(text, placeReached(from, typed)); }
   // The place after typed words that follow the book from `from`; null if they don't.
   function placeAfter(text, from, typed) {
     var words = textWords(typed);
@@ -360,5 +363,5 @@
 
   FT.books = { fromEpub: fromEpub, fromText: fromText, toText: toText, chapterAt: chapterAt, titleWords: titleWords, typedTitles: typedTitles, readXhtml: readXhtml,
     bundled: bundled, bundledText: bundledText, BUNDLED_ID: BUNDLED_ID,
-    placeReached: placeReached, placeAfter: placeAfter, placeAfterSkip: placeAfterSkip, repairedPlace: repairedPlace };
+    placeReached: placeReached, chapterReached: chapterReached, placeAfter: placeAfter, placeAfterSkip: placeAfterSkip, repairedPlace: repairedPlace };
 })(globalThis.FT);
