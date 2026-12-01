@@ -13,12 +13,16 @@
   var RECENT = 5, AT_LEAST = 3;
 
   // A suggestion accepted or dismissed (its record: { rule, mark }) comes
-  // back only on new evidence (user decision), each rule saying what is new.
-  // A window of recent exercises is new once every one of them started after
-  // the newest exercise of the window it was handled on (its mark).
-  var afterWindow = {
-    markOf: function (window) { return Math.max.apply(null, window.map(function (h) { return h.startedAt; })); },
-    isNew: function (window, mark) { return window.every(function (h) { return h.startedAt > mark; }); },
+  // back only on new evidence (user decision). Each rule's record says what
+  // a suggestion stores (markOf its evidence), what of the evidence now is
+  // compared with it (nowOf) and when that is new.
+  // A window of recent exercises is new once its first exercise started
+  // after the last of the window it was handled on.
+  function startTimes(window) { return window.map(function (h) { return h.startedAt; }); }
+  var windowRecord = {
+    markOf: function (found) { return Math.max.apply(null, startTimes(found.window)); },
+    nowOf: function (found) { return Math.min.apply(null, startTimes(found.window)); },
+    isNew: function (now, mark) { return now > mark; },
     clean: function (mark) { return typeof mark === 'number' && isFinite(mark) ? mark : null; },
   };
   function stepOf(def, type) { return def.steps.filter(function (s) { return s.type === type; })[0]; }
@@ -33,12 +37,6 @@
     return history.filter(function (h) { return types.indexOf(h.type) >= 0 && FT.history.isComparable(h); }).slice(-RECENT);
   }
   var median = function (entries, field) { return FT.stats.median(entries.map(function (h) { return h[field]; })); };
-
-  var windowRecord = {
-    markOf: function (found) { return afterWindow.markOf(found.window); },
-    isNew: function (found, mark) { return afterWindow.isNew(found.window, mark); },
-    clean: afterWindow.clean,
-  };
 
   // Bursts 2 days a week: speed bursts well above relaxed speed, at the
   // accuracy a burst round needs to count as met (FT.bursts.MIN_ACC), have
@@ -80,7 +78,8 @@
     // New: a slip pair or sequence with more errors joins training.
     record: {
       markOf: function (found) { return found.inTraining; },
-      isNew: function (found, mark) { return found.inTraining.some(function (k) { return mark.indexOf(k) < 0; }); },
+      nowOf: function (found) { return found.inTraining; },
+      isNew: function (now, mark) { return now.some(function (k) { return mark.indexOf(k) < 0; }); },
       clean: function (mark) { return Array.isArray(mark) && mark.every(function (k) { return typeof k === 'string'; }) ? mark.slice() : null; },
     },
     find: function (o) {
@@ -151,7 +150,8 @@
     // New: another training.
     record: {
       markOf: function (found) { return found.run; },
-      isNew: function (found, mark) { return found.run !== mark; },
+      nowOf: function (found) { return found.run; },
+      isNew: function (now, mark) { return now !== mark; },
       clean: function (mark) { return typeof mark === 'string' ? mark : null; },
     },
     find: function (o) {
@@ -177,8 +177,7 @@
     return RULES.map(function (r) {
       var found = r.find(o);
       if (!found) return null;
-      var s = { rule: r.rule, scope: r.scope, evidence: found.evidence, mark: r.record.markOf(found) };
-      Object.defineProperty(s, 'found', { value: found });   // what is new is judged on it; not stored
+      var s = { rule: r.rule, scope: r.scope, evidence: found.evidence, mark: r.record.markOf(found), now: r.record.nowOf(found) };
       s.text = FT.fmt.suggestion(s);
       return s;
     }).filter(Boolean);
@@ -200,7 +199,7 @@
   function pending(list, records) {
     return list.filter(function (s) {
       var d = records.filter(function (x) { return x.rule === s.rule; })[0];
-      return !d || ruleNamed(s.rule).record.isNew(s.found, d.mark);
+      return !d || ruleNamed(s.rule).record.isNew(s.now, d.mark);
     });
   }
   // Records read from storage: a known rule and a mark of its shape each, the latest per rule.
