@@ -84,9 +84,9 @@
       clean: function (mark) { return Array.isArray(mark) && mark.every(function (k) { return typeof k === 'string'; }) ? mark.slice() : null; },
     },
     find: function (o) {
-      var step = enabledStep(o.def, 'targeted'), history = o.history;
+      var step = enabledStep(o.def, 'targeted');
       var pairs = o.state.contrastPairs.length, sequences = o.state.targets.filter(FT.focus.withErrors).length;
-      if (!history.length || !step || step.minutes >= TARGETED.minutes || !(pairs || sequences)) return null;
+      if (!step || step.minutes >= TARGETED.minutes || !(pairs || sequences)) return null;
       return { inTraining: inTraining(o.state), evidence: { pairs: pairs, sequences: sequences, minutes: step.minutes, toMinutes: TARGETED.minutes,
         fromRelaxed: fromRelaxed(o.def, TARGETED.minutes - step.minutes) } };
     },
