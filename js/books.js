@@ -42,6 +42,8 @@
     });
     return { words: words, breaks: breaks };
   }
+  // A chapter title's words, split and cleaned as the book's words are.
+  function titleWords(title) { return FT.text.prepare(title).map(cleanWord).filter(Boolean); }
 
   function book(title, author, chapters) {
     var split = chapters.map(function (c) { return { title: c.title, paragraphs: c.text.split(/\n\s*\n/) }; });
@@ -321,7 +323,7 @@
       chapters: b.chapters.map(function (c) { return { title: c.title, words: c.text.split(' '), breaks: c.breaks || [] }; }) };
   }
 
-  FT.books = { fromEpub: fromEpub, fromText: fromText, toText: toText, chapterAt: chapterAt, readXhtml: readXhtml,
+  FT.books = { fromEpub: fromEpub, fromText: fromText, toText: toText, chapterAt: chapterAt, titleWords: titleWords, readXhtml: readXhtml,
     bundled: bundled, bundledText: bundledText, BUNDLED_ID: BUNDLED_ID,
     placeAfter: placeAfter, placeAfterSkip: placeAfterSkip, repairedPlace: repairedPlace };
 })(globalThis.FT);
