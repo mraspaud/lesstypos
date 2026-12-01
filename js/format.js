@@ -131,9 +131,10 @@
 
   // Local weekdays (0 for Sunday, FT.days.weekday), Monday first: "Mon, Thu".
   var WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  function weekdays(days) {
-    return days.slice().sort(function (a, b) { return (a + 6) % 7 - (b + 6) % 7; }).map(function (d) { return WEEKDAY_NAMES[d]; }).join(', ');
+  function weekdayNames(days) {
+    return days.slice().sort(function (a, b) { return (a + 6) % 7 - (b + 6) % 7; }).map(function (d) { return WEEKDAY_NAMES[d]; });
   }
+  function weekdays(days) { return weekdayNames(days).join(', '); }
   // When a daily-training step runs: "on Mon, Thu" or "every day".
   function schedule(step) { return step.days ? 'on ' + weekdays(step.days) : 'every day'; }
 
@@ -143,6 +144,13 @@
       return 'Your speed bursts already run ' + fix(e.ratio, 2) + '× your relaxed speed (' + fix(e.burstWpm) + ' against ' + fix(e.relaxedWpm) + ' WPM) at ' +
         pct(e.burstAccuracy) + ' accuracy (first try): on ' + weekdays(FT.programme.BURST_DAYS) + ' only, the other days are ' + e.minutes + ' minutes shorter.';
     },
+  };
+  function count(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  SUGGESTIONS['more-targeted'] = function (e) {
+    var trained = [e.pairs && count(e.pairs, 'slip pair', 'slip pairs'), e.sequences && count(e.sequences, 'sequence with more errors', 'sequences with more errors')].filter(Boolean);
+    var one = e.pairs + e.sequences === 1;
+    return list(trained) + (one ? ' is' : ' are') + ' in training, with ' + e.minutes + ' minutes of targeted practice: ' + e.toMinutes + ' minutes' +
+      (e.fromRelaxed ? ', ' + e.fromRelaxed + ' of them from relaxed practice,' : '') + ' would give ' + (one ? 'it' : 'them') + ' more practice.';
   };
   function suggestion(s) { return SUGGESTIONS[s.rule](s.evidence); }
 

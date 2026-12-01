@@ -66,6 +66,35 @@ test('bursts already on some days, or switched off, are not suggested again', ()
   assert.equal(rule(burstsAt(52), 'bursts-twice-weekly', { def: programme((d) => { stepOf(d, 'bursts').enabled = false; }) }), undefined);
 });
 
+// ---------- more targeted time ----------
+const weakTarget = { key: 'nt', stage: 'weak', due: false, state: 'weak', errors: true };
+const slowTarget = { key: 'ts', stage: 'weak', due: false, state: 'hesitant', errors: false };
+const tdPair = { expected: 't', actual: 'd', examples: [] };
+const some = many(2, 'relaxed');
+
+test('slip pairs or sequences with more errors in training, with targeted practice under 5 minutes, suggest 5, taken from relaxed practice', () => {
+  for (const state of [{ contrastPairs: [tdPair] }, { targets: [weakTarget] }]) {
+    const s = rule(some, 'more-targeted', { state });
+    assert.ok(s, JSON.stringify(state));
+    const def = P.accept(s, programme(), TODAY).programme;
+    assert.deepEqual([stepOf(def, 'targeted').minutes, stepOf(def, 'relaxed').minutes], [5, 3]);
+  }
+  const s = rule(some, 'more-targeted', { state: { contrastPairs: [tdPair], targets: [weakTarget, slowTarget] } });
+  assert.deepEqual(s.evidence, { pairs: 1, sequences: 1, minutes: 3, toMinutes: 5, fromRelaxed: 2 });
+});
+
+test('relaxed practice never drops under 3 minutes for it', () => {
+  const s = rule(some, 'more-targeted', { state: { targets: [weakTarget] }, def: programme((d) => { stepOf(d, 'relaxed').minutes = 4; }) });
+  assert.equal(s.evidence.fromRelaxed, 1);
+  const def = P.accept(s, programme((d) => { stepOf(d, 'relaxed').minutes = 4; }), TODAY).programme;
+  assert.deepEqual([stepOf(def, 'targeted').minutes, stepOf(def, 'relaxed').minutes], [5, 3]);
+});
+
+test('only slower sequences, or targeted practice of 5 minutes already, suggest nothing', () => {
+  assert.equal(rule(some, 'more-targeted', { state: { targets: [slowTarget] } }), undefined);
+  assert.equal(rule(some, 'more-targeted', { state: { targets: [weakTarget] }, def: programme((d) => { stepOf(d, 'targeted').minutes = 5; }) }), undefined);
+});
+
 // ---------- dismissing ----------
 test('a dismissed suggestion stays hidden until new evidence arrives', () => {
   const history = burstsAt(52);

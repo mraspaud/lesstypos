@@ -8,12 +8,14 @@
   'use strict';
   var FOCUS_ITEMS = 2;
 
+  // The sequences in training for their errors, not for a due check.
+  function withErrors(t) { return t.errors && !t.due; }
   function sequencesWhere(test) {
     return function (o) { return o.targets.filter(test).map(function (t) { return { key: t.key }; }); };
   }
   var CHOICES = [
     { kind: 'contrast', items: function (o) { return o.contrastPairs.map(function (p) { return { intended: p.expected, typed: p.actual }; }); } },
-    { kind: 'errors', items: sequencesWhere(function (t) { return t.errors && !t.due; }) },
+    { kind: 'errors', items: sequencesWhere(withErrors) },
     { kind: 'checks', items: sequencesWhere(function (t) { return t.due; }) },
     { kind: 'smoother', items: sequencesWhere(function (t) { return t.state === 'hesitant' && !t.errors && !t.due; }) },
   ];
@@ -43,5 +45,5 @@
     return kept;
   }
 
-  FT.focus = { today: today, clean: clean, FOCUS_ITEMS: FOCUS_ITEMS };
+  FT.focus = { today: today, withErrors: withErrors, clean: clean, FOCUS_ITEMS: FOCUS_ITEMS };
 })(globalThis.FT);

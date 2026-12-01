@@ -42,7 +42,32 @@
     change: function (def) { stepOf(def, 'bursts').days = BURSTS.days.slice(); },
   };
 
-  var RULES = [burstsTwiceWeekly];
+  // More targeted time: slip pairs or sequences with more errors in
+  // training (errors before slowness, FT.stages) get targeted practice of
+  // TARGETED.minutes, taken from relaxed practice down to TARGETED.relaxedFloor
+  // minutes at most (design choices).
+  var TARGETED = { minutes: 5, relaxedFloor: 3 };
+  function fromRelaxed(def, extra) {
+    var relaxed = stepOf(def, 'relaxed');
+    return relaxed && relaxed.enabled ? Math.max(0, Math.min(extra, relaxed.minutes - TARGETED.relaxedFloor)) : 0;
+  }
+  var moreTargeted = {
+    rule: 'more-targeted', scope: 'programme',
+    evidence: function (history, state, def) {
+      var step = stepOf(def, 'targeted');
+      var pairs = state.contrastPairs.length, sequences = state.targets.filter(FT.focus.withErrors).length;
+      if (!history.length || !step || !step.enabled || step.minutes >= TARGETED.minutes || !(pairs || sequences)) return null;
+      return { day: lastDay(history), evidence: { pairs: pairs, sequences: sequences, minutes: step.minutes, toMinutes: TARGETED.minutes,
+        fromRelaxed: fromRelaxed(def, TARGETED.minutes - step.minutes) } };
+    },
+    change: function (def) {
+      var step = stepOf(def, 'targeted'), taken = fromRelaxed(def, TARGETED.minutes - step.minutes);
+      if (taken) stepOf(def, 'relaxed').minutes -= taken;
+      step.minutes = TARGETED.minutes;
+    },
+  };
+
+  var RULES = [burstsTwiceWeekly, moreTargeted];
 
   // history: the trainer's; state: { targets, contrastPairs, lighterDay };
   // def: the saved daily training; today: a day number. Returns the
