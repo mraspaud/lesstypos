@@ -317,7 +317,7 @@
   function placeAfter(text, from, typed) {
     var words = textWords(typed);
     for (var i = 0; i < words.length; i++) if (words[i].target !== text.words[from + i]) return null;
-    return placeReached(from, words);
+    return from + words.length;
   }
   // The same, allowing forward skips (prose skipped part of the book until
   // the typing screen was fixed); null if the words can't be followed.

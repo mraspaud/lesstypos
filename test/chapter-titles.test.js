@@ -2,7 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
-const { typeCorrectly, typist } = require('./helpers/typing');
+const { typeAsWritten, typist } = require('./helpers/typing');
+const { buildEpub } = require('./helpers/zip');
 
 // Functionality: in prose, a new chapter shows its title, typed as a heading
 // line that ends with Enter (user decision).
@@ -18,8 +19,10 @@ function chaptered(chapters) {
   }
   return { id: 'c', title: 'Chapters', words, chapters: starts, pos: 0 };
 }
+const repeated = (n, word) => Array.from({ length: n }, () => word).join(' ');
 const THREE = chaptered([['CHAPTER I. Down the Rabbit-Hole', 'Alice was tired.'], ['CHAPTER II. The Pool', 'Curiouser and curiouser!'], ['CHAPTER III. A Race', 'They were wet.']]);
 const prose = (text, batch) => FT.trainer.create({ seed: 1 }).newExercise({ type: 'prose', text, batch });
+// A prose exercise's items as one line each: # for a title word, ¶ for Enter.
 const shown = (items) => plain(items.map((w) => (w.title ? '#' : '') + w.word + (w.sep === PARAGRAPH ? '¶' : '')));
 
 test('a take that crosses a chapter start types the chapter title first, ending with Enter', () => {
@@ -51,10 +54,29 @@ test('a text without chapters, or of a single one, is typed as before', () => {
   }
 });
 
+test('a title with no words to type gives no heading, and the chapter before still ends with Enter', () => {
+  for (const title of ['', '* * *', '—', '…']) {
+    const text = chaptered([['Day', 'One day.'], [title, 'Then night.']]);
+    assert.deepEqual(shown(prose(text, 4).words).slice(2), ['day.¶', 'Then', 'night.'], JSON.stringify(title));
+  }
+});
+
+// Functionality: a title's words are the words the book would give for it.
+test('a title is split into words as the book is, its punctuation kept and lone dashes dropped', () => {
+  assert.deepEqual(plain(FT.books.titleWords('CHAPTER I. Down the Rabbit-Hole')), ['CHAPTER', 'I.', 'Down', 'the', 'Rabbit-Hole']);
+  assert.deepEqual(plain(FT.books.titleWords('Book II — The Return…')), ['Book', 'II', 'The', 'Return...']);
+  assert.deepEqual(plain(FT.books.titleWords('I—The Æsir')), ['I—The', 'AEsir']);
+});
+
+test('a title gives the very words the same line gives in the book', () => {
+  for (const line of ['Chapter 3½', 'A Return — at 2¼ o’clock…', 'The [1] _café_ of Œdipus']) {
+    assert.deepEqual(plain(FT.books.titleWords(line)), plain(FT.books.fromText(line).chapters[0].words), line);
+  }
+});
+
 // Functionality: a title the import made up (the text before the first
 // heading, a text of one chapter) is no title of the book, and is not typed.
-const words = (n, word) => Array.from({ length: n }, () => word).join(' ');
-const PREFACED = words(200, 'preface') + '\n\nCHAPTER I.\n\n' + words(200, 'story');
+const PREFACED = repeated(200, 'preface') + '\n\nCHAPTER I.\n\n' + repeated(200, 'story');
 const storedBook = (raw) => FT.books.toText(FT.books.fromText(raw), 'b');
 
 test('a pasted text with a long preface before its first chapter does not start with a made-up title', () => {
@@ -68,7 +90,7 @@ test('a pasted text with a long preface before its first chapter does not start 
 
 test('a made-up title is marked when the book is stored', () => {
   assert.deepEqual(plain(storedBook(PREFACED).chapters.map((c) => !!c.synthetic)), [true, false]);
-  assert.deepEqual(plain(storedBook(words(30, 'plain')).chapters.map((c) => !!c.synthetic)), [true]);
+  assert.deepEqual(plain(storedBook(repeated(30, 'plain')).chapters.map((c) => !!c.synthetic)), [true]);
 });
 
 test('a book stored before titles were marked does not type its Opening either', () => {
@@ -79,8 +101,7 @@ test('a book stored before titles were marked does not type its Opening either',
 // Functionality: a chapter whose text already opens with its title (an EPUB
 // heading set as a paragraph) types it once, as the text.
 test('a title the chapter already opens with is not typed twice', async () => {
-  const { buildEpub } = require('./helpers/zip');
-  const body = (title, word) => `<p class="chapter-title">${title}</p><p>${words(160, word)}</p>`;
+  const body = (title, word) => `<p class="chapter-title">${title}</p><p>${repeated(160, word)}</p>`;
   const book = await FT.books.fromEpub(buildEpub({
     chapters: [{ href: 'one.xhtml', body: body('CHAPTER ONE', 'one') }, { href: 'two.xhtml', body: body('Chapter Two.', 'two') }],
     nav: '<li><a href="one.xhtml">CHAPTER ONE</a></li><li><a href="two.xhtml">Chapter two</a></li>',
@@ -96,34 +117,15 @@ test('a chapter that opens with only part of its title still has the title typed
   assert.deepEqual(shown(prose({ ...text, pos: 2 }, 2).words), ['#The', '#Pool', '#of', '#Tears¶', 'The', 'pool']);
 });
 
-test('a title with no words to type gives no heading, and the chapter before still ends with Enter', () => {
-  for (const title of ['', '* * *', '—', '…']) {
-    const text = chaptered([['Day', 'One day.'], [title, 'Then night.']]);
-    assert.deepEqual(shown(prose(text, 4).words).slice(2), ['day.¶', 'Then', 'night.'], JSON.stringify(title));
-  }
-});
-
-test('a title is split into words as the book is, its punctuation kept and lone dashes dropped', () => {
-  assert.deepEqual(plain(FT.books.titleWords('CHAPTER I. Down the Rabbit-Hole')), ['CHAPTER', 'I.', 'Down', 'the', 'Rabbit-Hole']);
-  assert.deepEqual(plain(FT.books.titleWords('Book II — The Return…')), ['Book', 'II', 'The', 'Return...']);
-  assert.deepEqual(plain(FT.books.titleWords('I—The Æsir')), ['I—The', 'AEsir']);
-});
-
-test('a title gives the very words the same line gives in the book', () => {
-  for (const line of ['Chapter 3½', 'A Return — at 2¼ o’clock…', 'The [1] _café_ of Œdipus']) {
-    assert.deepEqual(plain(FT.books.titleWords(line)), plain(FT.books.fromText(line).chapters[0].words), line);
-  }
-});
-
 // Functionality: title words are not words of the text, so the reading
 // place counts and matches only the text's own words.
 const LONG = chaptered([['CHAPTER I. Down the Rabbit-Hole', 'one two three four five six seven eight'], ['CHAPTER II. The Pool', 'nine ten eleven twelve thirteen fourteen']]);
-// The first n words of a prose exercise typed correctly and finished: the
-// trainer, and the exercise's raw record and summary.
+// The first n items of a prose exercise typed as written (Enter after a
+// title) and finished: the trainer, and the exercise's raw record and summary.
 function typedProse(text, n) {
   const tr = FT.trainer.create({ seed: 2 });
   const ex = tr.newExercise({ type: 'prose', text });
-  const { words, t } = typeCorrectly(FT, ex.words.slice(0, n));
+  const { words, t } = typeAsWritten(FT, ex.words.slice(0, n));
   return { tr, ...tr.finish({ type: 'prose', startedAt: Date.UTC(2026, 11, 1), durationMs: t, words, text: ex.text }) };
 }
 const typedRaw = (text, n) => typedProse(text, n).raw;
@@ -153,7 +155,7 @@ test('a place saved after a skip is repaired across a chapter title too', () => 
 });
 
 test('the chapter reached is the new one from the first word of its title on', () => {
-  const words = prose({ ...LONG, pos: 6 }, 4).words.map((w) => ({ target: w.word, meta: w.title ? { title: true } : null }));
+  const words = FT.session.create(prose({ ...LONG, pos: 6 }, 4).words).state().words;
   const reached = (n) => FT.books.chapterReached(LONG, 6, words.slice(0, n)).title;
   assert.deepEqual([0, 1, 2, 3, 6].map(reached), ['CHAPTER I. Down the Rabbit-Hole', 'CHAPTER I. Down the Rabbit-Hole',
     'CHAPTER II. The Pool', 'CHAPTER II. The Pool', 'CHAPTER II. The Pool']);
@@ -174,6 +176,7 @@ test('timed prose stops before a chapter title, never inside or right after it',
 test('a title typed in prose counts in its summary, also when the summary is opened again later', () => {
   const { tr, raw, summary } = typedProse({ ...LONG, pos: 4 }, 11);
   assert.equal(summary.metrics.words, 11);
+  assert.equal(summary.metrics.firstAttemptAccuracy, 1);   // Enter after the title, as written
   assert.deepEqual(plain(summary.sources), { prose: 11 });
   const stored = FT.codec.decodeSession(JSON.parse(JSON.stringify(FT.codec.encodeSession(raw))));
   assert.ok(stored.words.some((w) => w.meta.title));
