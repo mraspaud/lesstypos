@@ -43,9 +43,9 @@
   function todaysFocus(state) { return FT.focus.today(state || trainingState()); }
   // What the suggestions for the daily training are computed from (FT.suggestions.all).
   function suggestionInputs(state) { return { history: app.trainer.history(), state: state || trainingState(), def: programmeDef(), today: today() }; }
-  // The suggestions not dismissed.
+  // The suggestions not accepted or dismissed on the evidence they stand on.
   function pendingSuggestions(state) {
-    return FT.suggestions.pending(FT.suggestions.all(suggestionInputs(state)), app.settings.dismissedSuggestions);
+    return FT.suggestions.pending(FT.suggestions.all(suggestionInputs(state)), app.settings.handledSuggestions);
   }
   function saveSettings() {
     applySettings();

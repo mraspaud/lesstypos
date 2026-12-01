@@ -69,11 +69,12 @@ test('a step’s weekdays are kept as distinct local weekdays in order; none, al
   for (const everyDay of [undefined, [], [0, 1, 2, 3, 4, 5, 6], 'Mon', [9]]) assert.equal(daysOf(everyDay), undefined, JSON.stringify(everyDay));
 });
 
-test('dismissed suggestions keep a known rule and a whole day each, the latest of each rule', () => {
-  const dismissed = clean({ dismissedSuggestions: [{ rule: 'more-prose', day: 3 }, { rule: '<b>', day: 4 }, { rule: 'more-prose', day: 5 },
-    { rule: 'lighter-day', day: 'x' }, null, { rule: 'bursts-twice-weekly', day: 6, extra: 1 }] }).dismissedSuggestions;
-  assert.deepEqual(dismissed, [{ rule: 'more-prose', day: 5 }, { rule: 'bursts-twice-weekly', day: 6 }]);
-  assert.deepEqual(clean({ dismissedSuggestions: 'x' }).dismissedSuggestions, []);
+test('accepted or dismissed suggestions keep a known rule and a mark of its shape each, the latest of each rule', () => {
+  const records = clean({ handledSuggestions: [{ rule: 'more-prose', mark: 3 }, { rule: '<b>', mark: 4 }, { rule: 'more-prose', mark: 5 },
+    { rule: 'lighter-day', mark: 7 }, null, { rule: 'more-targeted', mark: ['pair:t>d', 3] }, { rule: 'more-targeted', mark: ['sequence:nt'], extra: 1 },
+    { rule: 'lighter-day', mark: 'run-1' }, { rule: 'bursts-twice-weekly', mark: 'x' }] }).handledSuggestions;
+  assert.deepEqual(records, [{ rule: 'more-prose', mark: 5 }, { rule: 'more-targeted', mark: ['sequence:nt'] }, { rule: 'lighter-day', mark: 'run-1' }]);
+  assert.deepEqual(clean({ handledSuggestions: 'x' }).handledSuggestions, []);
 });
 
 test('a lighter day is a whole day number, or none', () => {

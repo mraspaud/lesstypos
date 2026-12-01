@@ -11,12 +11,13 @@ const FT = load();
 const P = FT.programme, S = FT.suggestions;
 
 const TODAY = 20000;
-const at = (day, minute = 0) => new Date(1970, 0, 1 + day, 10, minute).getTime();
+// Exercise n of a day starts n seconds after 10:00, so later exercises start later.
+const at = (day, n = 0) => new Date(1970, 0, 1 + day, 10, 0, n).getTime();
 let made = 0;
 // A history entry of an exercise; keys: [presses, first-try errors] of its key presses.
 function entry(type, o = {}) {
   const keys = o.keys || [1000, 10];
-  return Object.assign({ id: 'h' + (++made), type, startedAt: at(o.day == null ? TODAY - 1 : o.day, made % 600), words: 100, wpm: 50,
+  return Object.assign({ id: 'h' + (++made), type, startedAt: at(o.day == null ? TODAY - 1 : o.day, made), words: 100, wpm: 50,
     firstAttemptAccuracy: 1 - keys[1] / keys[0], effort: 2, keyPresses: { e: keys } }, o);
 }
 const many = (n, type, o) => Array.from({ length: n }, () => entry(type, o));
@@ -145,17 +146,57 @@ test('a last training under 4, unrated, already trained today or already lighter
   assert.equal(rule(lastTraining([5, 5]).concat(entry('relaxed', { effort: 1 })), 'lighter-day').evidence.meanEffort, 5, 'exercises outside a training do not count');
 });
 
-// ---------- dismissing ----------
-test('a dismissed suggestion stays hidden until new evidence arrives', () => {
-  const history = burstsAt(52);
-  const s = rule(history, 'bursts-twice-weekly');
-  assert.equal(s.day, TODAY - 1);
-  const dismissed = S.dismiss([], s);
-  assert.deepEqual(plain(dismissed), [{ rule: 'bursts-twice-weekly', day: TODAY - 1 }]);
-  assert.equal(S.pending(suggest(history), dismissed).length, 0);
-  const later = history.concat(entry('bursts', { day: TODAY, wpm: 70 }));
-  assert.equal(S.pending(suggest(later), dismissed).length, 1);
-  assert.deepEqual(plain(S.dismiss(dismissed, rule(later, 'bursts-twice-weekly'))), [{ rule: 'bursts-twice-weekly', day: TODAY }]);
+// ---------- dismissing and accepting: until there is new evidence ----------
+const handled = (history, name, o, records = []) => S.handled(records, rule(history, name, o));
+const pendingRules = (history, records, o) => plain(S.pending(S.all(inputs(history, o)), records).map((s) => s.rule));
+
+test('dismissed bursts stay hidden until the last 5 bursts and the last 5 relaxed exercises all came after', () => {
+  const history = burstsAt(52), records = handled(history, 'bursts-twice-weekly');
+  assert.deepEqual(pendingRules(history, records), []);
+  const fourMore = history.concat(burstsAt(52, 0.97, [4, 4]).map((h) => Object.assign(h, { startedAt: h.startedAt + 864e5 })));
+  assert.deepEqual(pendingRules(fourMore, records), [], 'one of each window is still from before');
+  const fiveMore = history.concat(burstsAt(52).map((h) => Object.assign(h, { startedAt: h.startedAt + 864e5 })));
+  assert.deepEqual(pendingRules(fiveMore, records), ['bursts-twice-weekly']);
+});
+
+test('dismissed prose stays hidden until the last 5 prose and the last 5 relaxed exercises all came after', () => {
+  const history = proseAgainstWords(300, 150), records = handled(history, 'more-prose');
+  assert.deepEqual(pendingRules(history, records), []);
+  const later = (list) => list.map((h) => Object.assign(h, { startedAt: h.startedAt + 864e5 }));
+  assert.deepEqual(pendingRules(history.concat(later(proseAgainstWords(300, 150, 10000, 4))), records), []);
+  assert.deepEqual(pendingRules(history.concat(later(proseAgainstWords(300, 150))), records), ['more-prose']);
+});
+
+test('dismissed targeted time stays hidden, whatever is typed, until a new slip pair or sequence with more errors joins training', () => {
+  const nt = { state: { targets: [weakTarget], contrastPairs: [tdPair] } }, records = handled(twoExercises, 'more-targeted', nt);
+  assert.deepEqual(pendingRules(twoExercises.concat(many(3, 'relaxed', { day: TODAY })), records, nt), []);
+  assert.deepEqual(pendingRules(twoExercises, records, { state: { targets: [weakTarget] } }), [], 'one left training');
+  const oun = Object.assign({}, weakTarget, { key: 'oun' });
+  assert.deepEqual(pendingRules(twoExercises, records, { state: { targets: [weakTarget, oun], contrastPairs: [tdPair] } }), ['more-targeted']);
+  assert.deepEqual(pendingRules(twoExercises, records, { state: { targets: [weakTarget], contrastPairs: [tdPair, { expected: 'l', actual: 'n' }] } }), ['more-targeted']);
+});
+
+test('a dismissed lighter day stays hidden for the training it is about', () => {
+  const history = lastTraining([5, 5], TODAY - 1), records = handled(history, 'lighter-day');
+  assert.deepEqual(pendingRules(history, records), []);
+  assert.deepEqual(pendingRules(history, records, { today: TODAY + 1 }), [], 'the next day, about the same training');
+  const another = history.concat(lastTraining([5, 4], TODAY));
+  assert.deepEqual(pendingRules(another, records, { today: TODAY + 1 }), ['lighter-day']);
+});
+
+test('an accepted suggestion is not suggested again on the same evidence, so accepting twice adds nothing', () => {
+  const history = proseAgainstWords(300, 150), records = handled(history, 'more-prose');
+  const longer = accepted('more-prose', history).programme;
+  assert.ok(rule(history, 'more-prose', { def: longer }), 'the rule alone would still hold');
+  assert.deepEqual(pendingRules(history, records, { def: longer }), []);
+});
+
+test('one record per rule, the latest', () => {
+  const history = burstsAt(52), first = handled(history, 'bursts-twice-weekly');
+  const later = history.concat(burstsAt(52).map((h) => Object.assign(h, { startedAt: h.startedAt + 864e5 })));
+  const records = S.handled(first, rule(later, 'bursts-twice-weekly'));
+  assert.equal(records.length, 1);
+  assert.deepEqual(pendingRules(later, records), []);
 });
 
 // ---------- nothing by itself ----------

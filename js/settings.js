@@ -6,7 +6,7 @@
     durationMin: 5, errorMode: 'continue', errorStyle: 'clear', macros: [], autoMacros: false,
     layoutText: '', fontSize: 1.6, theme: 'system', showTimer: true,
     accents: true, programme: null, programmeRun: null, currentText: null, showInstructions: true,
-    dismissedSuggestions: [], lighterDay: null,
+    handledSuggestions: [], lighterDay: null,
   };
   var DURATIONS = [1, 2, 3, 5, 7, 10];
   var CHOICES = { errorMode: ['continue', 'stop'], errorStyle: ['clear', 'subtle'], theme: ['system', 'light', 'dark'] };
@@ -14,14 +14,6 @@
 
   function choice(key, v) { return CHOICES[key].indexOf(v) >= 0 ? v : DEFAULTS[key]; }
   function flag(key, v) { return v === undefined || v === null ? DEFAULTS[key] : !!v; }
-
-  // Dismissed suggestions (FT.suggestions.dismiss): a known rule and a day number each, one per rule.
-  function dismissals(list) {
-    return (Array.isArray(list) ? list : []).reduce(function (kept, d) {
-      if (!d || FT.suggestions.RULES.indexOf(d.rule) < 0 || !Number.isInteger(d.day)) return kept;
-      return FT.suggestions.dismiss(kept, d);
-    }, []);
-  }
 
   function clean(raw) {
     var s = raw && typeof raw === 'object' ? raw : {};
@@ -41,7 +33,7 @@
       programmeRun: FT.programme.cleanRun(s.programmeRun),
       currentText: typeof s.currentText === 'string' ? s.currentText : null,
       showInstructions: flag('showInstructions', s.showInstructions),
-      dismissedSuggestions: dismissals(s.dismissedSuggestions),
+      handledSuggestions: FT.suggestions.cleanRecords(s.handledSuggestions),
       lighterDay: Number.isInteger(s.lighterDay) ? s.lighterDay : null,
     };
   }

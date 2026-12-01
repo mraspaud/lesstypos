@@ -214,11 +214,11 @@
   // Accepted on the programme as it is now: a suggestion that no longer holds changes nothing.
   function acceptSuggestion(sg) {
     var change = FT.suggestions.accept(sg.rule, U.suggestionInputs());
-    if (change) Object.assign(app.settings, change);
+    if (change) Object.assign(app.settings, change, { handledSuggestions: FT.suggestions.handled(app.settings.handledSuggestions, sg) });
     afterSuggestion(!change ? 'That suggestion no longer applies.' : sg.scope === 'today' ? 'Today’s training is lighter.' : 'Your daily training is changed.');
   }
   function dismissSuggestion(sg) {
-    app.settings.dismissedSuggestions = FT.suggestions.dismiss(app.settings.dismissedSuggestions, sg);
+    app.settings.handledSuggestions = FT.suggestions.handled(app.settings.handledSuggestions, sg);
     afterSuggestion('Dismissed until there is new evidence.');
   }
   // Saved, drawn again, said, and the focus on the next suggestion or the editor.

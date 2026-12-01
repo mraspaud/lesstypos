@@ -3,7 +3,7 @@
 // the typist's own evidence and, when it applies, proposes one change with
 // its numbers and one sentence (FT.fmt.suggestion). The rules and their
 // thresholds are design choices.
-// A dismissed suggestion stays hidden until its evidence has a later day.
+// An accepted or dismissed suggestion stays hidden until there is new evidence.
 (function (FT) {
   'use strict';
   var P = FT.programme;
@@ -12,8 +12,15 @@
   // AT_LEAST of them.
   var RECENT = 5, AT_LEAST = 3;
 
-  function dayOf(h) { return FT.days.number(h.startedAt); }
-  function lastDay(entries) { return entries.reduce(function (a, h) { return Math.max(a, dayOf(h)); }, -Infinity); }
+  // A suggestion accepted or dismissed (its record: { rule, mark }) comes
+  // back only on new evidence (user decision), each rule saying what is new.
+  // A window of recent exercises is new once every one of them started after
+  // the newest exercise of the window it was handled on (its mark).
+  var afterWindow = {
+    markOf: function (window) { return Math.max.apply(null, window.map(function (h) { return h.startedAt; })); },
+    isNew: function (window, mark) { return window.every(function (h) { return h.startedAt > mark; }); },
+    clean: function (mark) { return typeof mark === 'number' && isFinite(mark) ? mark : null; },
+  };
   function stepOf(def, type) { return def.steps.filter(function (s) { return s.type === type; })[0]; }
   // The settings change of a programme edited by edit, on a copy.
   function changed(def, edit) {
@@ -27,6 +34,12 @@
   }
   var median = function (entries, field) { return FT.stats.median(entries.map(function (h) { return h[field]; })); };
 
+  var windowRecord = {
+    markOf: function (found) { return afterWindow.markOf(found.window); },
+    isNew: function (found, mark) { return afterWindow.isNew(found.window, mark); },
+    clean: afterWindow.clean,
+  };
+
   // Bursts 2 days a week: speed bursts well above relaxed speed, at the
   // accuracy a burst round needs to count as met (FT.bursts.MIN_ACC), have
   // done their part, and the time can go to fewer days. Practice spread over
@@ -34,7 +47,7 @@
   // days and the 1.15× bar are design choices.
   var BURSTS = { above: 1.15, accuracy: FT.bursts.MIN_ACC, days: [1, 4] };
   var burstsTwiceWeekly = {
-    rule: 'bursts-twice-weekly', scope: 'programme',
+    rule: 'bursts-twice-weekly', scope: 'programme', record: windowRecord,
     find: function (o) {
       var step = enabledStep(o.def, 'bursts'), history = o.history;
       if (!step || step.days) return null;
@@ -42,7 +55,7 @@
       if (bursts.length < AT_LEAST || relaxed.length < AT_LEAST) return null;
       var burstWpm = median(bursts, 'wpm'), relaxedWpm = median(relaxed, 'wpm'), burstAccuracy = median(bursts, 'firstAttemptAccuracy');
       if (burstWpm / relaxedWpm < BURSTS.above || burstAccuracy < BURSTS.accuracy) return null;
-      return { day: lastDay(bursts.concat(relaxed)), evidence: { bursts: bursts.length, relaxed: relaxed.length, burstWpm: burstWpm, relaxedWpm: relaxedWpm,
+      return { window: bursts.concat(relaxed), evidence: { bursts: bursts.length, relaxed: relaxed.length, burstWpm: burstWpm, relaxedWpm: relaxedWpm,
         ratio: burstWpm / relaxedWpm, burstAccuracy: burstAccuracy, minutes: step.minutes } };
     },
     accept: function (o) { return changed(o.def, function (def) { stepOf(def, 'bursts').days = BURSTS.days.slice(); }); },
@@ -53,17 +66,28 @@
   // TARGETED.minutes, taken from relaxed practice down to TARGETED.relaxedFloor
   // minutes at most (design choices).
   var TARGETED = { minutes: 5, relaxedFloor: 3 };
+  // The slip pairs and the sequences with more errors in training, by name.
+  function inTraining(state) {
+    return state.contrastPairs.map(function (p) { return 'pair:' + p.expected + '>' + p.actual; })
+      .concat(state.targets.filter(FT.focus.withErrors).map(function (t) { return 'sequence:' + t.key; })).sort();
+  }
   function fromRelaxed(def, extra) {
     var relaxed = enabledStep(def, 'relaxed');
     return relaxed ? Math.max(0, Math.min(extra, relaxed.minutes - TARGETED.relaxedFloor)) : 0;
   }
   var moreTargeted = {
     rule: 'more-targeted', scope: 'programme',
+    // New: a slip pair or sequence with more errors joins training.
+    record: {
+      markOf: function (found) { return found.inTraining; },
+      isNew: function (found, mark) { return found.inTraining.some(function (k) { return mark.indexOf(k) < 0; }); },
+      clean: function (mark) { return Array.isArray(mark) && mark.every(function (k) { return typeof k === 'string'; }) ? mark.slice() : null; },
+    },
     find: function (o) {
       var step = enabledStep(o.def, 'targeted'), history = o.history;
       var pairs = o.state.contrastPairs.length, sequences = o.state.targets.filter(FT.focus.withErrors).length;
       if (!history.length || !step || step.minutes >= TARGETED.minutes || !(pairs || sequences)) return null;
-      return { day: lastDay(history), evidence: { pairs: pairs, sequences: sequences, minutes: step.minutes, toMinutes: TARGETED.minutes,
+      return { inTraining: inTraining(o.state), evidence: { pairs: pairs, sequences: sequences, minutes: step.minutes, toMinutes: TARGETED.minutes,
         fromRelaxed: fromRelaxed(o.def, TARGETED.minutes - step.minutes) } };
     },
     accept: function (o, found) {
@@ -88,7 +112,7 @@
     return { n: n, errors: errors, accuracy: n ? 1 - errors / n : null };
   }
   var moreProse = {
-    rule: 'more-prose', scope: 'programme',
+    rule: 'more-prose', scope: 'programme', record: windowRecord,
     find: function (o) {
       var step = enabledStep(o.def, 'prose'), history = o.history;
       if (!step || step.minutes + PROSE.extra > P.MAX_MINUTES) return null;
@@ -98,7 +122,7 @@
       if (!p.n || !w.n) return null;
       var probability = FT.stats.betaDifferenceAbove(1 + w.n - w.errors, 1 + w.errors, 1 + p.n - p.errors, 1 + p.errors, PROSE.gap);
       if (!(probability > PROSE.probability)) return null;
-      return { day: lastDay(prose.concat(words)), evidence: { prose: prose.length, words: words.length, proseAccuracy: p.accuracy, wordAccuracy: w.accuracy,
+      return { window: prose.concat(words), evidence: { prose: prose.length, words: words.length, proseAccuracy: p.accuracy, wordAccuracy: w.accuracy,
         probability: probability, minutes: step.minutes, toMinutes: step.minutes + PROSE.extra } };
     },
     accept: function (o) {
@@ -124,6 +148,12 @@
   }
   var lighterDay = {
     rule: 'lighter-day', scope: 'today',
+    // New: another training.
+    record: {
+      markOf: function (found) { return found.run; },
+      isNew: function (found, mark) { return found.run !== mark; },
+      clean: function (mark) { return typeof mark === 'string' ? mark : null; },
+    },
     find: function (o) {
       var history = o.history, today = o.today, def = o.def;
       if (o.state.lighterDay === today || FT.history.trainedOn(history, today)) return null;
@@ -132,7 +162,7 @@
       if (!lightens || !rated.length) return null;
       var meanEffort = FT.stats.mean(rated.map(function (h) { return h.effort; }));
       if (meanEffort < LIGHTER.effort) return null;
-      return { day: lastDay(training), evidence: { rated: rated.length, meanEffort: meanEffort } };
+      return { run: training[0].run, evidence: { rated: rated.length, meanEffort: meanEffort } };
     },
     accept: function (o) { return { lighterDay: o.today }; },
   };
@@ -147,7 +177,8 @@
     return RULES.map(function (r) {
       var found = r.find(o);
       if (!found) return null;
-      var s = { rule: r.rule, scope: r.scope, day: found.day, evidence: found.evidence };
+      var s = { rule: r.rule, scope: r.scope, evidence: found.evidence, mark: r.record.markOf(found) };
+      Object.defineProperty(s, 'found', { value: found });   // what is new is judged on it; not stored
       s.text = FT.fmt.suggestion(s);
       return s;
     }).filter(Boolean);
@@ -161,15 +192,25 @@
     var r = ruleNamed(name), found = r && r.find(o);
     return found ? r.accept(o, found) : null;
   }
-  // Dismissals ([{ rule, day }], settings.dismissedSuggestions) with s dismissed: one per rule, its latest.
-  function dismiss(dismissed, s) {
-    return dismissed.filter(function (d) { return d.rule !== s.rule; }).concat([{ rule: s.rule, day: s.day }]);
+  // Records (settings.handledSuggestions) with s accepted or dismissed: one per rule, the latest.
+  function handled(records, s) {
+    return records.filter(function (d) { return d.rule !== s.rule; }).concat([{ rule: s.rule, mark: s.mark }]);
   }
-  // The suggestions not dismissed on the day of their evidence.
-  function pending(list, dismissed) {
-    return list.filter(function (s) { return !dismissed.some(function (d) { return d.rule === s.rule && d.day === s.day; }); });
+  // The suggestions not handled, or handled on evidence since renewed.
+  function pending(list, records) {
+    return list.filter(function (s) {
+      var d = records.filter(function (x) { return x.rule === s.rule; })[0];
+      return !d || ruleNamed(s.rule).record.isNew(s.found, d.mark);
+    });
+  }
+  // Records read from storage: a known rule and a mark of its shape each, the latest per rule.
+  function cleanRecords(list) {
+    return (Array.isArray(list) ? list : []).reduce(function (kept, d) {
+      var r = d && ruleNamed(d.rule), mark = r ? r.record.clean(d.mark) : null;
+      return mark == null ? kept : handled(kept, { rule: d.rule, mark: mark });
+    }, []);
   }
 
-  FT.suggestions = { BURST_DAYS: BURSTS.days, LIGHTER_LEAVES_OUT: LIGHTER.leftOut, lighter: lighter, all: all, accept: accept, dismiss: dismiss, pending: pending,
+  FT.suggestions = { BURST_DAYS: BURSTS.days, LIGHTER_LEAVES_OUT: LIGHTER.leftOut, lighter: lighter, all: all, accept: accept, handled: handled, pending: pending, cleanRecords: cleanRecords,
     RULES: RULES.map(function (r) { return r.rule; }) };
 })(globalThis.FT);

@@ -2,7 +2,7 @@
 // the training summary, the weekdays of its steps, and the suggestions
 // accepted or dismissed in Settings: Daily training.
 import assert from 'node:assert/strict';
-import { step, shots, freshPage, closePage, nav, navDrawn, reload, seedExercises, withProgramme, startTraining, typeUntilEffort, leaveTrainingSummary } from './harness.mjs';
+import { step, shots, freshPage, closePage, nav, navDrawn, reload, saveSettings, seedExercises, withProgramme, startTraining, typeUntilEffort, leaveTrainingSummary, untilResolved } from './harness.mjs';
 
 const home = async (page) => { await nav(page, 'home'); await page.locator('#primary').waitFor(); };
 const steps = (...types) => types.map((type) => ({ type, minutes: 0.1, enabled: true }));
@@ -98,11 +98,13 @@ export default async function programme() {
 
   await step('dismissing a suggestion with the keyboard hides it, also after a reload, and changes nothing', async () => {
     await withProgramme(page, null, async () => {
+      await saveSettings(page, { handledSuggestions: [] });   // as before the one just accepted
       await navDrawn(page, 'settings/training');
       await tabTo(page, 'dismiss-more-targeted');
       await page.keyboard.press(' ');
       await page.locator('#dismiss-more-targeted').waitFor({ state: 'detached' });
       assert.equal(await page.evaluate(() => window.FT.ui.app.settings.programme), null, 'the default programme stays');
+      await untilResolved(page, () => window.FT.ui.app.store.load().then((d) => d.settings.handledSuggestions.some((r) => r.rule === 'more-targeted')));
       await reload(page);
       assert.deepEqual(await pendingRules(page), []);
       await home(page);
