@@ -68,3 +68,15 @@ test('a step’s weekdays are kept as distinct local weekdays in order; none, al
   assert.deepEqual(daysOf(['1', 2.5, 7, -1, '<b>', 0]), [0, 1]);
   for (const everyDay of [undefined, [], [0, 1, 2, 3, 4, 5, 6], 'Mon', [9]]) assert.equal(daysOf(everyDay), undefined, JSON.stringify(everyDay));
 });
+
+test('dismissed suggestions keep a known rule and a whole day each, the latest of each rule', () => {
+  const dismissed = clean({ dismissedSuggestions: [{ rule: 'more-prose', day: 3 }, { rule: '<b>', day: 4 }, { rule: 'more-prose', day: 5 },
+    { rule: 'lighter-day', day: 'x' }, null, { rule: 'bursts-twice-weekly', day: 6, extra: 1 }] }).dismissedSuggestions;
+  assert.deepEqual(dismissed, [{ rule: 'more-prose', day: 5 }, { rule: 'bursts-twice-weekly', day: 6 }]);
+  assert.deepEqual(clean({ dismissedSuggestions: 'x' }).dismissedSuggestions, []);
+});
+
+test('a lighter day is a whole day number, or none', () => {
+  assert.equal(clean({ lighterDay: 20000 }).lighterDay, 20000);
+  for (const none of ['20000', 2.5, null, undefined]) assert.equal(clean({ lighterDay: none }).lighterDay, null, String(none));
+});
