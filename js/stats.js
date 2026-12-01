@@ -216,19 +216,33 @@
     return (lo + hi) / 2;
   }
 
-  // The difference of two means with a Welch t-interval at `confidence`
-  // (Welch 1947): each group's own variance, and the Welch–Satterthwaite
-  // degrees of freedom. Each group needs 2 values.
-  function welchDifference(a, b, confidence) {
+  // Welch's comparison of two means (Welch 1947): the difference, its
+  // standard error from each group's own variance, and the
+  // Welch–Satterthwaite degrees of freedom (null without spread). Each group
+  // needs 2 values.
+  function welch(a, b) {
     var ma = meanSd(a), mb = meanSd(b), difference = ma[0] - mb[0];
     var va = ma[1] * ma[1] / a.length, vb = mb[1] * mb[1] / b.length, se2 = va + vb;
-    if (!(se2 > 0)) return { difference: difference, low: difference, high: difference, df: null };
-    var df = se2 * se2 / (va * va / (a.length - 1) + vb * vb / (b.length - 1));
-    var half = tQuantile((1 + confidence) / 2, df) * Math.sqrt(se2);
-    return { difference: difference, low: difference - half, high: difference + half, df: df };
+    if (!(se2 > 0)) return { difference: difference, se: 0, df: null };
+    return { difference: difference, se: Math.sqrt(se2), df: se2 * se2 / (va * va / (a.length - 1) + vb * vb / (b.length - 1)) };
+  }
+  // The difference with a Welch t-interval at `confidence`.
+  function welchDifference(a, b, confidence) {
+    var w = welch(a, b);
+    if (!w.se) return { difference: w.difference, low: w.difference, high: w.difference, df: null };
+    var half = tQuantile((1 + confidence) / 2, w.df) * w.se;
+    return { difference: w.difference, low: w.difference - half, high: w.difference + half, df: w.df };
+  }
+  // The probability that mean(a) - mean(b) exceeds d, reading Welch's t
+  // distribution of the difference as its uncertainty (design choice: the
+  // approximate posterior of the difference under flat priors).
+  function welchAbove(a, b, d) {
+    var w = welch(a, b);
+    if (!w.se) return w.difference > d ? 1 : 0;
+    return tCdf((w.difference - d) / w.se, w.df);
   }
 
-  FT.stats = { bootstrapDifference: bootstrapDifference, welchDifference: welchDifference, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, betaDifferenceAbove: betaDifferenceAbove, normCdf: normCdf, vjTrim: vjTrim,
+  FT.stats = { bootstrapDifference: bootstrapDifference, welchDifference: welchDifference, welchAbove: welchAbove, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, betaDifferenceAbove: betaDifferenceAbove, normCdf: normCdf, vjTrim: vjTrim,
     vjCriterion: vjCriterion, recencyWeight: recencyWeight, meanSd: meanSd, median: median, mean: mean, meanLog: meanLog, logOf: logOf,
     posteriorFdrSet: posteriorFdrSet, posteriorFdrCutoff: posteriorFdrCutoff };
 })(globalThis.FT);

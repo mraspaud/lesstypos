@@ -119,6 +119,15 @@ test('the Welch interval of unequal spreads takes the Welch–Satterthwaite degr
   near(d.high - d.difference, FT.stats.tQuantile(0.975, 100 / 17) * Math.sqrt(2.5), 1e-9);
 });
 
+test('the probability that one mean exceeds another by more than d, under Welch’s t', () => {
+  const above = (d) => FT.stats.welchAbove([1, 2, 3, 4, 5], [3, 4, 5, 6, 7], d);
+  near(above(-2), 0.5, 1e-9);
+  near(above(-2 - 2.306004), 0.975, 1e-5);
+  near(above(0), FT.stats.tCdf(-2, 8), 1e-9);
+  assert.equal(FT.stats.welchAbove([2, 2, 2], [1, 1, 1], 0.5), 1);
+  assert.equal(FT.stats.welchAbove([2, 2, 2], [1, 1, 1], 1.5), 0);
+});
+
 test('two groups without spread give their difference as the whole interval', () => {
   assert.deepEqual(plain(FT.stats.welchDifference([2, 2, 2], [1, 1, 1], 0.95)), { difference: 1, low: 1, high: 1, df: null });
 });
