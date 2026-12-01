@@ -27,5 +27,10 @@
     return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds()).getTime();
   }
 
-  FT.days = { MS: DAY_MS, number: number, key: key, between: between, midnightFrom: midnightFrom, add: add };
+  // The local weekday of a day number, 0 for Sunday as Date.getDay counts:
+  // day 0, 1 January 1970, was a Thursday.
+  var THURSDAY = 4;
+  function weekday(n) { return ((n + THURSDAY) % 7 + 7) % 7; }
+
+  FT.days = { MS: DAY_MS, number: number, weekday: weekday, key: key, between: between, midnightFrom: midnightFrom, add: add };
 })(globalThis.FT);

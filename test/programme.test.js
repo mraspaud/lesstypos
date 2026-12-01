@@ -64,3 +64,42 @@ test('a run has an id that survives resuming', () => {
   assert.equal(FT.programme.resume(JSON.parse(JSON.stringify(r.toJSON())), 3).id(), r.id());
   assert.notEqual(FT.programme.runner(FT.programme.DEFAULT, { day: 3 }).id(), r.id());
 });
+
+// Day numbers (FT.days.number) of local weekdays: day 0, 1 January 1970, was a Thursday.
+const MONDAY = 4, TUESDAY = 5, THURSDAY = 7;
+const withBurstsOn = (days) => {
+  const def = JSON.parse(JSON.stringify(FT.programme.DEFAULT));
+  def.steps[2].days = days;
+  return def;
+};
+
+test('a day number has its local weekday, 0 for Sunday as in Date.getDay', () => {
+  assert.deepEqual([0, 3, MONDAY, TUESDAY, THURSDAY].map(FT.days.weekday), [4, 0, 1, 2, 4]);
+  assert.equal(FT.days.weekday(FT.days.number(new Date(2026, 11, 1, 23, 30).getTime())), new Date(2026, 11, 1).getDay());
+});
+
+test('a step scheduled on some weekdays runs on those days only; a step without days runs every day', () => {
+  const def = withBurstsOn([1, 4]);
+  assert.deepEqual(types(FT.programme.runner(def, { day: MONDAY })), ['warmup', 'relaxed', 'bursts', 'prose', 'targeted']);
+  assert.deepEqual(types(FT.programme.runner(def, { day: TUESDAY })), ['warmup', 'relaxed', 'prose', 'targeted']);
+  assert.deepEqual(types(FT.programme.runner(def, { day: THURSDAY })), ['warmup', 'relaxed', 'bursts', 'prose', 'targeted']);
+});
+
+test('what is left of a run, resumed or skipped through, counts today’s steps only', () => {
+  const r = FT.programme.runner(withBurstsOn([1, 4]), { day: TUESDAY });
+  r.complete({});
+  assert.deepEqual(plain(r.upcoming().map((s) => s.type)), ['relaxed', 'prose', 'targeted']);
+  r.complete({});
+  const resumed = FT.programme.resume(JSON.parse(JSON.stringify(r.toJSON())), TUESDAY);
+  assert.equal(resumed.current().type, 'prose');
+  resumed.skip();
+  assert.equal(resumed.current().type, 'targeted');
+});
+
+test('the minutes of a day count the steps scheduled that day; without a day, every enabled step', () => {
+  const def = withBurstsOn([1, 4]);
+  assert.equal(FT.programme.totalMinutes(def, MONDAY), 20);
+  assert.equal(FT.programme.totalMinutes(def, TUESDAY), 17);
+  assert.equal(FT.programme.totalMinutes(def), 20);
+  assert.deepEqual(plain(FT.programme.stepsOn(def, TUESDAY).map((s) => s.type)), ['warmup', 'relaxed', 'prose', 'targeted']);
+});

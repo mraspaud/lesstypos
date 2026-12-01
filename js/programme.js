@@ -11,8 +11,14 @@
     { type: 'targeted', minutes: 3, enabled: true },
   ] };
 
-  function totalMinutes(def) {
-    return def.steps.reduce(function (a, s) { return a + (s.enabled ? s.minutes : 0); }, 0);
+  // A step's days, if any, are the local weekdays it runs on (0 for Sunday,
+  // FT.days.weekday); without them it runs every day.
+  function scheduledOn(step, day) { return !step.days || step.days.indexOf(FT.days.weekday(day)) >= 0; }
+  function runsOn(step, day) { return step.enabled && (day == null || scheduledOn(step, day)); }
+  // The steps that run on day (a day number); every enabled one without it.
+  function stepsOn(def, day) { return def.steps.filter(function (s) { return runsOn(s, day); }); }
+  function totalMinutes(def, day) {
+    return stepsOn(def, day).reduce(function (a, s) { return a + s.minutes; }, 0);
   }
 
   var counter = 0;
@@ -21,7 +27,7 @@
   function runner(def, opts, state) {
     var st = state || { id: newId(), def: JSON.parse(JSON.stringify(def)), day: opts.day, index: -1, results: [], finished: false };
     function nextEnabled(from) {
-      for (var i = from; i < st.def.steps.length; i++) if (st.def.steps[i].enabled) return i;
+      for (var i = from; i < st.def.steps.length; i++) if (runsOn(st.def.steps[i], st.day)) return i;
       return -1;
     }
     if (st.index === -1) st.index = nextEnabled(0);
@@ -53,7 +59,7 @@
       definition: function () { return st.def; },
       upcoming: function () {
         var out = [];
-        for (var i = st.index; i >= 0 && i < st.def.steps.length; i++) if (st.def.steps[i].enabled) out.push(st.def.steps[i]);
+        for (var i = st.index; i >= 0 && i < st.def.steps.length; i++) if (runsOn(st.def.steps[i], st.day)) out.push(st.def.steps[i]);
         return st.finished ? [] : out;
       },
       toJSON: function () { return st; },
@@ -78,9 +84,17 @@
     return { name: typeof def.name === 'string' ? def.name : DEFAULT.name, steps: def.steps.filter(function (st) {
       return st && STEP_TYPES.indexOf(st.type) >= 0;
     }).map(function (st) {
-      var fallback = DEFAULT.steps[STEP_TYPES.indexOf(st.type)].minutes;
-      return { type: st.type, minutes: cleanMinutes(st.minutes, fallback), enabled: st.enabled !== false };
+      var fallback = DEFAULT.steps[STEP_TYPES.indexOf(st.type)].minutes, days = cleanDays(st.days);
+      var step = { type: st.type, minutes: cleanMinutes(st.minutes, fallback), enabled: st.enabled !== false };
+      if (days) step.days = days;
+      return step;
     }) };
+  }
+  // Distinct weekdays in order; none or all seven: every day (undefined).
+  function cleanDays(days) {
+    if (!Array.isArray(days)) return undefined;
+    var kept = [0, 1, 2, 3, 4, 5, 6].filter(function (d) { return days.some(function (x) { return x !== null && x !== '' && Number(x) === d; }); });
+    return kept.length && kept.length < 7 ? kept : undefined;
   }
   // A saved run is kept only when it is whole and made of known steps; it is
   // returned cleaned like a definition.
@@ -116,5 +130,5 @@
     return { primary: primary, shown: o.benchmarkDue ? ['bench'] : [], more: more.filter(Boolean) };
   }
 
-  FT.programme = { MIN_MINUTES: MIN_MINUTES, MAX_MINUTES: MAX_MINUTES, homeDefault: homeDefault, homeLayout: homeLayout, DEFAULT: DEFAULT, STEP_TYPES: STEP_TYPES, runner: runner, resume: resume, totalMinutes: totalMinutes, clean: clean, cleanRun: cleanRun };
+  FT.programme = { MIN_MINUTES: MIN_MINUTES, MAX_MINUTES: MAX_MINUTES, homeDefault: homeDefault, homeLayout: homeLayout, DEFAULT: DEFAULT, STEP_TYPES: STEP_TYPES, runner: runner, resume: resume, totalMinutes: totalMinutes, stepsOn: stepsOn, clean: clean, cleanRun: cleanRun };
 })(globalThis.FT);

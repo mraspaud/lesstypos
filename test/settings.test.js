@@ -61,3 +61,10 @@ test('a saved run is cleaned like a definition, and refused when its place is ou
     assert.equal(clean({ programmeRun: Object.assign({}, FT.programme.runner(FT.programme.DEFAULT, { day: 3 }).toJSON(), broken) }).programmeRun, null, JSON.stringify(broken));
   }
 });
+
+test('a step’s weekdays are kept as distinct local weekdays in order; none, all seven or anything else means every day', () => {
+  const daysOf = (days) => clean({ programme: { steps: [{ type: 'bursts', minutes: 3, enabled: true, days }] } }).programme.steps[0].days;
+  assert.deepEqual(daysOf([4, 1, 4]), [1, 4]);
+  assert.deepEqual(daysOf(['1', 2.5, 7, -1, '<b>', 0]), [0, 1]);
+  for (const everyDay of [undefined, [], [0, 1, 2, 3, 4, 5, 6], 'Mon', [9]]) assert.equal(daysOf(everyDay), undefined, JSON.stringify(everyDay));
+});
