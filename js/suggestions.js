@@ -192,9 +192,10 @@
   var RULES = [burstsTwiceWeekly, moreTargeted, moreProse, lighterDay];
 
   // o: { history (the trainer's), state ({ targets, contrastPairs,
-  // lighterDay }), def (the saved daily training), today (a day number) }.
-  // Returns the suggestions that apply, in the rules' order: { rule, scope
-  // ('programme' or 'today'), day (of the newest evidence), evidence, text }.
+  // lighterDay, resumable (today's run can be resumed) }), def (the saved
+  // daily training), today (a day number) }. Returns the suggestions that
+  // apply, in the rules' order: { rule, scope ('programme' or 'today'),
+  // evidence, mark and now (what its record keeps and compares), text }.
   function all(o) {
     return RULES.map(function (r) {
       var found = r.find(o);
