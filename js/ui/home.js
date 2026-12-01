@@ -57,10 +57,10 @@
     }));
   }
   function homePage(reading) {
-    var t = app.trainer, d = t.difficulty.state(), h = t.history();
-    var targets = t.targets(), first = targets[0], last = lastRelaxed(h);
-    var def = U.programmeDef(), run = FT.programme.resume(app.settings.programmeRun, U.today());
-    var steps = FT.programme.stepsOn(def, U.today()), focus = U.todaysFocus();
+    var t = app.trainer, d = t.difficulty.state(), h = t.history(), state = U.trainingState();
+    var targets = state.targets, first = targets[0], last = lastRelaxed(h);
+    var def = U.todaysProgramme(), run = FT.programme.resume(app.settings.programmeRun, U.today());
+    var steps = FT.programme.stepsOn(def, U.today()), focus = U.todaysFocus(state), suggested = U.pendingSuggestions(state).length;
     var bench = FT.progress.benchmarkStatus(h, Date.now());
     var layout = FT.programme.homeLayout({ steps: steps.length > 0, trainedToday: FT.history.trainedOn(h, U.today()), resumable: !!run,
       reading: !!reading, chapterStart: !!(reading && reading.chapterStart), target: !!first,
@@ -74,6 +74,7 @@
       wayList(layout.shown, ways) +
       H.disclosure('More ' + U.shortcut({ key: 'm', label: 'More ways to train', act: toggleMore }), wayList(layout.more, ways), { id: 'more' }) +
       '</section>' +
+      (suggested ? '<p class="suggestline" id="suggestline"><a href="#settings/training">' + suggested + ' suggestion' + (suggested === 1 ? '' : 's') + ' for your daily training</a></p>' : '') +
       '<p class="statusline muted num">' + Math.round(d.frontier).toLocaleString('en-US') + ' common words in use' + (d.manual ? ' (fixed)' : '') +
       ' · <a href="#insights/focus">' + targets.length + ' in the focus list</a>' +
       (last ? ' · last relaxed ' + fix(last.wpm) + ' WPM, ' + pct(last.firstAttemptAccuracy) : '') + '</p>';

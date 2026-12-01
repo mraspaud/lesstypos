@@ -9,7 +9,7 @@
   var goHome = U.goHome, HOME_KEYS = U.HOME_KEYS;
 
   function startProgramme(run) {
-    app.run = run || FT.programme.runner(U.programmeDef(), { day: U.today(), focus: U.todaysFocus() });
+    app.run = run || FT.programme.runner(U.todaysProgramme(), { day: U.today(), focus: U.todaysFocus() });
     U.saveRun();
     return runStep();
   }

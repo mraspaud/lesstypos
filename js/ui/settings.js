@@ -8,6 +8,7 @@
   var esc = FT.fmt.esc, seq = FT.fmt.seq, pct = FT.fmt.pct, H = FT.html;
   var TABS = ['typing', 'training', 'keyboard', 'appearance'];
   var MIN_MINUTES = FT.programme.MIN_MINUTES, MAX_MINUTES = FT.programme.MAX_MINUTES;
+  var WEEKDAYS = [1, 2, 3, 4, 5, 6, 0];   // Monday first
   var TEXT_SIZES = [20, 22, 24, 26, 28, 32, 36]; // px
   var THEMES = [['system', 'Follow the system'], ['light', 'Canvas (light)'], ['dark', 'Ink (dark)']];
   var LAYOUT_EXAMPLE = 'q w e r t   y u i o p&#10;a s d f g   h j k l ;&#10;z x c v b   n m , . /&#10;space&#10;0 1 2 3 3   6 6 7 8 9&#10;0 1 2 3 3   6 6 7 8 9&#10;0 1 2 3 3   6 6 7 8 9&#10;5';
@@ -89,16 +90,19 @@
   function viewSettings(tab) {
     U.screen('settings/' + tab, { render: function () {
       var settings = app.settings, vocabulary = app.trainer.difficulty.state();
-      U.paint('<section class="stack">' + U.sectionHead('settings') + '</section><form class="form" id="sform">' +
+      U.paint('<section class="stack">' + U.sectionHead('settings') + '</section>' +
+        (tab === 'training' ? '<section class="stack" id="suggestions" aria-label="Suggestions"></section>' : '') + '<form class="form" id="sform">' +
         FIELDS.filter(function (f) { return f.tab === tab; }).map(function (f) {
           return '<label' + (f.input ? ' for="' + f.input + '"' : '') + '>' + f.label + '</label>' + f.control(settings, vocabulary);
         }).join('') + '</form>');
       layoutStatus();
+      renderSuggestions();
       renderProgEdit();
       var form = document.getElementById('sform');
       form.addEventListener('submit', function (e) { e.preventDefault(); });
       form.addEventListener('change', function (e) {
         if (e.target.dataset.step != null) { changeStep(e.target); return; }
+        if (e.target.dataset.weekday != null) { changeDays(e.target); return; }
         var change = CHANGES[e.target.id];
         if (change && change(settings, e.target) === false) return;
         U.saveSettings();
@@ -143,6 +147,24 @@
       if (input.type === 'checkbox') st.enabled = input.checked; else st.minutes = Math.max(MIN_MINUTES, Math.min(MAX_MINUTES, +input.value || st.minutes));
     });
   }
+  // A weekday switched on or off for a step; the last day stays on, so a
+  // step runs on at least one day (switching it off is its own checkbox).
+  function changeDays(input) {
+    var i = +input.dataset.of, weekday = +input.dataset.weekday;
+    editedProgramme(function (def) {
+      var st = def.steps[i], days = st.days || WEEKDAYS.slice();
+      days = input.checked ? days.concat([weekday]) : days.filter(function (d) { return d !== weekday; });
+      if (days.length) st.days = days;
+      cleanSchedule(st);
+    });
+    document.getElementById('days-' + i).open = true;
+    document.getElementById(input.id).focus();
+  }
+  // Every weekday is every day: the step keeps no days.
+  function cleanSchedule(st) {
+    var cleaned = FT.programme.clean({ steps: [st] }).steps[0];
+    if (cleaned.days) st.days = cleaned.days; else delete st.days;
+  }
   function moveStep(i, d) {
     editedProgramme(function (def) { def.steps.splice(i + d, 0, def.steps.splice(i, 1)[0]); });
     // keep focus on the moved step's button in the same direction (or the other one at an end)
@@ -159,8 +181,55 @@
         '<span style="min-width:9rem">' + name + '</span>' +
         '<input type="number" data-step="' + i + '" min="' + MIN_MINUTES + '" max="' + MAX_MINUTES + '" step="' + MIN_MINUTES + '" value="' + esc(String(st.minutes)) + '" style="max-width:5rem" aria-label="Minutes"> <span class="muted">min</span>' +
         '<button class="btn" type="button" id="up-' + i + '" data-up="' + i + '"' + U.action(function () { moveStep(i, -1); }) + (i ? '' : ' disabled') + ' aria-label="Move ' + name + ' up">↑</button>' +
-        '<button class="btn" type="button" id="down-' + i + '" data-down="' + i + '"' + U.action(function () { moveStep(i, 1); }) + (i < def.steps.length - 1 ? '' : ' disabled') + ' aria-label="Move ' + name + ' down">↓</button></div>';
-    }).join('') + '<p class="help">' + FT.programme.totalMinutes(def) + ' minutes in total. <button class="btn" type="button" id="progreset"' + U.action(restoreDefault) + '>Restore default</button></p>');
+        '<button class="btn" type="button" id="down-' + i + '" data-down="' + i + '"' + U.action(function () { moveStep(i, 1); }) + (i < def.steps.length - 1 ? '' : ' disabled') + ' aria-label="Move ' + name + ' down">↓</button>' +
+        dayPicker(st, i, name) + '</div>';
+    }).join('') + '<p class="help">' + minutesLine(def) + ' <button class="btn" type="button" id="progreset"' + U.action(restoreDefault) + '>Restore default</button></p>');
+  }
+  // When a step runs, folded: its weekdays as checkboxes, Monday first.
+  function dayPicker(st, i, name) {
+    return H.disclosure(esc(FT.fmt.schedule(st)), '<span class="row weekdays" role="group" aria-label="Days for ' + name + '">' + WEEKDAYS.map(function (d) {
+      var on = !st.days || st.days.indexOf(d) >= 0;
+      return '<label><input type="checkbox" id="day-' + i + '-' + d + '" data-of="' + i + '" data-weekday="' + d + '"' + (on ? ' checked' : '') + '> ' + FT.fmt.weekdays([d]) + '</label>';
+    }).join('') + '</span>', { id: 'days-' + i, className: 'days' });
+  }
+  // The minutes of the training: in total, or today's when the days differ.
+  function minutesLine(def) {
+    var today = U.today(), todays = U.todaysProgramme(), lighter = todays !== def;
+    if (!lighter && !def.steps.some(function (st) { return st.days; })) return FT.programme.totalMinutes(def) + ' minutes in total.';
+    return FT.programme.totalMinutes(todays, today) + ' minutes today' + (lighter ? ', a lighter day without ' +
+      FT.programme.LIGHTER_LEAVES_OUT.map(function (type) { return esc(exerciseName(type).toLowerCase()); }).join(' or ') : '') + '.';
+  }
+
+  // ---------- suggestions ----------
+  // Each pending suggestion (U.pendingSuggestions): its sentence, Accept and
+  // Dismiss. Nothing changes until one is pressed.
+  function renderSuggestions() {
+    var el = document.getElementById('suggestions');
+    if (!el) return;
+    var list = U.pendingSuggestions();
+    el.hidden = !list.length;
+    U.fill(el, list.map(function (sg) {
+      return '<div class="panel stack suggestion" role="group" aria-labelledby="sgt-' + sg.rule + '"><p id="sgt-' + sg.rule + '">' + esc(sg.text) + '</p><div class="row">' +
+        U.button('Accept', function () { acceptSuggestion(sg); }, null, 'accept-' + sg.rule) +
+        U.button('Dismiss', function () { dismissSuggestion(sg); }, null, 'dismiss-' + sg.rule) + '</div></div>';
+    }).join(''));
+  }
+  function acceptSuggestion(sg) {
+    Object.assign(app.settings, FT.programme.accept(sg, U.programmeDef(), U.today()));
+    afterSuggestion(sg.scope === 'today' ? 'Today’s training is lighter.' : 'Your daily training is changed.');
+  }
+  function dismissSuggestion(sg) {
+    app.settings.dismissedSuggestions = FT.programme.dismiss(app.settings.dismissedSuggestions, sg);
+    afterSuggestion('Dismissed until there is new evidence.');
+  }
+  // Saved, drawn again, said, and the focus on the next suggestion or the editor.
+  function afterSuggestion(said) {
+    U.saveSettings();
+    renderSuggestions();
+    renderProgEdit();
+    U.flash(said);
+    var next = document.querySelector('#suggestions button') || document.querySelector('#progedit input');
+    if (next) next.focus();
   }
 
   TABS.forEach(function (tab) { U.route('settings/' + tab, function () { viewSettings(tab); }); });

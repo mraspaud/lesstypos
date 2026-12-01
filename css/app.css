@@ -160,7 +160,8 @@ details.tableview summary, details.about summary { cursor: pointer; color: var(-
 .way .muted { font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 8px; }
 #more > summary { color: var(--muted); font-weight: 400; padding: 6px 0; width: max-content; }
 .statusline { font-size: 0.9rem; padding-top: 14px; border-top: 1px solid var(--line); max-width: none; }
-.statusline a { color: inherit; }
+.statusline a, .suggestline a { color: inherit; }
+.suggestline { font-size: 0.9rem; color: var(--muted); }
 details.howto[open] { display: flex; flex-direction: column; gap: 12px; }
 @media (max-width: 480px) {
   .way { grid-template-columns: 2.2rem 1fr; min-height: 44px; align-items: center; }   /* touch targets of at least 44 px */
@@ -303,6 +304,9 @@ table.compact th { letter-spacing: 0.02em; }
 .form label { padding-top: 6px; }
 .form .help { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
 .progstep { gap: 8px; }
+.progstep details.days > summary { color: var(--muted); font-weight: 400; }
+.progstep .weekdays { gap: 10px; padding-top: 6px; }
+#suggestions { margin-bottom: 18px; }
 @media (max-width: 640px) { .form { grid-template-columns: 1fr; } .form label { padding-top: 0; } }
 
 /* ---------- keyboard help (?) ---------- */

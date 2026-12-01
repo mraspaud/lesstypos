@@ -34,8 +34,17 @@
   }
   function programmeDef() { return app.settings.programme || FT.programme.DEFAULT; }
   function today() { return FT.days.number(Date.now()); }
+  // The daily training as today's run takes it: lighter when that was accepted for today.
+  function todaysProgramme() { return app.settings.lighterDay === today() ? FT.programme.lighter(programmeDef()) : programmeDef(); }
+  // What the training stands on now: the trainer's targets and contrast pairs, and a lighter day.
+  function trainingState() { return { targets: app.trainer.targets(), contrastPairs: app.trainer.contrastPairs(), lighterDay: app.settings.lighterDay }; }
   // What the training works on first now (FT.focus.today), or null.
-  function todaysFocus() { return FT.focus.today({ targets: app.trainer.targets(), contrastPairs: app.trainer.contrastPairs() }); }
+  function todaysFocus(state) { return FT.focus.today(state || trainingState()); }
+  // The suggestions for the daily training not dismissed (FT.programme.suggestions).
+  function pendingSuggestions(state) {
+    var all = FT.programme.suggestions(app.trainer.history(), state || trainingState(), programmeDef(), today());
+    return FT.programme.pending(all, app.settings.dismissedSuggestions);
+  }
   function saveSettings() {
     applySettings();
     return app.store.saveSettings(app.settings).catch(storageError);
@@ -82,6 +91,6 @@
   }
 
   FT.ui = { app: app, EFFORT: EFFORT, testing: testing, macros: macros, equivalence: equivalence, analysisOptions: analysisOptions, applySettings: applySettings,
-    programmeDef: programmeDef, today: today, todaysFocus: todaysFocus, saveSettings: saveSettings, saveRun: saveRun, saveProfile: saveProfile, storageError: storageError,
+    programmeDef: programmeDef, todaysProgramme: todaysProgramme, today: today, trainingState: trainingState, todaysFocus: todaysFocus, pendingSuggestions: pendingSuggestions, saveSettings: saveSettings, saveRun: saveRun, saveProfile: saveProfile, storageError: storageError,
     makeTrainer: makeTrainer, listRaw: listRaw, setVocabulary: setVocabulary, reloadFromStore: reloadFromStore };
 })(globalThis.FT);
