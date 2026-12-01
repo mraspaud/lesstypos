@@ -203,6 +203,9 @@ details.howto[open] { display: flex; flex-direction: column; gap: 12px; }
 .l.sep { color: var(--muted); opacity: 0.6; margin-left: 0.15ch; }
 .l.sep.ok { opacity: 0.35; }
 .l.sep.bad { color: var(--err); opacity: 1; }
+/* a chapter title: a heading line, typed like the text */
+.w.title .l { font-weight: 700; }
+.w.title .l:not(.ok, .bad, .extra, .sep) { color: var(--accent); }
 .press-bad { text-decoration: underline; text-decoration-color: var(--err); text-decoration-thickness: 2px; text-underline-offset: 6px; }
 .press-bad .l.bad { text-decoration: none; }
 .subtle .l.bad { text-decoration: none; }

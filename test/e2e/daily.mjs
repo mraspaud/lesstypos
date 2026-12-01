@@ -266,7 +266,7 @@ export default async function daily() {
       assert.match(await page.evaluate(() => document.activeElement.textContent), /Alice/);
       await page.keyboard.press('Enter');
       await page.locator('.w').first().waitFor();
-      assert.equal(await page.locator('.w').first().textContent(), 'Alice');
+      assert.equal(await page.locator('.w:not(.title)').first().textContent(), 'Alice');   // after the chapter's title
       await discard(page);
       await page.evaluate(async () => {                        // Alice already added and finished
         const t = await window.FT.ui.app.store.getText('alice'); t.pos = t.words.length; await window.FT.ui.app.store.saveText(t);

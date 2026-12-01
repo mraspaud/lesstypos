@@ -22,7 +22,7 @@
   }
   function proseChapter(text) {
     var c = FT.books.chapterAt(text, text.pos);
-    return c ? ' · ' + esc(c.title) : '';
+    return c ? ' · <span id="chapter">' + esc(c.title) + '</span>' : '';
   }
   // The card over the text: what to do and what counts, read before starting.
   function briefingCard(exDef, nRounds, type) {
@@ -133,7 +133,7 @@
       var frag = document.createDocumentFragment();
       for (var i = from; i < words.length; i++) {
         var el = document.createElement('span');
-        el.className = 'w';
+        el.className = words[i].meta && words[i].meta.title ? 'w title' : 'w';
         els[i] = el;
         paintWord(i, el);
         frag.appendChild(el);
@@ -338,7 +338,7 @@
       if (st.wordIndex >= st.words.length) { finish(); return; } // end of a prose text
       if (overtime && st.wordIndex !== before && session.atSentenceEnd()) { finish(); return; }
       placeCaret();
-      if (st.wordIndex !== before) trimAbove();
+      if (st.wordIndex !== before) { trimAbove(); showChapter(); }
     }
     // The prepared words in order, then more from the exercise: a book must not skip.
     function nextWords(n) {
@@ -362,8 +362,16 @@
     function repaintAround(before) {
       var now = session.state().wordIndex;
       paintWord(now);
-      if (now !== before) paintWord(before);
+      if (now !== before) { paintWord(before); showChapter(); }
       placeCaret();
+    }
+    // The head names the chapter the caret is in: a new one from its title on.
+    function showChapter() {
+      var el = document.getElementById('chapter');
+      if (!el || !ex.text) return;
+      var st = session.state(), place = ex.text.from + FT.books.textWords(st.words.slice(0, st.wordIndex)).length;
+      var c = FT.books.chapterAt(opts.text, place);
+      if (c && el.textContent !== c.title) el.textContent = c.title;
     }
     // Backspace at the start of a word after a correctly typed word does nothing;
     // say why, briefly, and nudge the caret.
