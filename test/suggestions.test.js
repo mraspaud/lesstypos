@@ -42,7 +42,7 @@ test('bursts 1.15 times relaxed speed or more, at 95% accuracy or more, suggest 
   assert.equal(s.evidence.bursts, 5);
   assert.equal(s.evidence.ratio.toFixed(2), '1.15');
   assert.match(s.text, /1\.15×/);
-  assert.match(s.text, /3 minutes shorter/);
+  assert.match(s.text, /on Mon and Thu only, the other days are 3 minutes shorter/);
   const def = P.accept(s, programme(), TODAY).programme;
   assert.deepEqual(plain(stepOf(def, 'bursts').days), [1, 4]);
 });

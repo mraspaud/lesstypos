@@ -142,7 +142,7 @@
   var SUGGESTIONS = {
     'bursts-twice-weekly': function (e) {
       return 'Your speed bursts already run ' + fix(e.ratio, 2) + '× your relaxed speed (' + fix(e.burstWpm) + ' against ' + fix(e.relaxedWpm) + ' WPM) at ' +
-        pct(e.burstAccuracy) + ' accuracy (first try): on ' + weekdays(FT.programme.BURST_DAYS) + ' only, the other days are ' + e.minutes + ' minutes shorter.';
+        pct(e.burstAccuracy) + ' accuracy (first try): on ' + list(weekdayNames(FT.programme.BURST_DAYS)) + ' only, the other days are ' + e.minutes + ' minutes shorter.';
     },
   };
   function count(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
