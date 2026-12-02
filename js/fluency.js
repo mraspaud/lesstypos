@@ -10,9 +10,10 @@
 // - The scale, in ms per keystroke at ratio 1 for each population (within
 //   words and word-initial), is an arithmetic mean, since durations add up
 //   arithmetically: the pace, measured on what is left of each clean
-//   interval once its context's ratio is taken out (see pace). Applying the
-//   model's ratios (taken against the geometric centre) to it is a design
-//   choice that keeps the model's relative shape.
+//   interval once its context's ratio is taken out (see pace), the ratio the
+//   prediction applies, of the model as it stands now. Applying the model's
+//   ratios (taken against the geometric centre) to it is a design choice
+//   that keeps the model's relative shape.
 // - An error costs the time a correction takes, measured: errors slow typing
 //   around the mistake (Salthouse 1986; post-error slowing, Kalfaoğlu &
 //   Stafford 2014), and faster typists mainly make fewer errors (Dhakal et
@@ -71,8 +72,9 @@
   // Design choice: contexts of two characters or more count as covered, as
   // single letters carry no sequence information.
   var MIN_COVERED_ORDER = 2;
+  function minNOf(opts) { return FT.valueOr(opts && opts.minN, FT.model.DEFAULTS.minN); }
   function predict(evaluation, scale, ref, opts) {
-    var minN = FT.valueOr(opts && opts.minN, FT.model.DEFAULTS.minN), totalMs = 0, covered = 0, pressed = 0;
+    var minN = minNOf(opts), totalMs = 0, covered = 0, pressed = 0;
     ref.keystrokes.forEach(function (k) {
       if (k.sameKey) return;
       pressed++;
@@ -84,17 +86,53 @@
     return { wpm: ref.keystrokes.length / 5 / (totalMs / 60000), coverage: covered / pressed };
   }
 
-  // A session's pace per population (within words, word-initial): the ms a
-  // keystroke takes at ratio 1, or null without clean intervals. Design
-  // choice: the residual within each context, the mean of each clean interval
-  // divided by its context's expected ratio (expectedRatio(record), from the
-  // model before this session), i.e. centre x mean(exp(logRatio - mu)). The
-  // arithmetic mean itself already holds the spread between contexts, which
-  // the prediction applies again through exp(mu).
-  function pace(records, expectedRatio) {
-    var within = [], initial = [];
-    records.forEach(function (r) { if (r.clean) (r.wordInitial ? initial : within).push(r.iki / expectedRatio(r)); });
-    return { within: FT.stats.mean(within), initial: FT.stats.mean(initial) };
+  // An exercise's clean intervals per population (within words,
+  // word-initial): their number n, and their ms summed per context key (as
+  // the model keys it: up to MAX_ORDER characters ending at the keystroke;
+  // rounded to 0.01 ms, the precision of stored times). Kept so that the
+  // pace is measured against the model as it stands when the index is
+  // computed (see pace).
+  function cleanTimes(records) {
+    var times = { within: { n: 0, byContext: {} }, initial: { n: 0, byContext: {} } }, order = FT.evidence.MAX_ORDER;
+    records.forEach(function (r) {
+      if (!r.clean) return;
+      var population = r.wordInitial ? times.initial : times.within, key = (r.ctx + r.ch).slice(-order);
+      population.n++;
+      population.byContext[key] = (population.byContext[key] || 0) + r.iki;
+    });
+    [times.within, times.initial].forEach(function (population) {
+      Object.keys(population.byContext).forEach(function (key) { population.byContext[key] = Math.round(population.byContext[key] * 100) / 100; });
+    });
+    return times;
+  }
+
+  // An exercise's pace per population (within words, word-initial): the ms
+  // a keystroke takes at ratio 1, or null without clean intervals. Design
+  // choice: the residual within each context, the mean of each clean
+  // interval divided by its context's ratio (ratioOf(key)), i.e. centre x
+  // mean(exp(logRatio - mu)). The arithmetic mean itself already holds the
+  // spread between contexts, which the prediction applies again through
+  // exp(mu). The ratios are those the prediction applies: measured against
+  // the model of its day, a pace would keep the part of the spread that
+  // model had not learned yet (its contexts shrunk towards their parents,
+  // or not yet timed), and since the mean of exp(residual) grows with the
+  // residuals' spread (Jensen's inequality), the index would predict too
+  // slow until the model caught up.
+  function pace(times, ratioOf) {
+    var perKeystroke = function (population) {
+      if (!population.n) return null;
+      return Object.keys(population.byContext).reduce(function (sum, key) { return sum + population.byContext[key] / ratioOf(key); }, 0) / population.n;
+    };
+    return { within: perKeystroke(times.within), initial: perKeystroke(times.initial) };
+  }
+
+  // The time ratio of a keystroke (its context key): exp(mu) of its timed
+  // context (FT.model.timedContext), 1 without one.
+  function ratios(evaluation, minN) {
+    return function (key) {
+      var c = FT.model.timedContext(evaluation, key, minN);
+      return c ? Math.exp(c.mu) : 1;
+    };
   }
 
   var meanOf = function (entries, value) { return FT.stats.mean(entries.map(value)); };
@@ -112,16 +150,17 @@
   }
 
   // The scale, from the recent relaxed exercises (FT.history.recentRelaxed)
-  // that pass filter: per population, their mean pace; their cost per error
-  // (0 when none had an error) and pause time per press; null before
-  // MIN_SCALE_EXERCISES of them (design choice: 3).
+  // that pass filter: per population, their mean pace against ratioOf (see
+  // pace); their cost per error (0 when none had an error) and pause time
+  // per press; null before MIN_SCALE_EXERCISES of them (design choice: 3).
   var MIN_SCALE_EXERCISES = 3;
-  function scale(history, filter) {
+  function scale(history, ratioOf, filter) {
     var picked = FT.history.recentRelaxed(history, filter);
     if (picked.length < MIN_SCALE_EXERCISES) return null;
+    var paces = picked.map(function (h) { return pace(h.cleanMs, ratioOf); });
     return {
-      within: meanOf(picked, function (h) { return h.paceMs.within; }),
-      initial: meanOf(picked, function (h) { return h.paceMs.initial; }),
+      within: meanOf(paces, function (p) { return p.within; }),
+      initial: meanOf(paces, function (p) { return p.initial; }),
       errorCostMs: FT.valueOr(errorCostMs(picked), 0),
       pauseMs: pauseMsPerPress(picked),
     };
@@ -142,6 +181,15 @@
       errorCostMs: errorCostMs(recent) };
   }
 
+  // Drops the clean intervals of the exercises neither scale can pick any
+  // more (older than the last ones of each, FT.history.recentRelaxed), so
+  // the history does not grow with them; they leave a scale's picks for
+  // good, as later exercises come after them.
+  function dropUnusedTimes(history) {
+    var kept = FT.history.recentRelaxed(history).concat(FT.history.recentRelaxed(history, effortless));
+    history.forEach(function (h) { if (h.cleanMs && kept.indexOf(h) < 0) delete h.cleanMs; });
+  }
+
   // Variant B's exercises: rated effort 1 or 2 of 5 (design choice: the two
   // lowest ratings).
   var EFFORTLESS_MAX = 2;
@@ -150,12 +198,13 @@
   // Both variants, the coverage and the declared keys the reference was
   // typed with, or null before A has a scale.
   function index(evaluation, history, ref, opts) {
-    var all = scale(history);
+    var ratioOf = ratios(evaluation, minNOf(opts)), all = scale(history, ratioOf);
     if (!all) return null;
-    var a = predict(evaluation, all, ref, opts), low = scale(history, effortless);
+    var a = predict(evaluation, all, ref, opts), low = scale(history, ratioOf, effortless);
     return { wpm: a.wpm, effortlessWpm: low ? predict(evaluation, low, ref, opts).wpm : undefined, coverage: a.coverage, keys: ref.keys };
   }
 
-  FT.fluency = { reference: reference, referenceOf: referenceOf, predict: predict, pace: pace, scale: scale, breakdown: breakdown, effortless: effortless, index: index,
+  FT.fluency = { reference: reference, referenceOf: referenceOf, predict: predict, cleanTimes: cleanTimes, pace: pace, scale: scale, breakdown: breakdown,
+    dropUnusedTimes: dropUnusedTimes, effortless: effortless, index: index,
     REFERENCE_WORDS: REFERENCE_WORDS, MIN_SCALE_EXERCISES: MIN_SCALE_EXERCISES, EFFORTLESS_MAX: EFFORTLESS_MAX };
 })(globalThis.FT);

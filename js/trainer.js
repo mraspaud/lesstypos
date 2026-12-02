@@ -117,6 +117,7 @@
       history.push(entry);
       if (moment === 'after') index = fluencyIndex(raw);
       FT.history.withFluency(entry, index);
+      FT.fluency.dropUnusedTimes(history);
       return summary;
     }
 
@@ -182,7 +183,7 @@
     }
 
     // judged: the model's judgement before this exercise, for what is timed
-    // against it (the pace and hesitation); left out for a past exercise,
+    // against it (hesitation); left out for a past exercise,
     // whose judgements are in its history entry.
     function measure(raw, judged) {
       var options = analysisOptions(raw);
@@ -201,7 +202,7 @@
       return {
         late: FT.keyevents.lateKeys(raw.keys, words, options),
         options: options, words: words, tm: tm, analyses: analyses, pairs: FT.timing.commonPairStats(tm.records), expected: expected,
-        pace: expected && FT.fluency.pace(tm.records, expected), pause: FT.timing.pauseTime(tm, raw.durationMs),
+        cleanTimes: FT.fluency.cleanTimes(tm.records), pause: FT.timing.pauseTime(tm, raw.durationMs),
         metrics: FT.metrics.summarize(scored, { durationMs: activeMs }),
         random: FT.metrics.summarize(random, { durationMs: 0 }),
       };
@@ -273,7 +274,7 @@
     function historyEntry(raw, m, summary) {
       return FT.history.entry(raw, {
         metrics: m.metrics, random: m.random, commonPairs: m.pairs, wordStartMs: FT.timing.wordStartMs(m.tm.records),
-        pace: m.pace, correction: m.tm.correction, pause: m.pause,
+        cleanTimes: m.cleanTimes, correction: m.tm.correction, pause: m.pause,
         hesitationRate: summary.hesitationRate, rhythmCv: summary.rhythmCv, rollover: summary.rollover, keyStats: summary.keyStats,
         frontier: summary.frontier, vocabularyDecision: summary.difficulty, burstRounds: summary.rounds,
       });

@@ -16,7 +16,7 @@
       firstAttemptAccuracy: m.metrics.firstAttemptAccuracy, randomFirstAttemptAccuracy: m.random.firstAttemptAccuracy,
       hesitationRate: m.hesitationRate, rhythmCv: m.rhythmCv, rollover: m.rollover, wordStartMs: m.wordStartMs,
       commonPairMs: m.commonPairs.ms, commonPairIntervals: m.commonPairs.n,
-      paceMs: m.pace, correctionMs: m.correction.ms, errors: m.correction.errors, pauseMs: m.pause.ms, presses: m.pause.presses,
+      cleanMs: m.cleanTimes, correctionMs: m.correction.ms, errors: m.correction.errors, pauseMs: m.pause.ms, presses: m.pause.presses,
       frontier: m.frontier, vocabularyDecision: m.vocabularyDecision || undefined, burstRounds: m.burstRounds || undefined,
       keyPresses: m.keyStats.keys, wrongPressLandings: Object.keys(landings).length ? landings : undefined,
     };
@@ -36,8 +36,9 @@
   // Long enough, and timed, to compare with other exercises of its type.
   function isComparable(h) { return h.wpm != null && h.words >= MIN_WORDS; }
   function isComparableRelaxed(h) { return h.type === 'relaxed' && isComparable(h); }
-  // Comparable relaxed practice whose pace was measured (FT.fluency.pace).
-  function isMeasuredRelaxed(h) { return isComparableRelaxed(h) && !!h.paceMs && h.paceMs.within != null && h.paceMs.initial != null; }
+  // Comparable relaxed practice with clean intervals in both populations, so
+  // its pace can be measured (FT.fluency.pace).
+  function isMeasuredRelaxed(h) { return isComparableRelaxed(h) && !!h.cleanMs && h.cleanMs.within.n > 0 && h.cleanMs.initial.n > 0; }
   // The last RECENT_RELAXED measured relaxed exercises that pass filter: what
   // the fluency index scales on and its time breakdown measures. Design
   // choice: 5. Relaxed practice is the pace the index is about.
