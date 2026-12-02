@@ -24,12 +24,14 @@
   // shares are design choices.
   var DEFAULT_SHARES = { random: 0.2, target: 0.3, maintenance: 0.1 };
   // Design choices: the difficulty distribution (see above), how many recent
-  // words a frontier word avoids and how hard it tries, and how far past the
-  // frontier a carrier may come from. The exercise chooses the targets
-  // (FT.stages.forExercise).
+  // words a frontier word avoids and how hard it tries, how many carriers of
+  // a context are remembered so the next is another, and how many carriers
+  // the reach near the frontier (FT.corpus.reachNear) widens to hold: one
+  // more than are remembered, so there is always another. The exercise
+  // chooses the targets (FT.stages.forExercise).
   var IN_RANGE = 0.9, LOOK_AHEAD = 0.5;
   var RECENT_WORDS = 30, FRONTIER_TRIES = 8;
-  var CARRIER_REACH = 1.5, CARRIER_MIN_RANK = 3000, CARRIERS_REMEMBERED = 4;
+  var CARRIERS_REMEMBERED = 4, MIN_CARRIERS = CARRIERS_REMEMBERED + 1;
   // Design choices: the share of target slots that go to contrast words when
   // there are sequences to train too, how many words before a contrast word
   // may hold neither it nor its partners, and how often one word may come
@@ -82,16 +84,17 @@
       for (var j = 0; j < cands.length; j++) { r -= ws[j]; if (r <= 0) break; }
       return cands[Math.min(j, cands.length - 1)];
     }
-    // A carrier word for a context: among the words containing it, near the
-    // frontier and not used for it lately, by rank.
+    // A carrier word for a context: among the words containing it (idxs:
+    // their ranks, ascending), near the frontier and not used for it lately,
+    // by rank. With fewer than MIN_CARRIERS in the whole list there is no
+    // variety to keep, and taking turns would bring the rarest as often as
+    // the most common, so they come by rank alone.
     function pickCarrier(key, idxs, R) {
-      var limit = Math.max(CARRIER_REACH * R, CARRIER_MIN_RANK);
+      var reach = FT.corpus.reachNear(R, idxs, MIN_CARRIERS);
       var used = carriers[key] || (carriers[key] = []);
-      var cands = idxs.filter(function (i) {
-        var w = corpus.words[i];
-        return i < limit && w !== last() && used.indexOf(w) < 0;
-      });
-      if (!cands.length) cands = idxs.filter(function (i) { return corpus.words[i] !== last(); });
+      var near = idxs.filter(function (i) { return i < reach && corpus.words[i] !== last(); });
+      var varied = reach < Infinity && near.filter(function (i) { return used.indexOf(corpus.words[i]) < 0; });
+      var cands = varied && varied.length ? varied : near;
       if (!cands.length) return null;
       var w = corpus.words[byRank(cands, function (i) { return i; })];
       used.push(w); if (used.length > CARRIERS_REMEMBERED) used.shift();

@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
+const { wordsAtRanks, from } = require('./helpers/corpus');
 
 // Functionality: the word generator mixes vocabulary around a continuous
 // difficulty frontier with words carrying contexts that need practice, while
@@ -126,6 +127,36 @@ test('a single slower sequence gets its third of the target words beside two wit
 test('with sequences of both kinds, consecutive target words still carry different sequences', () => {
   const words = targetWords([ND, STR, TH], 10);
   for (let i = 1; i < words.length; i++) assert.notEqual(words[i].target, words[i - 1].target, 'at ' + i);
+});
+
+// Functionality: carriers come from near the vocabulary frontier (design
+// choice, FT.corpus.reachNear: 1.2 times it, at least the 600 most common),
+// as far as 5 carriers need, so a sequence is trained in words the typist
+// knows rather than in rare ones.
+const STR_WORDS = ['strong', 'street', 'stream', 'strange', 'string', 'struggle', 'structure', 'instruction', 'abstract', 'strike', 'stripe', 'destroy', 'district', 'strict', 'stroke'];
+const carrierRanks = (placed, size, shares = { random: 0, target: 1, maintenance: 0 }) => {
+  const c = FT.corpus.fromList(wordsAtRanks(placed, size));
+  return FT.generator.create({ corpus: c, seed: 13, shares })
+    .next(300, { frontier: 100, targets: [sequence('str', true, 1)] }).filter((w) => w.source === 'target').map((w) => c.rankOf(w.word));
+};
+
+test('carriers come from near the frontier when 5 words there hold the sequence', () => {
+  const ranks = carrierRanks({ ...from(100, STR_WORDS.slice(0, 5)), ...from(700, STR_WORDS.slice(5)) }, 3000);
+  assert.ok(Math.max(...ranks) < 600, String(Math.max(...ranks)));
+  assert.equal(new Set(ranks).size, 5);
+});
+
+test('with fewer than 5 near the frontier, carriers come from only as far as 5 of them need', () => {
+  const ranks = carrierRanks({ ...from(100, STR_WORDS.slice(0, 2)), ...from(3500, STR_WORDS.slice(2, 5)), ...from(5000, STR_WORDS.slice(5)) }, 6000);
+  assert.equal(Math.max(...ranks), 3502);
+  assert.equal(new Set(ranks).size, 5);
+});
+
+test('a sequence with fewer than 5 carriers in the whole list is trained in all of them, the most common most often', () => {
+  const ranks = carrierRanks({ 100: 'strong', 4000: 'street', 5000: 'stream', 5500: 'strange' }, 6000, { random: 0, target: 0.3, maintenance: 0 });
+  assert.deepEqual([...new Set(ranks)].sort((a, b) => a - b), [100, 4000, 5000, 5500]);
+  const share = ranks.filter((r) => r === 100).length / ranks.length;
+  assert.ok(share > 0.5, String(share));
 });
 
 // Functionality: the random sample (about 20% of words, product decision) is
