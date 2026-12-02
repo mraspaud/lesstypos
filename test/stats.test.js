@@ -95,6 +95,68 @@ test('a bootstrap difference of means lies inside its interval, the same for the
   assert.deepEqual(plain(FT.stats.bootstrapDifference(a, b, FT.rng(3), 0.95)), d);
 });
 
+// Functionality: a robust trend, the Theil–Sen slope (Theil 1950; Sen 1968):
+// the median of the slopes between every two points, so one odd point
+// cannot tilt it.
+test('the Theil–Sen slope is the median of the slopes between every two points', () => {
+  assert.equal(FT.stats.theilSen([0, 1, 2, 3], [10, 12, 14, 16]), 2);
+  assert.equal(FT.stats.theilSen([0, 1, 2, 3, 4], [10, 12, 14, 100, 18]), 2);   // one outlier
+  assert.equal(FT.stats.theilSen([0, 1, 3], [0, 1, 3]), 1);                    // uneven gaps
+});
+
+test('the Theil–Sen slope skips points at the same x, and has none without two different x', () => {
+  assert.equal(FT.stats.theilSen([0, 0, 2], [0, 4, 2]), 0);   // slopes 1 and −1, not the vertical pair
+  assert.equal(FT.stats.theilSen([1, 1], [0, 5]), null);
+  assert.equal(FT.stats.theilSen([1], [0]), null);
+});
+
+// Functionality: the Mann–Kendall trend test (Mann 1945; Kendall 1975) on
+// values in time order: S counts the later values above an earlier one less
+// those below; its p-value in each direction is exact over every ordering
+// (a permutation test, Pitman 1937) up to 8 values, and from the normal
+// approximation with the tie-corrected variance beyond.
+test('Mann–Kendall: S and the exact p-value of each direction over every ordering', () => {
+  assert.deepEqual(plain(FT.stats.mannKendall([1, 2, 3, 4, 5])), { s: 10, pUp: 1 / 120, pDown: 1 });
+  const falling = plain(FT.stats.mannKendall([3, 3, 3, 2, 2, 2]));        // ties: 1 of the 20 distinct orderings is as low
+  assert.equal(falling.s, -9);
+  near(falling.pDown, 1 / 20);
+  assert.equal(falling.pUp, 1);
+  assert.deepEqual(plain(FT.stats.mannKendall([2, 2, 2, 2, 2])), { s: 0, pUp: 1, pDown: 1 });
+});
+
+test('Mann–Kendall: beyond 8 values, the normal approximation with the tie-corrected variance of S', () => {
+  const upper = (s, variance) => 1 - FT.stats.normCdf((s - 1) / Math.sqrt(variance));   // continuity-corrected
+  const rising = FT.stats.mannKendall([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.equal(rising.s, 45);
+  near(rising.pUp, upper(45, 10 * 9 * 25 / 18), 1e-12);
+  const paired = FT.stats.mannKendall([1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);   // 5 ties of 2: variance (2250 − 5·2·1·9) / 18
+  assert.equal(paired.s, 40);
+  near(paired.pUp, upper(40, 120), 1e-12);
+  near(paired.pDown, FT.stats.normCdf((40 + 1) / Math.sqrt(120)), 1e-12);
+});
+
+// Functionality: Sen's (1968) interval for the Theil–Sen slope, from the
+// ranks of the pairwise slopes and the variance of the Mann–Kendall S.
+test('Sen’s interval holds the slope, is exact on a line, and is null when it has no bounds', () => {
+  const xs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+  assert.deepEqual(plain(FT.stats.senInterval(xs, xs.map((x) => 2 * x + 1), 0.9)), { low: 2, high: 2 });
+  const ys = [1, 4, 4, 8, 7, 11, 12, 15, 15, 19], noisy = plain(FT.stats.senInterval(xs, ys, 0.9));
+  const slope = FT.stats.theilSen(xs, ys);
+  assert.ok(noisy.low < slope && slope < noisy.high, JSON.stringify(noisy));
+  // 45 slopes; Var(S) = (2250 − 2 · 18) / 18 = 123 with two pairs tied; C = 1.645 · √123 = 18.2:
+  // ranks (45 − C) / 2 = 13.4 and (45 + C) / 2 + 1 = 32.6, rounded outwards to 13 and 33.
+  const slopes = xs.flatMap((x, i) => xs.slice(i + 1).map((x2, k) => (ys[i + 1 + k] - ys[i]) / (x2 - x))).sort((a, b) => a - b);
+  assert.deepEqual([noisy.low, noisy.high], [slopes[12], slopes[32]]);
+  assert.equal(FT.stats.senInterval([0, 1, 2], [0, 1, 2], 0.9), null);
+});
+
+// Functionality: Holm's (1979) step-down correction for several tests at once.
+test('Holm’s correction keeps a test only while each smaller p-value passes its stricter bar', () => {
+  assert.deepEqual(plain(FT.stats.holm([0.01, 0.04, 0.03], 0.05)), [true, false, false]);   // 0.03 > 0.05 / 2
+  assert.deepEqual(plain(FT.stats.holm([0.02, 0.01], 0.05)), [true, true]);
+  assert.deepEqual(plain(FT.stats.holm([], 0.05)), []);
+});
+
 // Functionality: Student's t distribution and the Welch t-interval for a
 // difference of two means (Welch 1947), honest at small samples.
 test('the t distribution’s quantiles match the tables', () => {

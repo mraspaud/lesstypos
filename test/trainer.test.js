@@ -457,6 +457,20 @@ test('history entries carry common-pair timing and the word-start penalty', () =
   assert.equal(h.wordStartMs, 200);
 });
 
+// The words chosen to practise something (targets, contrast words) have
+// their own mix of pairs, so common-pair timing comes from the words the
+// trainer did not choose for a target (FT.effect's measured words).
+test('common-pair timing is measured in the words not chosen for a target', () => {
+  const tr = FT.trainer.create({ seed: 18 });
+  const words = ['then', 'there', 'other', 'these', 'here', 'where', 'into', 'ring', 'tone', 'rather'];
+  const items = Array.from({ length: 60 }, (_, i) => ({ word: words[i % words.length], source: i % 2 ? 'target' : 'random' }));
+  const s = FT.session.create(items);
+  let t = 0;
+  for (const w of s.state().words) for (const ch of Array.from(w.target + ' ')) s.input({ kind: 'text', data: ch, t: (t += w.meta.source === 'target' ? 200 : 100) });
+  tr.finish({ type: 'relaxed', startedAt: Date.UTC(2026, 0, 1), durationMs: t, words: s.state().words.filter((w) => w.committed) });
+  assert.equal(tr.history()[0].commonPairMs, 100);
+});
+
 test('exercises record per-key statistics with the multi-letter keys they were typed with', () => {
   const tr = FT.trainer.create({ seed: 19, settings: { macros: ['th'] } });
   const s = FT.session.create(['the', 'then', 'art']);

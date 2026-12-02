@@ -9,15 +9,14 @@
 // in typing; it is our own synthesis.
 (function (FT) {
   'use strict';
-  // Design choices: contrast words come from the words up to REACH times
-  // the vocabulary's frontier, and at least the MIN_REACH most common, so
-  // they are mostly words the typist practises; with too few minimal pairs
-  // there, from the RANKS most common words, the reach of a target's
-  // carriers at a small vocabulary (FT.generator); beyond it, more names and
+  // Design choices: contrast words come from near the vocabulary's frontier
+  // (FT.corpus.reachNear), so they are mostly words the typist practises,
+  // the reach widening only as far as MIN_PAIRS minimal pairs need, and
+  // never beyond the RANKS most common words: beyond them, more names and
   // abbreviations creep in (chad, walt, til). Fewer than MIN_PAIRS minimal
   // pairs are too few to vary, and each context of a slip brings its
   // PER_CONTEXT most common words.
-  var REACH = 1.5, MIN_REACH = 1000, RANKS = 3000, MIN_PAIRS = 6, PER_CONTEXT = 5;
+  var RANKS = 3000, MIN_PAIRS = 6, PER_CONTEXT = 5;
   // Design choices: no contrast between names, abbreviations, apostrophe
   // forms or sensitive words (the reviewed list of the corpus's language,
   // data/<lang>.contrast-exclusions.js, and every word with an apostrophe),
@@ -66,11 +65,9 @@
       return byWord[word];
     }
     var excluded = excludedIn(corpus.lang);
-    var minimalWithin = function (ranks) {
-      return corpus.minimalPairs(intended, typed, ranks).filter(function (p) { return !excluded(p.word) && !excluded(p.partner) && !twoSpellings(p, intended, typed); });
-    };
-    var minimal = minimalWithin(reachOf(opts && opts.frontier));
-    if (minimal.length < MIN_PAIRS) minimal = minimalWithin(RANKS);
+    var minimal = nearFrontier(corpus.minimalPairs(intended, typed, RANKS).filter(function (p) {
+      return !excluded(p.word) && !excluded(p.partner) && !twoSpellings(p, intended, typed);
+    }), opts && opts.frontier);
     minimal.forEach(function (p) {
       add(p.word).partners.push(p.partner);
       add(p.partner).partners.push(p.word);
@@ -79,7 +76,13 @@
     return { intended: intended, typed: typed, words: words };
   }
 
-  function reachOf(frontier) { return frontier ? Math.min(RANKS, Math.max(REACH * frontier, MIN_REACH)) : RANKS; }
+  // The minimal pairs (the most common first) within the reach of the
+  // frontier, if it is known.
+  function nearFrontier(pairs, frontier) {
+    if (!frontier) return pairs;
+    var reach = FT.corpus.reachNear(frontier, pairs.map(function (p) { return p.rank; }), MIN_PAIRS);
+    return pairs.filter(function (p) { return p.rank < reach; });
+  }
 
   // The common words holding y with the neighbours it had where it slipped,
   // the most common first. A context is the letter before y and the one

@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
+const { wordsAtRanks, from } = require('./helpers/corpus');
 
 // Functionality: contrast words for a confirmed slip pair (x typed where y
 // was intended), inside targeted practice: minimal pairs from the corpus
@@ -62,17 +63,34 @@ test('with too few minimal pairs, the words holding y in the contexts of the sli
   assert.deepEqual(plain(entry(set, 'eat').partners), []);
 });
 
+// Minimal pairs for t and d at chosen ranks of a 3,000-word list.
+const tdPairsAt = (placed) => FT.corpus.fromList(wordsAtRanks(placed, 3000));
+const TD_PAIRS = ['ten', 'den', 'tin', 'din', 'tip', 'dip', 'tie', 'die', 'toe', 'doe', 'tug', 'dug', 'tab', 'dab', 'tear', 'dear', 'tusk', 'dusk', 'tell', 'dell',
+  'tame', 'dame', 'tine', 'dine', 'tome', 'dome'];
+const pairsFrom = (k, n) => TD_PAIRS.slice(2 * k, 2 * (k + n));
 const maxRank = (set) => Math.max(...set.words.map((w) => w.rank));
-test('contrast words come from the words up to 1.5 times the frontier, and at least the 1,000 most common', () => {
-  assert.ok(maxRank(FT.contrast.wordsFor(english, confirmed('t', 'd'), { frontier: 200 })) < 1000);
-  const wider = FT.contrast.wordsFor(english, confirmed('t', 'd'), { frontier: 1000 });
-  assert.ok(maxRank(wider) < 1500 && maxRank(wider) >= 1000, String(maxRank(wider)));
-  assert.ok(maxRank(FT.contrast.wordsFor(english, confirmed('t', 'd'), { frontier: 2000 })) >= 1500);
+test('contrast words come from the words up to 1.2 times the frontier, and at least the 600 most common', () => {
+  const c = tdPairsAt({ ...from(500, pairsFrom(0, 6)), ...from(650, pairsFrom(6, 1)), ...from(1100, pairsFrom(7, 1)), ...from(1300, pairsFrom(8, 1)) });
+  assert.equal(maxRank(FT.contrast.wordsFor(c, confirmed('t', 'd'), { frontier: 200 })), 511);
+  assert.equal(maxRank(FT.contrast.wordsFor(c, confirmed('t', 'd'), { frontier: 1000 })), 1101);
+  assert.equal(maxRank(FT.contrast.wordsFor(c, confirmed('t', 'd'), { frontier: 2000 })), 1301);
 });
 
-test('with too few minimal pairs within that reach, contrast words come from the 3,000 most common', () => {
-  const set = FT.contrast.wordsFor(english, confirmed('l', 'n'), { frontier: 200 });
-  assert.ok(maxRank(set) >= 1000 && maxRank(set) < FT.contrast.RANKS, String(maxRank(set)));
+test('a minimal pair at the edge of that reach is beyond it', () => {
+  const c = tdPairsAt({ ...from(100, pairsFrom(0, 6)), ...from(599, pairsFrom(12, 1)) });
+  assert.equal(maxRank(FT.contrast.wordsFor(c, confirmed('t', 'd'), { frontier: 200 })), 111);
+});
+
+test('with fewer than 6 minimal pairs within that reach, it widens only as far as 6 of them need', () => {
+  const c = tdPairsAt({ ...from(100, pairsFrom(0, 3)), ...from(1100, pairsFrom(3, 3)), ...from(2000, pairsFrom(6, 3)) });
+  const set = FT.contrast.wordsFor(c, confirmed('t', 'd'), { frontier: 200 });
+  assert.equal(maxRank(set), 1105);
+  assert.ok(set.words.every((w) => w.partners.length > 0));
+});
+
+test('on the English list at a small vocabulary, a pair’s contrast words are its 6 most common minimal pairs', () => {
+  const set = FT.contrast.wordsFor(english, confirmed('t', 'd'), { frontier: 200 });
+  assert.equal(set.words.length, 12);
   assert.ok(set.words.every((w) => w.partners.length > 0));
 });
 
@@ -172,13 +190,27 @@ test('the pairs come in proportion to how many contrast words each has', () => {
   assert.ok(Math.abs(share - expected) < 0.05, share + ' against ' + expected);
 });
 
-test('one word comes at most 3 times in an exercise as a contrast word, so a small set does not repeat', () => {
-  const BP = FT.contrast.wordsFor(english, confirmed('b', 'p'));
-  const counts = {};
-  generated({ targets: [], contrast: [BP] }).filter(isContrast).forEach((w) => { counts[w.word] = (counts[w.word] || 0) + 1; });
-  assert.equal(FT.generator.MAX_CONTRAST_REPEATS, 3);
-  assert.ok(Object.values(counts).every((n) => n <= FT.generator.MAX_CONTRAST_REPEATS), JSON.stringify(counts));
-  assert.ok(Object.keys(counts).length > 0);
+// Design choice: a word comes as a contrast word at most max(3, ceil(words /
+// 100)) times in an exercise's first `words` words, so a pair with few
+// minimal pairs near the frontier keeps its words, more often, in a longer
+// exercise rather than reaching for rarer ones.
+const repeatsAllowed = (words) => Math.max(3, Math.ceil(words / 100));
+const countsIn = (words) => words.filter(isContrast).reduce((counts, w) => Object.assign(counts, { [w.word]: (counts[w.word] || 0) + 1 }), {});
+const SIX_NEAR = FT.contrast.wordsFor(tdPairsAt(from(100, pairsFrom(0, 6))), confirmed('t', 'd'), { frontier: 200 });
+
+test('the times a word may come as a contrast word grow with the exercise: 3, then one more every 100 words', () => {
+  const out = generated({ targets: [], contrast: [SIX_NEAR], n: 1000, shares: { random: 0.2, target: 0.5, maintenance: 0 } });
+  for (let words = 100; words <= 1000; words += 100) {
+    const counts = countsIn(out.slice(0, words));
+    assert.ok(Object.values(counts).every((n) => n <= repeatsAllowed(words)), words + ' words: ' + JSON.stringify(counts));
+  }
+  assert.ok(Math.max(...Object.values(countsIn(out))) > 3);
+});
+
+test('a 400-word exercise can give a pair with 6 minimal pairs up to 48 contrast words, all within its reach', () => {
+  const contrast = generated({ targets: [], contrast: [SIX_NEAR], shares: { random: 0, target: 1, maintenance: 0 } }).slice(0, 400).filter(isContrast);
+  assert.ok(contrast.length > 36 && contrast.length <= 48, String(contrast.length));
+  assert.ok(contrast.every((w) => SIX_NEAR.words.some((c) => c.word === w.word)));
 });
 
 test('contrast words are never in the random sample, which stays the same with or without them', () => {
@@ -282,8 +314,9 @@ test('targeted practice includes contrast words for each confirmed slip pair in 
 test('targeted practice takes its contrast words within the reach of the vocabulary', () => {
   const ctx = (frontier) => ({ corpus: english, frontier, nextSeed: () => 1, trainingTargets: () => [], contrastPairs: () => [confirmed('t', 'd')] });
   const highestRank = (frontier) => Math.max(...contrastIn(FT.exercises.build(ctx(frontier), { type: 'targeted' })).map((w) => english.rankOf(w.word)));
-  assert.ok(highestRank(200) < 1000, String(highestRank(200)));
-  assert.ok(highestRank(2000) >= 1000, String(highestRank(2000)));
+  const reachAt200 = maxRank(FT.contrast.wordsFor(english, confirmed('t', 'd'), { frontier: 200 }));
+  assert.ok(highestRank(200) <= reachAt200, String(highestRank(200)));
+  assert.ok(highestRank(2000) > reachAt200, String(highestRank(2000)));
 });
 
 // A trainer with a slip pair confirmed both in capitals and in lowercase

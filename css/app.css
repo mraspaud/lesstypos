@@ -101,6 +101,7 @@ kbd {
 .btn:disabled:hover { border-color: var(--line); }
 .linkish { background: none; border: 0; padding: 0; cursor: pointer; color: inherit; }
 .linkish:hover .seq { outline: 1px solid var(--accent); }
+.linkish.textlink { font: inherit; color: var(--accent); text-decoration: underline; }   /* a button that reads as a link in running text */
 .rowbtn { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .rowbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
 input[type="text"], input[type="number"], select, textarea {
@@ -264,6 +265,7 @@ details.howto[open] { display: flex; flex-direction: column; gap: 12px; }
 .progress-chart .under { gap: 4px 18px; align-items: flex-start; }
 .progress-chart .under details[open] { flex-basis: 100%; }   /* an opened table or method takes the card's width */
 details.about p { margin-top: 6px; }
+.trendlines { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
 #moremeasures > summary .muted { font-weight: 400; }
 table.compact th, table.compact td { padding: 6px 6px; }
 table.compact th { letter-spacing: 0.02em; }

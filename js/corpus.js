@@ -75,5 +75,19 @@
     return (loaded[lang] = fromList(d.words.split(' '), d.zipf, lang));
   }
 
-  FT.corpus = { fromList: fromList, get: get };
+  // Design choice: the words the trainer chooses for targeted practice
+  // (contrast words, FT.contrast; carriers, FT.generator) come from near the
+  // vocabulary frontier, the ranks below NEAR_FRONTIER times it and at least
+  // the NEAR_LEAST most common, so an exercise's difficulty comes from the
+  // trained movement rather than from rare words; the reach widens only as
+  // far as `least` of the candidates need (ranks: theirs, ascending), so
+  // there are enough to vary. Returns the rank limit (exclusive), Infinity
+  // when there are fewer candidates than that.
+  var NEAR_FRONTIER = 1.2, NEAR_LEAST = 600;
+  function reachNear(frontier, ranks, least) {
+    if (ranks.length < least) return Infinity;
+    return Math.max(NEAR_FRONTIER * frontier, NEAR_LEAST, ranks[least - 1] + 1);
+  }
+
+  FT.corpus = { fromList: fromList, get: get, reachNear: reachNear };
 })(globalThis.FT);

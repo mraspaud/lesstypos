@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
+const { wordsAtRanks, from } = require('./helpers/corpus');
 
 // Functionality: the word generator mixes vocabulary around a continuous
 // difficulty frontier with words carrying contexts that need practice, while
@@ -126,4 +127,111 @@ test('a single slower sequence gets its third of the target words beside two wit
 test('with sequences of both kinds, consecutive target words still carry different sequences', () => {
   const words = targetWords([ND, STR, TH], 10);
   for (let i = 1; i < words.length; i++) assert.notEqual(words[i].target, words[i - 1].target, 'at ' + i);
+});
+
+// Functionality: carriers come from near the vocabulary frontier (design
+// choice, FT.corpus.reachNear: 1.2 times it, at least the 600 most common),
+// as far as 8 carriers need, so a sequence is trained in words the typist
+// knows rather than in rare ones, in varied words that come in no fixed order.
+const STR_WORDS = ['strong', 'street', 'stream', 'strange', 'string', 'struggle', 'structure', 'instruction', 'abstract', 'strike', 'stripe',
+  'destroy', 'district', 'strict', 'stroke', 'strand', 'strain', 'strap', 'straw'];
+const carrierPicks = (placed, size, shares = { random: 0, target: 1, maintenance: 0 }) => {
+  const c = FT.corpus.fromList(wordsAtRanks(placed, size));
+  return FT.generator.create({ corpus: c, seed: 13, shares })
+    .next(300, { frontier: 100, targets: [sequence('str', true, 1)] }).filter((w) => w.source === 'target').map((w) => c.rankOf(w.word));
+};
+const FIVE_NEAR = { ...from(100, STR_WORDS.slice(0, 5)), ...from(700, STR_WORDS.slice(5)) };
+
+test('carriers come from near the frontier when 8 words there hold the sequence', () => {
+  const ranks = carrierPicks({ ...from(100, STR_WORDS.slice(0, 8)), ...from(700, STR_WORDS.slice(8)) }, 3000);
+  assert.ok(Math.max(...ranks) < 600, String(Math.max(...ranks)));
+  assert.equal(new Set(ranks).size, 8);
+});
+
+test('with fewer than 8 near the frontier, carriers come from only as far as 8 of them need', () => {
+  const ranks = carrierPicks({ ...from(100, STR_WORDS.slice(0, 2)), ...from(3500, STR_WORDS.slice(2, 8)), ...from(5000, STR_WORDS.slice(8)) }, 6000);
+  assert.equal(Math.max(...ranks), 3505);
+  assert.equal(new Set(ranks).size, 8);
+});
+
+test('a sequence with exactly 8 carriers in the whole list is trained in all of them', () => {
+  const ranks = carrierPicks({ ...from(100, STR_WORDS.slice(0, 5)), ...from(4000, STR_WORDS.slice(5, 8)) }, 6000);
+  assert.equal(new Set(ranks).size, 8);
+});
+
+test('a carrier never comes back within 4 picks of its sequence', () => {
+  const picks = carrierPicks(FIVE_NEAR, 3000).slice(0, 40);
+  picks.forEach((rank, i) => assert.ok(!picks.slice(Math.max(0, i - 4), i).includes(rank), 'pick ' + i));
+});
+
+test('carriers come in no fixed order', () => {
+  const picks = carrierPicks(FIVE_NEAR, 3000).slice(0, 40);
+  for (let period = 5; period <= 8; period++) {
+    const same = picks.slice(period).filter((rank, i) => rank === picks[i]).length / (picks.length - period);
+    assert.ok(same < 0.5, 'period ' + period + ': ' + same);
+  }
+});
+
+test('a sequence with fewer than 8 carriers in the whole list is trained in all of them, the most common most often', () => {
+  const ranks = carrierPicks({ 100: 'strong', 4000: 'street', 5000: 'stream', 5500: 'strange' }, 6000, { random: 0, target: 0.3, maintenance: 0 });
+  assert.deepEqual([...new Set(ranks)].sort((a, b) => a - b), [100, 4000, 5000, 5500]);
+  const share = ranks.filter((r) => r === 100).length / ranks.length;
+  assert.ok(share > 0.5, String(share));
+});
+
+// Functionality: frontier words are not chosen for a target (they measure
+// training, FT.effect, and difficulty), so they hold the trained sequences as
+// often as the random sample does: avoiding recent carriers would push the
+// trained sequences out of them.
+test('frontier words hold the trained sequences as often as the random sample does', () => {
+  const english = FT.corpus.get('en'), keys = ['str', 'oun', 'eal', 'ght', 'nt'];
+  const holding = { random: [0, 0], frontier: [0, 0] };
+  for (let seed = 1; seed <= 60; seed++) {
+    FT.generator.create({ corpus: english, seed }).next(600, { frontier: 266, targets: keys.map((k) => sequence(k, true, 1)) }).forEach((w) => {
+      const tally = holding[w.source];
+      if (!tally) return;
+      tally[1]++;
+      if (keys.some((k) => (' ' + w.word + ' ').includes(k))) tally[0]++;
+    });
+  }
+  const share = ([n, of]) => n / of;
+  assert.ok(Math.abs(share(holding.frontier) / share(holding.random) - 1) < 0.08, JSON.stringify(holding));
+});
+
+// Functionality: about 20% of words are the random sample (product decision),
+// also when targets span a word boundary and fill two words.
+const randomShare = (shares, targets) => {
+  let random = 0, all = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const words = FT.generator.create({ corpus: FT.corpus.get('en'), seed, shares }).next(600, { frontier: 400, targets });
+    random += words.filter((w) => w.source === 'random').length; all += words.length;
+  }
+  return random / all;
+};
+const ACROSS_WORDS = [sequence('d th', true, 1), sequence('e a', false, 1), { key: 's t', priority: 1, stage: 'consolidating', due: true }];
+
+test('with targets across word boundaries, about 20% of the words of targeted practice are the random sample', () => {
+  const share = randomShare({ random: 0.2, target: 0.5, maintenance: 0.15 }, ACROSS_WORDS);
+  assert.ok(Math.abs(share - 0.2) < 0.015, String(share));
+});
+
+test('with targets across word boundaries, about 20% of the words of relaxed practice are the random sample', () => {
+  const share = randomShare({ random: 0.2, target: 0.3, maintenance: 0.1 }, ACROSS_WORDS);
+  assert.ok(Math.abs(share - 0.2) < 0.015, String(share));
+});
+
+// Functionality: the random sample (about 20% of words, product decision)
+// comes from its own random-number stream, so its words, in order, depend
+// only on the seed and the frontier, whatever the trainer chooses for the
+// other words. Pinned on the bundled English list: it guards that stream,
+// not where the random words fall in the exercise nor their share.
+test('the random sample of a targeted exercise is pinned word for word', () => {
+  const english = FT.corpus.get('en');
+  const td = FT.contrast.wordsFor(english, { expected: 't', actual: 'd', examples: [] }, { frontier: 266 });
+  const targets = [sequence('str', true, 1), sequence('d th', false, 1), { key: 'ght', priority: 0.5, stage: 'mastered', due: true }];
+  const words = FT.generator.create({ corpus: english, seed: 266, shares: { random: 0.2, target: 0.5, maintenance: 0.15 } })
+    .next(400, { frontier: 266, targets, contrast: [td] });
+  assert.deepEqual(plain(words.filter((w) => w.source === 'random').map((w) => w.word).slice(0, 30)), [
+    'three', 'should', 'almost', 'next', 'while', 'making', 'every', 'support', 'live', 'car', 'had', 'because', 'doing', 'had', 'health',
+    'part', 'without', 'house', 'much', 'often', 'him', 'air', 'find', 'four', 'during', 'times', 'end', "can't", 'other', 'what']);
 });
