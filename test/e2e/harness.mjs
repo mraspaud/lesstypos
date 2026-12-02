@@ -198,8 +198,11 @@ export async function seedExercises(page, opts = {}) {
   await page.evaluate(async (o) => {
     const FT = window.FT, U = FT.ui, app = FT.ui.app, rng = FT.rng(o.seed);
     const before = (await app.store.listSessions()).length;
+    // The words are drawn as the app draws them, by a trainer seeded with
+    // o.seed instead of the clock, so the same seed draws the same words.
+    const drawer = () => FT.trainer.create({ profile: app.trainer.profile(), settings: app.trainerSettings, seed: o.seed });
     for (let i = 0; i < o.count; i++) {
-      const ex = app.trainer.newExercise({ type: o.type, run: o.run });
+      const ex = drawer().newExercise({ type: o.type, run: o.run });
       const session = FT.session.create(o.targets || ex.words.slice(0, o.words), { equivalence: U.equivalence(), macros: U.macros() });
       let t = 1000;
       const press = (data) => session.input({ kind: 'text', data, t: (t += 90 + rng() * 120) });
