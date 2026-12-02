@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
+const { wordsAtRanks, from } = require('./helpers/corpus');
 
 // Functionality: contrast words for a confirmed slip pair (x typed where y
 // was intended), inside targeted practice: minimal pairs from the corpus
@@ -62,18 +63,26 @@ test('with too few minimal pairs, the words holding y in the contexts of the sli
   assert.deepEqual(plain(entry(set, 'eat').partners), []);
 });
 
+// Minimal pairs for t and d at chosen ranks of a 3,000-word list.
+const tdPairsAt = (placed) => FT.corpus.fromList(wordsAtRanks(placed, 3000));
+const SIX_PAIRS = ['ten', 'den', 'tin', 'din', 'tip', 'dip', 'tie', 'die', 'toe', 'doe', 'tug', 'dug'];
 const maxRank = (set) => Math.max(...set.words.map((w) => w.rank));
-test('contrast words come from the words up to 1.5 times the frontier, and at least the 1,000 most common', () => {
-  assert.ok(maxRank(FT.contrast.wordsFor(english, confirmed('t', 'd'), { frontier: 200 })) < 1000);
-  const wider = FT.contrast.wordsFor(english, confirmed('t', 'd'), { frontier: 1000 });
-  assert.ok(maxRank(wider) < 1500 && maxRank(wider) >= 1000, String(maxRank(wider)));
-  assert.ok(maxRank(FT.contrast.wordsFor(english, confirmed('t', 'd'), { frontier: 2000 })) >= 1500);
+test('contrast words come from the words up to 1.2 times the frontier, and at least the 600 most common', () => {
+  const c = tdPairsAt({ ...from(500, SIX_PAIRS), ...from(650, ['tab', 'dab']), ...from(1100, ['tear', 'dear']), ...from(1300, ['tome', 'dome']) });
+  assert.equal(maxRank(FT.contrast.wordsFor(c, confirmed('t', 'd'), { frontier: 200 })), 511);
+  assert.equal(maxRank(FT.contrast.wordsFor(c, confirmed('t', 'd'), { frontier: 1000 })), 1101);
+  assert.equal(maxRank(FT.contrast.wordsFor(c, confirmed('t', 'd'), { frontier: 2000 })), 1301);
 });
 
-test('with too few minimal pairs within that reach, contrast words come from the 3,000 most common', () => {
-  const set = FT.contrast.wordsFor(english, confirmed('l', 'n'), { frontier: 200 });
-  assert.ok(maxRank(set) >= 1000 && maxRank(set) < FT.contrast.RANKS, String(maxRank(set)));
+test('with fewer than 6 minimal pairs within that reach, it widens only as far as 6 of them need', () => {
+  const c = tdPairsAt({ ...from(100, SIX_PAIRS.slice(0, 6)), ...from(1100, SIX_PAIRS.slice(6)), ...from(2000, ['tab', 'dab', 'tear', 'dear']) });
+  const set = FT.contrast.wordsFor(c, confirmed('t', 'd'), { frontier: 200 });
+  assert.equal(maxRank(set), 1105);
   assert.ok(set.words.every((w) => w.partners.length > 0));
+});
+
+test('on the English list, the contrast words of a pair with enough common minimal pairs stay among the 1,000 most common at a small vocabulary', () => {
+  assert.ok(maxRank(FT.contrast.wordsFor(english, confirmed('t', 'd'), { frontier: 200 })) < 1000);
 });
 
 test('with fewer than 6 minimal pairs, the words of the slip contexts fill in', () => {
