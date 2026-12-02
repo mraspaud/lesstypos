@@ -198,6 +198,28 @@ test('frontier words hold the trained sequences as often as the random sample do
   assert.ok(Math.abs(share(holding.frontier) / share(holding.random) - 1) < 0.08, JSON.stringify(holding));
 });
 
+// Functionality: about 20% of words are the random sample (product decision),
+// also when targets span a word boundary and fill two words.
+const randomShare = (shares, targets) => {
+  let random = 0, all = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const words = FT.generator.create({ corpus: FT.corpus.get('en'), seed, shares }).next(600, { frontier: 400, targets });
+    random += words.filter((w) => w.source === 'random').length; all += words.length;
+  }
+  return random / all;
+};
+const ACROSS_WORDS = [sequence('d th', true, 1), sequence('e a', false, 1), { key: 's t', priority: 1, stage: 'consolidating', due: true }];
+
+test('with targets across word boundaries, about 20% of the words of targeted practice are the random sample', () => {
+  const share = randomShare({ random: 0.2, target: 0.5, maintenance: 0.15 }, ACROSS_WORDS);
+  assert.ok(Math.abs(share - 0.2) < 0.015, String(share));
+});
+
+test('with targets across word boundaries, about 20% of the words of relaxed practice are the random sample', () => {
+  const share = randomShare({ random: 0.2, target: 0.3, maintenance: 0.1 }, ACROSS_WORDS);
+  assert.ok(Math.abs(share - 0.2) < 0.015, String(share));
+});
+
 // Functionality: the random sample (about 20% of words, product decision) is
 // fixed word for word by the seed and the frontier, whatever the trainer
 // chooses for the other words. Pinned on the bundled English list, so a

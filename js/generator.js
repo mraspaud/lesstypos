@@ -200,6 +200,7 @@
           tgt = chooseTarget(maint); words = carrierFor(tgt, R); source = 'maintenance';
         }
         if (!words) { source = 'frontier'; tgt = null; chosen = null; words = [frontierWord(R)]; }
+        var randomAfter = randomWordsOwed(words.length - 1);
         for (var i = 0; i < words.length; i++) {
           var item = { word: words[i], source: source };
           if (tgt) item.target = tgt.key;
@@ -207,8 +208,26 @@
           out.push(item);
           remember(words[i], source);
         }
+        for (; randomAfter > 0; randomAfter--) {
+          var w = randomWord(R);
+          out.push({ word: w, source: 'random' });
+          remember(w, 'random');
+        }
       }
       return out;
+    }
+    // Each slot draws once, but a pair across a word boundary fills two
+    // words, which would leave the random sample below its share of the
+    // words (about 20%, product decision). So each extra word draws again:
+    // a draw within the random share owes a random word after the slot's
+    // words (the pair stays together), and that word draws in turn, as
+    // every word does, so an extra word brings random / (1 - random) random
+    // words, the random share of the words they add. They come from the
+    // random sample's own stream, so they are the same words, in order.
+    function randomWordsOwed(extraWords) {
+      var owed = 0;
+      for (var k = 0; k < extraWords; k++) while (slotRng() < shares.random) owed++;
+      return owed;
     }
 
     return { next: next };
