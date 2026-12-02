@@ -16,7 +16,7 @@
   // abbreviations creep in (chad, walt, til). Fewer than MIN_PAIRS minimal
   // pairs are too few to vary, and each context of a slip brings its
   // PER_CONTEXT most common words.
-  var RANKS = 3000, MIN_PAIRS = 6, PER_CONTEXT = 5;
+  var RANKS = 3000, MIN_PAIRS = 10, PER_CONTEXT = 5;
   // Design choices: no contrast between names, abbreviations, apostrophe
   // forms or sensitive words (the reviewed list of the corpus's language,
   // data/<lang>.contrast-exclusions.js, and every word with an apostrophe),
