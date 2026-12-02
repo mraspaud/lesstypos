@@ -192,9 +192,99 @@
       return sum / xs.length;
     };
     for (var r = 0; r < RESAMPLES; r++) diffs.push(resampledMean(a) - resampledMean(b));
-    diffs.sort(function (x, y) { return x - y; });
-    var tail = (1 - confidence) / 2;
-    return { difference: mean(a) - mean(b), low: diffs[Math.floor(tail * RESAMPLES)], high: diffs[Math.ceil((1 - tail) * RESAMPLES) - 1] };
+    return Object.assign({ difference: mean(a) - mean(b) }, percentileInterval(diffs, confidence));
+  }
+
+  // The central `confidence` share of the resampled values.
+  function percentileInterval(values, confidence) {
+    var sorted = values.slice().sort(function (x, y) { return x - y; }), tail = (1 - confidence) / 2;
+    return { low: sorted[Math.floor(tail * sorted.length)], high: sorted[Math.ceil((1 - tail) * sorted.length) - 1] };
+  }
+
+  // The Theil–Sen slope (Theil 1950; Sen 1968): the median of the slopes
+  // between every two points with different x; null without such a pair.
+  function theilSen(xs, ys) {
+    var sorted = pairwiseSlopes(xs, ys), n = sorted.length, m = n >> 1;
+    if (!n) return null;
+    return n % 2 ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2;
+  }
+  // The slopes between every two points with different x, in order.
+  function pairwiseSlopes(xs, ys) {
+    var slopes = new Float64Array(xs.length * (xs.length - 1) / 2), n = 0;
+    for (var i = 0; i < xs.length; i++) {
+      for (var j = i + 1; j < xs.length; j++) if (xs[j] !== xs[i]) slopes[n++] = (ys[j] - ys[i]) / (xs[j] - xs[i]);
+    }
+    return slopes.subarray(0, n).sort();
+  }
+  // Sen's (1968) interval for the Theil–Sen slope at `confidence`: the
+  // pairwise slopes ranked (N − C) / 2 and (N + C) / 2 + 1, C the normal
+  // quantile times the standard deviation of the Mann–Kendall S (the
+  // procedure of Gilbert 1987, 16.5), each rank rounded outwards. Points in
+  // time order, at different x. Null when a rank falls outside the slopes.
+  function senInterval(xs, ys, confidence) {
+    var slopes = pairwiseSlopes(xs, ys), n = slopes.length;
+    var c = normQuantile((1 + confidence) / 2) * Math.sqrt(mannKendallVariance(ys));
+    var lowRank = Math.floor((n - c) / 2), highRank = Math.ceil((n + c) / 2) + 1;
+    return lowRank >= 1 && highRank <= n ? { low: slopes[lowRank - 1], high: slopes[highRank - 1] } : null;
+  }
+
+  // The Mann–Kendall trend test (Mann 1945; Kendall 1975) on values in time
+  // order: S, and the probability of an S at least as high (pUp) or at least
+  // as low (pDown) without a trend. Up to EXACT_ORDERINGS_UP_TO values the
+  // p-values count every ordering of the values (a permutation test, Pitman
+  // 1937; ties as they are); beyond, the normal approximation with the
+  // tie-corrected variance of S and a continuity correction (Kendall 1975).
+  // Design choice: 8 values, 40,320 orderings.
+  var EXACT_ORDERINGS_UP_TO = 8;
+  function mannKendall(ys) {
+    var s = kendallS(ys);
+    if (ys.length <= EXACT_ORDERINGS_UP_TO) return exactMannKendall(ys, s);
+    var sd = Math.sqrt(mannKendallVariance(ys));
+    if (!sd) return { s: s, pUp: 1, pDown: 1 };
+    return { s: s, pUp: 1 - normCdf((s - 1) / sd), pDown: normCdf((s + 1) / sd) };
+  }
+  function kendallS(ys) {
+    var s = 0;
+    for (var i = 0; i < ys.length; i++) for (var j = i + 1; j < ys.length; j++) s += ys[j] > ys[i] ? 1 : ys[j] < ys[i] ? -1 : 0;
+    return s;
+  }
+  // Var(S) without a trend, less each group of t equal values' share t(t − 1)(2t + 5).
+  function mannKendallVariance(ys) {
+    var n = ys.length, counts = {}, ties = 0;
+    ys.forEach(function (y) { counts[y] = (counts[y] || 0) + 1; });
+    Object.keys(counts).forEach(function (y) { var t = counts[y]; ties += t * (t - 1) * (2 * t + 5); });
+    return (n * (n - 1) * (2 * n + 5) - ties) / 18;
+  }
+  // Every ordering of the values (Heap's algorithm), counted.
+  function exactMannKendall(ys, s) {
+    var a = ys.slice(), c = a.map(function () { return 0; }), up = 0, down = 0, total = 0;
+    var count = function () { var t = kendallS(a); total++; if (t >= s) up++; if (t <= s) down++; };
+    count();
+    for (var i = 1; i < a.length;) {
+      if (c[i] < i) {
+        var k = i % 2 ? c[i] : 0, swap = a[k];
+        a[k] = a[i]; a[i] = swap;
+        count();
+        c[i]++; i = 1;
+      } else { c[i] = 0; i++; }
+    }
+    return { s: s, pUp: up / total, pDown: down / total };
+  }
+
+  // Holm's (1979) step-down correction: whether each of several tests holds
+  // at family-wise level alpha, the k-th smallest p-value of m against alpha / (m − k + 1).
+  function holm(ps, alpha) {
+    var order = ps.map(function (p, i) { return i; }).sort(function (a, b) { return ps[a] - ps[b]; });
+    var holds = ps.map(function () { return false; });
+    for (var k = 0; k < order.length && ps[order[k]] <= alpha / (order.length - k); k++) holds[order[k]] = true;
+    return holds;
+  }
+
+  // The standard normal quantile, by bisection on normCdf.
+  function normQuantile(p) {
+    var lo = -10, hi = 10;
+    for (var i = 0; i < 100; i++) { var mid = (lo + hi) / 2; if (normCdf(mid) < p) lo = mid; else hi = mid; }
+    return (lo + hi) / 2;
   }
 
   // Student's t distribution: P(T <= t) through the regularized incomplete
@@ -242,7 +332,7 @@
     return tCdf((w.difference - d) / w.se, w.df);
   }
 
-  FT.stats = { bootstrapDifference: bootstrapDifference, welchDifference: welchDifference, welchAbove: welchAbove, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, betaDifferenceAbove: betaDifferenceAbove, normCdf: normCdf, vjTrim: vjTrim,
+  FT.stats = { bootstrapDifference: bootstrapDifference, theilSen: theilSen, senInterval: senInterval, mannKendall: mannKendall, EXACT_ORDERINGS_UP_TO: EXACT_ORDERINGS_UP_TO, holm: holm, welchDifference: welchDifference, welchAbove: welchAbove, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, betaDifferenceAbove: betaDifferenceAbove, normCdf: normCdf, vjTrim: vjTrim,
     vjCriterion: vjCriterion, recencyWeight: recencyWeight, meanSd: meanSd, median: median, mean: mean, meanLog: meanLog, logOf: logOf,
     posteriorFdrSet: posteriorFdrSet, posteriorFdrCutoff: posteriorFdrCutoff };
 })(globalThis.FT);

@@ -269,7 +269,7 @@
         cols: ['Day', 'Predicted WPM', 'Effortless WPM', 'Coverage'], cells: function (p) { return [esc(date(p.startedAt)), fix(p.wpm), fix(p.effortlessWpm), pct(p.coverage, 0)]; },
         after: timeBreakdownLine(FT.fluency.breakdown(history)) + fluencyCheckSection(FT.progress.fluencyCheck(history), date) },
       { title: 'Common-pair timing', brief: 'common-pair timing',
-        lead: 'Median time between the letters of the ' + FT.timing.COMMON_PAIRS.length + ' most common pairs inside words, in relaxed practice, weighted by how many such pairs each exercise had.',
+        lead: 'Median time between the letters of the ' + FT.timing.COMMON_PAIRS.length + ' most common pairs inside words, in relaxed practice and only in the words not chosen to practise something, weighted by how many such pairs each exercise had.',
         about: 'Lower is faster. Pairs typed with a multi-letter key (such as th) are not timed. Log scale.',
         label: 'Common-pair timing in ms', color: '--series-1', min: 1, rows: series.commonPairMs, log: true, fmt: function (v) { return Math.round(v) + ''; },
         point: function (p) { return { t: p.startedAt, y: p.commonPairMs, tip: '<b>' + fix(p.commonPairMs) + ' ms</b> · ' + esc(date(p.startedAt)) }; },
@@ -367,10 +367,46 @@
     }), { id: 'alltable' });
   }
   function renderHistory() {
-    var pc = progressCharts(app.trainer.history());
-    U.paint('<section class="stack">' + U.sectionHead('insights') + '</section>' + pc.html +
-      conditionsSection(app.trainer.conditions()) + '<section class="stack">' + effectSection(app.trainer.effect()) + '</section>' + logSection(app.trainer.history().slice().reverse()));
+    var history = app.trainer.history(), pc = progressCharts(history);
+    U.paint('<section class="stack">' + U.sectionHead('insights') + '</section>' + improvingSection(FT.progress.improving(history, Date.now())) + pc.html +
+      conditionsSection(app.trainer.conditions()) + '<section class="stack">' + effectSection(app.trainer.effect()) + '</section>' + logSection(history.slice().reverse()));
     pc.draw();
+  }
+  // Am I improving? One sentence over the measures (FT.progress.improving),
+  // a line per measure, and the way to the causal comparison (Is training helping?).
+  function improvingSection(report) {
+    var nudge = FT.fmt.benchmarkNudge(report.headline);
+    var toEffect = '<button type="button" class="linkish textlink" id="toeffect"' + U.action(openEffect) + '>Is training helping?</button>';
+    return '<section class="panel stack" id="improving"><h2>Am I improving?</h2><p class="answer">' + esc(FT.fmt.improvingHeadline(report.headline)) + '</p>' +
+      '<ul class="trendlines muted small">' + report.measures.map(function (m) { return '<li>' + esc(FT.fmt.improvingLine(m)) + '</li>'; }).join('') + '</ul>' +
+      (nudge ? '<p class="small" id="benchmarknudge">' + esc(nudge) + '</p>' : '') +
+      '<p class="muted small">' + FT.fmt.trendsNotCauses(toEffect) + '</p>' +
+      H.disclosure('About this measure', improvingMethod(), { id: 'improvingabout', className: 'about' }) + '</section>';
+  }
+  function openEffect() {
+    var fold = document.getElementById('effect'), summary = fold.querySelector('summary');
+    fold.open = true;
+    summary.focus();
+    summary.scrollIntoView({ block: 'nearest' });
+  }
+  function improvingMethod() {
+    var P = FT.progress, weeks = function (days) { return days / 7 + ' weeks'; };
+    return '<p class="muted">Each measure is taken once a day over the last ' + weeks(P.WINDOW_DAYS) + ' up to today (the weekly benchmark over the last ' + weeks(P.BENCHMARK_WINDOW_DAYS) + '): ' +
+      'common-pair time (as charted under More measures), the mean rated effort and the median speed of the same rated relaxed practice (not while you fix the vocabulary by hand), ' +
+      'and the median of the day’s complete benchmark sets.</p>' +
+      '<p class="muted">Relaxed speed and effort depend on the words you are given, and a growing vocabulary brings in less common words. ' +
+      'Common-pair time is timed on the most common letter pairs only, in the words not chosen to practise something (the random sample and frontier words); the benchmark always uses the same kind of common words. ' +
+      'Both depend on the vocabulary less, though frontier words, and so the words around the pairs, still change with it. ' +
+      'The vocabulary in use is the trainer’s own setting, a staircase that steps up or down with your accuracy, so it is described by its steps, not tested.</p>' +
+      '<p class="muted">The verdict comes from the Mann–Kendall trend test (Mann 1945; Kendall 1975), which ranks the days and so copes with ratings that often tie: ' +
+      'exact over every ordering of the days up to ' + FT.stats.EXACT_ORDERINGS_UP_TO + ' days (a permutation test, Pitman 1937), the normal approximation corrected for ties beyond. ' +
+      'The change per week is the Theil–Sen slope (Theil 1950; Sen 1968), the median of the slopes between every two days, so one unusual day cannot tilt it much. ' +
+      'Consecutive days are not independent (a good or a tiring spell carries over), so a verdict may be surer than it should be.</p>' +
+      '<p class="muted">Several measures are tested at once, so the headline says yes only for what still holds after Holm’s correction (Holm 1979); what one measure shows on its own is only a perhaps. ' +
+      'Speed is about the same only when Sen’s ' + pct(P.SAME_SPEED_CONFIDENCE, 0) + ' interval for its change lies within ' + P.SAME_SPEED_WPM + ' WPM a week either way (two one-sided tests, Schuirmann 1987).</p>' +
+      '<p class="muted">Our own choices (design choices): a verdict needs ' + P.TREND_MIN_DAYS + ' days in its window, and ' + pct(P.TAIL, 1) + ' or less in its direction; ' +
+      'the windows of ' + weeks(P.WINDOW_DAYS) + ' and ' + weeks(P.BENCHMARK_WINDOW_DAYS) + '; the margin of ' + P.SAME_SPEED_WPM + ' WPM a week. ' +
+      'These are trends, not causes: anything else that changed over the same days moves them too.</p>';
   }
   // How relaxed practice differs with and without each condition (measurement only).
   function conditionsSection(rows) {
