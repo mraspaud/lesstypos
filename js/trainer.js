@@ -212,10 +212,7 @@
     // enough timing evidence (1 = the session's typical interval for its
     // population, the geometric mean of the trimmed clean intervals).
     function expectedRatio(ev) {
-      return function (r) {
-        var c = FT.model.timedContext(ev, r.ctx + r.ch, model.config.minN);
-        return c ? Math.exp(c.mu) : 1;
-      };
+      return function (r) { return FT.model.timeRatio(ev, r.ctx + r.ch, model.config.minN); };
     }
 
     function describe(raw, m, known) {

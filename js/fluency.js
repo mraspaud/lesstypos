@@ -126,13 +126,9 @@
     return { within: perKeystroke(times.within), initial: perKeystroke(times.initial) };
   }
 
-  // The time ratio of a keystroke (its context key): exp(mu) of its timed
-  // context (FT.model.timedContext), 1 without one.
+  // The time ratios of an evaluation, by context key (FT.model.timeRatio).
   function ratios(evaluation, minN) {
-    return function (key) {
-      var c = FT.model.timedContext(evaluation, key, minN);
-      return c ? Math.exp(c.mu) : 1;
-    };
+    return function (key) { return FT.model.timeRatio(evaluation, key, minN); };
   }
 
   var meanOf = function (entries, value) { return FT.stats.mean(entries.map(value)); };

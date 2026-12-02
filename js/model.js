@@ -58,9 +58,16 @@
     return null;
   }
 
+  // A keystroke's time ratio to its population's centre: exp(mu) of its
+  // timed context, 1 without one.
+  function timeRatio(evaluation, full, minN) {
+    var c = timedContext(evaluation, full, minN);
+    return c ? Math.exp(c.mu) : 1;
+  }
+
   // The stored evidence, judged with the code's settings (a profile's old
   // stored settings are ignored); opts: overrides, for tests.
   function fromJSON(j, opts) { return create(opts, j.state); }
 
-  FT.model = { create: create, fromJSON: fromJSON, timedContext: timedContext, DEFAULTS: DEFAULTS, MAX_ORDER: FT.evidence.MAX_ORDER };
+  FT.model = { create: create, fromJSON: fromJSON, timedContext: timedContext, timeRatio: timeRatio, DEFAULTS: DEFAULTS, MAX_ORDER: FT.evidence.MAX_ORDER };
 })(globalThis.FT);
