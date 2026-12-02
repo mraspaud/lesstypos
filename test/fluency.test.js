@@ -160,6 +160,11 @@ test('the scale leaves out other exercise types and exercises under 50 words', (
   near(FT.fluency.scale(history).within, 200);
 });
 
+test('the scale leaves out an exercise without a word-initial clean interval', () => {
+  const history = [relaxed(200, 400), relaxed(200, 400), relaxed(200, 400), relaxed(50, null)];
+  near(FT.fluency.scale(history).within, 200);
+});
+
 test('there is no scale before 3 such exercises', () => {
   assert.equal(FT.fluency.scale([relaxed(200, 400), relaxed(200, 400)]), null);
 });
@@ -168,6 +173,15 @@ test('the effortless scale takes only exercises rated effort 1 or 2', () => {
   const history = [relaxed(100, 100, { effort: 1 }), relaxed(100, 100, { effort: 2 }), relaxed(900, 900, { effort: 3 }), relaxed(100, 100, { effort: null })];
   assert.equal(FT.fluency.scale(history, FT.fluency.effortless), null);
   near(FT.fluency.scale(history.concat(relaxed(100, 100, { effort: 2 })), FT.fluency.effortless).within, 100);
+});
+
+// Variant A scales on the last 5 relaxed exercises, variant B on those rated
+// effort 1-2 only.
+test('the index predicts both variants, each on its own scale', () => {
+  const history = [relaxed(200, 200), relaxed(200, 200), relaxed(200, 200), relaxed(100, 100, { effort: 2 }), relaxed(100, 100, { effort: 2 }), relaxed(100, 100, { effort: 2 })];
+  const index = FT.fluency.index(withLetters({}), history, AB);
+  near(index.wpm, 12000 / ((2 * 200 + 3 * 100) / 5));
+  near(index.effortlessWpm, 12000 / 100);
 });
 
 // Functionality: where the time of recent relaxed typing goes, measured: the
