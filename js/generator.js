@@ -36,8 +36,13 @@
   // Design choices: the share of target slots that go to contrast words when
   // there are sequences to train too, how many words before a contrast word
   // may hold neither it nor its partners, and how often one word may come
-  // as a contrast word in an exercise.
-  var CONTRAST_OF_TARGETS = 1 / 3, CONTRAST_SPACING = 10, MAX_CONTRAST_REPEATS = 3;
+  // as a contrast word in an exercise: up to its n-th word, max(MIN_REPEATS,
+  // ceil(n / WORDS_PER_REPEAT)) times, so a pair with few minimal pairs
+  // near the frontier (FT.contrast) repeats its words in a longer exercise
+  // rather than reaching for rarer ones.
+  var CONTRAST_OF_TARGETS = 1 / 3, CONTRAST_SPACING = 10;
+  var CONTRAST_REPEATS = { MIN_REPEATS: 3, WORDS_PER_REPEAT: 100 };
+  function contrastRepeats(n) { return Math.max(CONTRAST_REPEATS.MIN_REPEATS, Math.ceil(n / CONTRAST_REPEATS.WORDS_PER_REPEAT)); }
   var ERRORS_OF_TARGETS = 2 / 3;
   // The sources whose words are not chosen for a training target.
   var UNBIASED = ['random', 'frontier'];
@@ -47,7 +52,7 @@
     var seed = opts.seed || 1;
     var slotRng = FT.rng(seed), randRng = FT.rng(seed * 7919 + 1), pickRng = FT.rng(seed * 104729 + 3);
     var shares = Object.assign({}, DEFAULT_SHARES, opts.shares);
-    var recent = [], recentUnchosen = [];
+    var recent = [], recentUnchosen = [], wordsMade = 0;
     var carriers = {};
 
     function rankSample(rng, R) {
@@ -158,14 +163,14 @@
     }
     // A contrast word for one of the pairs, chosen at random (no turn-taking
     // to predict), each pair as often as it has words (FT.contrast): a word
-    // of the pair's that came fewer than MAX_CONTRAST_REPEATS times, with
-    // neither it nor a partner of it among the last CONTRAST_SPACING words,
-    // by rank.
+    // of the pair's that came fewer times than the exercise allows at its
+    // n-th word (contrastRepeats), with neither it nor a partner of it among
+    // the last CONTRAST_SPACING words, by rank.
     var contrastTimes = {};
-    function contrastWord(sets) {
-      var set = bySize(sets), near = recent.slice(-CONTRAST_SPACING);
+    function contrastWord(sets, n) {
+      var set = bySize(sets), near = recent.slice(-CONTRAST_SPACING), allowed = contrastRepeats(n);
       var cands = set.words.filter(function (c) {
-        return (contrastTimes[c.word] || 0) < MAX_CONTRAST_REPEATS && near.indexOf(c.word) < 0 && c.partners.every(function (p) { return near.indexOf(p) < 0; });
+        return (contrastTimes[c.word] || 0) < allowed && near.indexOf(c.word) < 0 && c.partners.every(function (p) { return near.indexOf(p) < 0; });
       });
       if (!cands.length) return null;
       var word = byRank(cands, function (c) { return c.rank; }).word;
@@ -194,7 +199,7 @@
           source = 'random'; words = [randomWord(R)];
         } else if (r < shares.random + shares.target && (contrast.length || training.length)) {
           source = 'target';
-          if (contrast.length && (!training.length || pickRng() < CONTRAST_OF_TARGETS)) { chosen = contrastWord(contrast); words = chosen && [chosen.word]; }
+          if (contrast.length && (!training.length || pickRng() < CONTRAST_OF_TARGETS)) { chosen = contrastWord(contrast, wordsMade + 1); words = chosen && [chosen.word]; }
           if (!words && training.length) { tgt = chooseTarget(training, trainingKinds); words = carrierFor(tgt, R); }
         } else if (r < shares.random + shares.target + shares.maintenance && maint.length) {
           tgt = chooseTarget(maint); words = carrierFor(tgt, R); source = 'maintenance';
@@ -205,12 +210,12 @@
           var item = { word: words[i], source: source };
           if (tgt) item.target = tgt.key;
           if (chosen) item.contrast = chosen.contrast;
-          out.push(item);
+          out.push(item); wordsMade++;
           remember(words[i], source);
         }
         for (; randomAfter > 0; randomAfter--) {
           var w = randomWord(R);
-          out.push({ word: w, source: 'random' });
+          out.push({ word: w, source: 'random' }); wordsMade++;
           remember(w, 'random');
         }
       }
@@ -233,5 +238,5 @@
     return { next: next };
   }
 
-  FT.generator = { create: create, UNBIASED: UNBIASED, CONTRAST_OF_TARGETS: CONTRAST_OF_TARGETS, CONTRAST_SPACING: CONTRAST_SPACING, MAX_CONTRAST_REPEATS: MAX_CONTRAST_REPEATS };
+  FT.generator = { create: create, UNBIASED: UNBIASED, CONTRAST_OF_TARGETS: CONTRAST_OF_TARGETS, CONTRAST_SPACING: CONTRAST_SPACING };
 })(globalThis.FT);

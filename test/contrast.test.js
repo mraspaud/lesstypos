@@ -190,13 +190,27 @@ test('the pairs come in proportion to how many contrast words each has', () => {
   assert.ok(Math.abs(share - expected) < 0.05, share + ' against ' + expected);
 });
 
-test('one word comes at most 3 times in an exercise as a contrast word, so a small set does not repeat', () => {
-  const BP = FT.contrast.wordsFor(english, confirmed('b', 'p'));
-  const counts = {};
-  generated({ targets: [], contrast: [BP] }).filter(isContrast).forEach((w) => { counts[w.word] = (counts[w.word] || 0) + 1; });
-  assert.equal(FT.generator.MAX_CONTRAST_REPEATS, 3);
-  assert.ok(Object.values(counts).every((n) => n <= FT.generator.MAX_CONTRAST_REPEATS), JSON.stringify(counts));
-  assert.ok(Object.keys(counts).length > 0);
+// Design choice: a word comes as a contrast word at most max(3, ceil(words /
+// 100)) times in an exercise's first `words` words, so a pair with few
+// minimal pairs near the frontier keeps its words, more often, in a longer
+// exercise rather than reaching for rarer ones.
+const repeatsAllowed = (words) => Math.max(3, Math.ceil(words / 100));
+const countsIn = (words) => words.filter(isContrast).reduce((counts, w) => Object.assign(counts, { [w.word]: (counts[w.word] || 0) + 1 }), {});
+const SIX_NEAR = FT.contrast.wordsFor(tdPairsAt(from(100, pairsFrom(0, 6))), confirmed('t', 'd'), { frontier: 200 });
+
+test('the times a word may come as a contrast word grow with the exercise: 3, then one more every 100 words', () => {
+  const out = generated({ targets: [], contrast: [SIX_NEAR], n: 1000, shares: { random: 0.2, target: 0.5, maintenance: 0 } });
+  for (let words = 100; words <= 1000; words += 100) {
+    const counts = countsIn(out.slice(0, words));
+    assert.ok(Object.values(counts).every((n) => n <= repeatsAllowed(words)), words + ' words: ' + JSON.stringify(counts));
+  }
+  assert.ok(Math.max(...Object.values(countsIn(out))) > 3);
+});
+
+test('a 400-word exercise can give a pair with 6 minimal pairs up to 48 contrast words, all within its reach', () => {
+  const contrast = generated({ targets: [], contrast: [SIX_NEAR], shares: { random: 0, target: 1, maintenance: 0 } }).slice(0, 400).filter(isContrast);
+  assert.ok(contrast.length > 36 && contrast.length <= 48, String(contrast.length));
+  assert.ok(contrast.every((w) => SIX_NEAR.words.some((c) => c.word === w.word)));
 });
 
 test('contrast words are never in the random sample, which stays the same with or without them', () => {
