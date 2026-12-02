@@ -182,7 +182,8 @@
     var effort = trend('effort', 'lower', dailyValues(s.relaxed, 'effort'));
     effort.speed = trend('speed', 'higher', dailyValues(s.relaxed, 'wpm'));
     return [trend('commonPairMs', 'lower', dailyValues(s.commonPairMs, 'commonPairMs')), effort,
-      trend('vocabulary', 'higher', dailyValues(vocabularyByDay(history), 'frontier'))];
+      trend('vocabulary', 'higher', dailyValues(vocabularyByDay(history), 'frontier')),
+      trend('benchmark', 'higher', dailyValues(byDay(s.benchmark, function (l) { return { wpm: med(l, 'wpm') }; }), 'wpm'))];
   }
 
   // Adds up per-key statistics across history entries.

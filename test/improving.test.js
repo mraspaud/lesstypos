@@ -89,3 +89,22 @@ test('a vocabulary fixed by hand is not a trend of yours', () => {
     .concat(relaxedOn(6, { frontier: 1000, vocabularyDecision: fixed }), { type: 'bursts', startedAt: D(7), frontier: 1000 });
   assert.equal(measure(history, 'vocabulary').to, 240);
 });
+
+// A complete benchmark set: 3 full one-minute trials on day d.
+const benchmarkSet = (set, d, trials) => trials.map((wpm, i) => ({ type: 'benchmark', benchmarkSet: set, startedAt: D(d, 10 + i), wpm, firstAttemptAccuracy: 0.98, durationMs: 60000, plannedMs: 60000 }));
+
+test('the benchmark trend is over the medians of complete sets, one value a day', () => {
+  const history = [
+    ...[60, 61, 62, 63, 64].flatMap((wpm, i) => benchmarkSet('s' + i, 1 + 7 * i, [wpm - 2, wpm, wpm + 3])),
+    ...benchmarkSet('again', 29, [70, 70, 70]),                        // a second set on the last day
+    ...benchmarkSet('short', 36, [90, 90]),                            // incomplete
+  ];
+  const m = measure(history, 'benchmark');
+  assert.deepEqual(m.days.map((p) => p.value), [60, 61, 62, 63, 67]);
+  assert.equal(m.verdict, 'improving');
+});
+
+test('without a complete benchmark set, the benchmark has no days', () => {
+  const m = measure(daily('commonPairMs', [180, 177, 174, 171, 168]).concat(benchmarkSet('short', 6, [70, 71])), 'benchmark');
+  assert.deepEqual([m.days.length, m.verdict], [0, 'not-enough']);
+});
