@@ -95,6 +95,21 @@ test('a bootstrap difference of means lies inside its interval, the same for the
   assert.deepEqual(plain(FT.stats.bootstrapDifference(a, b, FT.rng(3), 0.95)), d);
 });
 
+// Functionality: a robust trend, the Theil–Sen slope (Theil 1950; Sen 1968):
+// the median of the slopes between every two points, so one odd point
+// cannot tilt it.
+test('the Theil–Sen slope is the median of the slopes between every two points', () => {
+  assert.equal(FT.stats.theilSen([0, 1, 2, 3], [10, 12, 14, 16]), 2);
+  assert.equal(FT.stats.theilSen([0, 1, 2, 3, 4], [10, 12, 14, 100, 18]), 2);   // one outlier
+  assert.equal(FT.stats.theilSen([0, 1, 3], [0, 1, 3]), 1);                    // uneven gaps
+});
+
+test('the Theil–Sen slope skips points at the same x, and has none without two different x', () => {
+  assert.equal(FT.stats.theilSen([0, 0, 2], [0, 4, 2]), 0);   // slopes 1 and −1, not the vertical pair
+  assert.equal(FT.stats.theilSen([1, 1], [0, 5]), null);
+  assert.equal(FT.stats.theilSen([1], [0]), null);
+});
+
 // Functionality: Student's t distribution and the Welch t-interval for a
 // difference of two means (Welch 1947), honest at small samples.
 test('the t distribution’s quantiles match the tables', () => {
