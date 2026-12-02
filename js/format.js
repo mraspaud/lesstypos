@@ -181,11 +181,38 @@
   function suggestionCount(n) { return count(n, 'suggestion', 'suggestions') + ' for your daily training'; }
   function suggestion(s) { return SUGGESTIONS[s.rule](s.evidence); }
 
+  // "Am I improving?" (FT.progress.improving): each measure's name, unit,
+  // and the digits of its values and of its change per week.
+  var TREND_MEASURES = {
+    commonPairMs: { name: 'Common-pair time', unit: ' ms', digits: 0, changeDigits: 0 },
+    effort: { name: 'Relaxed effort', unit: '', digits: 1, changeDigits: 1 },
+    speed: { name: 'relaxed speed', unit: ' WPM', digits: 0, changeDigits: 1 },
+    vocabulary: { name: 'Vocabulary in use', unit: ' words', digits: 0, changeDigits: 0 },
+    benchmark: { name: 'Benchmark', unit: ' WPM', digits: 0, changeDigits: 1, none: 'no complete set yet' },
+  };
+  function signed(x, digits) {
+    var shown = Math.abs(x).toFixed(digits);
+    return +shown === 0 ? shown : (x > 0 ? '+' : '−') + shown;
+  }
+  function fromTo(m, how) { return fix(m.from, how.digits) + ' → ' + fix(m.to, how.digits) + how.unit; }
+  function trendPhrase(m, how) {
+    if (!m.trend) return m.days.length ? m.days.length + ' of ' + FT.progress.TREND_MIN_DAYS + ' days so far' : how.none || 'no days yet';
+    var change = function (x) { return signed(x, how.changeDigits); };
+    return fromTo(m, how) + ' on ' + m.days.length + ' days, ' + change(m.trend.perWeek) + how.unit + ' a week (' + change(m.trend.low) + ' to ' + change(m.trend.high) + '): ' + m.verdict;
+  }
+  // One measure's line: where it went, its change per week with its
+  // interval, and its verdict; relaxed effort with relaxed speed beside it.
+  function improvingLine(m) {
+    var how = TREND_MEASURES[m.measure], speed = TREND_MEASURES.speed;
+    var beside = m.speed && m.speed.trend ? '; ' + speed.name + ' ' + fromTo(m.speed, speed) + ', ' + m.speed.verdict : '';
+    return how.name + ': ' + trendPhrase(m, how) + beside + '.';
+  }
+
   // When an exercise started: its day and time, short.
   function dateTime(t) {
     var d = new Date(t);
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  FT.fmt = { suggestionCount: suggestionCount, programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
+  FT.fmt = { improvingLine: improvingLine, suggestionCount: suggestionCount, programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
 })(globalThis.FT);

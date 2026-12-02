@@ -116,3 +116,33 @@ test('without a complete benchmark set, the benchmark has no days', () => {
   const m = measure(daily('commonPairMs', [180, 177, 174, 171, 168]).concat(benchmarkSet('short', 6, [70, 71])), 'benchmark');
   assert.deepEqual([m.days.length, m.verdict], [0, 'not-enough']);
 });
+
+// Functionality: the sentences of "Am I improving?" (FT.fmt), plain and
+// never claiming more than the intervals allow.
+const days = (n) => Array.from({ length: n }, (_, i) => ({ day: 'd' + i, dayNumber: i, value: 0 }));
+// A measure's entry as FT.progress.improving gives it: verdict, n days, from → to, and the change per week [estimate, low, high].
+function entry(name, verdict, { n = 6, from = 0, to = 0, change = [0, 0, 0], speed } = {}) {
+  const trend = verdict === 'not-enough' ? null : { perWeek: change[0], low: change[1], high: change[2] };
+  return Object.assign({ measure: name, verdict, days: days(n), from, to, trend }, speed ? { speed } : {});
+}
+
+test('a measure with a trend says where it went, its change per week with the interval, and its verdict', () => {
+  assert.equal(FT.fmt.improvingLine(entry('commonPairMs', 'improving', { from: 178.4, to: 160.2, change: [-12.3, -20.4, -3.1] })),
+    'Common-pair time: 178 → 160 ms on 6 days, −12 ms a week (−20 to −3): improving.');
+  assert.equal(FT.fmt.improvingLine(entry('vocabulary', 'steady', { from: 200, to: 210, change: [4, -2, 30] })),
+    'Vocabulary in use: 200 → 210 words on 6 days, +4 words a week (−2 to +30): steady.');
+  assert.equal(FT.fmt.improvingLine(entry('benchmark', 'worse', { from: 60, to: 55, change: [-1.24, -2, -0.5] })),
+    'Benchmark: 60 → 55 WPM on 6 days, −1.2 WPM a week (−2.0 to −0.5): worse.');
+});
+
+test('relaxed effort is given with relaxed speed beside it', () => {
+  const speed = entry('speed', 'steady', { from: 57.2, to: 56.8, change: [-0.2, -1.5, 1.1] });
+  assert.equal(FT.fmt.improvingLine(entry('effort', 'improving', { from: 3.3, to: 2.0, change: [-1.42, -2.2, -0.6], speed })),
+    'Relaxed effort: 3.3 → 2.0 on 6 days, −1.4 a week (−2.2 to −0.6): improving; relaxed speed 57 → 57 WPM, steady.');
+});
+
+test('a measure without a trend says how many days it has of the 5 it needs', () => {
+  assert.equal(FT.fmt.improvingLine(entry('commonPairMs', 'not-enough', { n: 3, from: 170, to: 160 })), 'Common-pair time: 3 of 5 days so far.');
+  assert.equal(FT.fmt.improvingLine(entry('vocabulary', 'not-enough', { n: 0 })), 'Vocabulary in use: no days yet.');
+  assert.equal(FT.fmt.improvingLine(entry('benchmark', 'not-enough', { n: 0 })), 'Benchmark: no complete set yet.');
+});
