@@ -127,3 +127,18 @@ test('with sequences of both kinds, consecutive target words still carry differe
   const words = targetWords([ND, STR, TH], 10);
   for (let i = 1; i < words.length; i++) assert.notEqual(words[i].target, words[i - 1].target, 'at ' + i);
 });
+
+// Functionality: the random sample (about 20% of words, product decision) is
+// fixed word for word by the seed and the frontier, whatever the trainer
+// chooses for the other words. Pinned on the bundled English list, so a
+// change to how carriers or contrast words are chosen cannot change it.
+test('the random sample of a targeted exercise is pinned word for word', () => {
+  const english = FT.corpus.get('en');
+  const td = FT.contrast.wordsFor(english, { expected: 't', actual: 'd', examples: [] }, { frontier: 266 });
+  const targets = [sequence('str', true, 1), sequence('d th', false, 1), { key: 'ght', priority: 0.5, stage: 'mastered', due: true }];
+  const words = FT.generator.create({ corpus: english, seed: 266, shares: { random: 0.2, target: 0.5, maintenance: 0.15 } })
+    .next(400, { frontier: 266, targets, contrast: [td] });
+  assert.deepEqual(plain(words.filter((w) => w.source === 'random').map((w) => w.word).slice(0, 30)), [
+    'three', 'should', 'almost', 'next', 'while', 'making', 'every', 'support', 'live', 'car', 'had', 'because', 'doing', 'had', 'health',
+    'part', 'without', 'house', 'much', 'often', 'him', 'air', 'find', 'four', 'during', 'times', 'end', "can't", 'other', 'what']);
+});
