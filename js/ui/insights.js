@@ -368,9 +368,38 @@
   }
   function renderHistory() {
     var pc = progressCharts(app.trainer.history());
-    U.paint('<section class="stack">' + U.sectionHead('insights') + '</section>' + pc.html +
+    U.paint('<section class="stack">' + U.sectionHead('insights') + '</section>' + improvingSection(app.trainer.history()) + pc.html +
       conditionsSection(app.trainer.conditions()) + '<section class="stack">' + effectSection(app.trainer.effect()) + '</section>' + logSection(app.trainer.history().slice().reverse()));
     pc.draw();
+  }
+  // Am I improving? One sentence over the trends of the measures that do not
+  // move with the vocabulary level (FT.progress.improving), a line per
+  // measure, and the way to the causal comparison (Is training helping?).
+  function improvingSection(history) {
+    var measures = FT.progress.improving(history), nudge = FT.fmt.benchmarkNudge(measures);
+    var toEffect = '<button type="button" class="linkish" id="toeffect"' + U.action(openEffect) + '>Is training helping?</button>';
+    return '<section class="panel stack" id="improving"><h2>Am I improving?</h2><p class="answer">' + esc(FT.fmt.improvingHeadline(measures)) + '</p>' +
+      '<ul class="trendlines muted small">' + measures.map(function (m) { return '<li>' + esc(FT.fmt.improvingLine(m)) + '</li>'; }).join('') + '</ul>' +
+      (nudge ? '<p class="small" id="benchmarknudge">' + esc(nudge) + '</p>' : '') +
+      '<p class="muted small">' + FT.fmt.trendsNotCauses(toEffect) + '</p>' +
+      H.disclosure('About this measure', improvingMethod(), { id: 'improvingabout', className: 'about' }) + '</section>';
+  }
+  function openEffect() {
+    var fold = document.getElementById('effect'), summary = fold.querySelector('summary');
+    fold.open = true;
+    summary.focus();
+    summary.scrollIntoView({ block: 'nearest' });
+  }
+  function improvingMethod() {
+    var P = FT.progress;
+    return '<p class="muted">Each measure is taken once a day: common-pair time (as charted under More measures), the mean rated effort and the median speed of comparable relaxed practice, ' +
+      'the vocabulary in use as relaxed practice left it (not while you fix it by hand), and the median of the day’s complete benchmark sets. ' +
+      'A growing vocabulary brings in less common words, so relaxed speed alone would understate progress; these measures do not move with it.</p>' +
+      '<p class="muted">The change per week is the Theil–Sen slope (Theil 1950; Sen 1968) over the latest ' + P.TREND_DAYS + ' days with a value: the median of the slopes between every two days, so one unusual day cannot tilt it. ' +
+      'Its range is a ' + pct(P.TREND_CONFIDENCE, 0) + ' percentile bootstrap interval over days (Efron &amp; Tibshirani 1993). ' +
+      'Consecutive days are not independent, so the interval is approximate and may be too narrow: a good or a tiring spell carries over from one day to the next.</p>' +
+      '<p class="muted">Our own choices (design choices): a verdict needs ' + P.TREND_MIN_DAYS + ' days; improving only when the whole interval lies on the better side, worse only when it lies on the other, otherwise steady; ' +
+      'the latest ' + P.TREND_DAYS + ' days. These are trends, not causes: anything else that changed over the same days moves them too.</p>';
   }
   // How relaxed practice differs with and without each condition (measurement only).
   function conditionsSection(rows) {

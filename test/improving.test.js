@@ -183,6 +183,11 @@ test('without a complete benchmark set, a nudge to take one', () => {
   assert.equal(FT.fmt.benchmarkNudge(verdicts({ benchmark: 'steady' })), '');
 });
 
+test('the trends are not causes: the causal comparison is one link away', () => {
+  assert.equal(FT.fmt.trendsNotCauses('<button>Is training helping?</button>'),
+    'These are trends, not causes. For what training itself does, see <button>Is training helping?</button>');
+});
+
 test('an improving history reads as yes', () => {
   const history = [180, 176, 171, 168, 165, 160].map((commonPairMs, i) => relaxedOn(i + 1, { commonPairMs, effort: 3, frontier: 200 }));
   assert.equal(FT.fmt.improvingHeadline(FT.progress.improving(history)), 'Yes, in what can be measured: common letter pairs are faster.');

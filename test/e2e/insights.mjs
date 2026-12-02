@@ -288,6 +288,57 @@ export default async function insights() {
   await fluencyIndex();
   await longLog();
   await effectMeasure();
+  await improvingHeadline();
+}
+
+// "Am I improving?" at the top of Progress: relaxed practice on 6 days, no
+// benchmark yet.
+async function improvingHeadline() {
+  const page = await freshPage();
+  for (let daysAgo = 5; daysAgo >= 0; daysAgo--) await seedExercises(page, { count: 2, words: 60, ago: daysAgo * 86400e3, seed: 20 + daysAgo });
+  const section = page.locator('#improving');
+
+  await step('Progress opens with Am I improving?: one sentence, a line per measure, and a nudge to take a first benchmark', async () => {
+    await nav(page, 'insights/progress');
+    await section.locator('h2', { hasText: 'Am I improving?' }).waitFor();
+    assert.equal(await page.evaluate(() => document.querySelector('#improving').compareDocumentPosition(document.querySelector('.progress-grid')) & Node.DOCUMENT_POSITION_FOLLOWING), 4, 'before the charts');
+    const expected = await page.evaluate(() => {
+      const measures = window.FT.progress.improving(window.FT.ui.app.trainer.history());
+      return { answer: window.FT.fmt.improvingHeadline(measures), lines: measures.map(window.FT.fmt.improvingLine) };
+    });
+    assert.equal(await section.locator('.answer').textContent(), expected.answer);
+    assert.deepEqual(await section.locator('li').allTextContents(), expected.lines);
+    assert.match(expected.lines[0], /^Common-pair time: \d+ → \d+ ms on 6 days, /);
+    assert.match(await section.locator('#benchmarknudge').textContent(), /^No benchmark yet: take one from Train \(3 × 1 min\)/);
+    if (shots) await page.screenshot({ path: shots + '/improving.png', fullPage: true });
+  });
+
+  await step('its link opens Is training helping? by keyboard and moves the focus there', async () => {
+    await nav(page, 'insights/progress');
+    assert.equal(await isOpen(page, 'effect'), false);
+    await section.getByRole('button', { name: 'Is training helping?' }).focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await isOpen(page, 'effect'), true);
+    assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('#effect > summary')), true);
+    await page.keyboard.press('a');                                   // the page's keys still work
+    await page.getByRole('heading', { name: 'All exercises' }).waitFor();
+  });
+
+  await step('About this measure says the interval is approximate, and these are trends, not causes', async () => {
+    await nav(page, 'insights/progress');
+    const about = page.locator('#improvingabout');
+    assert.equal(await about.evaluate((d) => d.open), false);
+    await about.locator('summary').focus();
+    await page.keyboard.press('Enter');
+    const text = await about.textContent();
+    assert.match(text, /Theil–Sen slope \(Theil 1950; Sen 1968\)/);
+    assert.match(text, /bootstrap interval over days \(Efron & Tibshirani 1993\)/);
+    assert.match(text, /consecutive days are not independent, so the interval is approximate/i);
+    assert.match(text, /trends, not causes/);
+    assert.match(text, /design choice/);
+  });
+
+  await closePage(page);
 }
 
 // Is training helping? Folded on Progress: not enough data while the
