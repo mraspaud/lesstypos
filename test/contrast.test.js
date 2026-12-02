@@ -70,35 +70,35 @@ const TD_PAIRS = ['ten', 'den', 'tin', 'din', 'tip', 'dip', 'tie', 'die', 'toe',
 const pairsFrom = (k, n) => TD_PAIRS.slice(2 * k, 2 * (k + n));
 const maxRank = (set) => Math.max(...set.words.map((w) => w.rank));
 test('contrast words come from the words up to 1.2 times the frontier, and at least the 600 most common', () => {
-  const c = tdPairsAt({ ...from(500, pairsFrom(0, 10)), ...from(650, pairsFrom(10, 1)), ...from(1100, pairsFrom(11, 1)), ...from(1300, pairsFrom(12, 1)) });
-  assert.equal(maxRank(FT.contrast.wordsFor(c, confirmed('t', 'd'), { frontier: 200 })), 519);
+  const c = tdPairsAt({ ...from(500, pairsFrom(0, 6)), ...from(650, pairsFrom(6, 1)), ...from(1100, pairsFrom(7, 1)), ...from(1300, pairsFrom(8, 1)) });
+  assert.equal(maxRank(FT.contrast.wordsFor(c, confirmed('t', 'd'), { frontier: 200 })), 511);
   assert.equal(maxRank(FT.contrast.wordsFor(c, confirmed('t', 'd'), { frontier: 1000 })), 1101);
   assert.equal(maxRank(FT.contrast.wordsFor(c, confirmed('t', 'd'), { frontier: 2000 })), 1301);
 });
 
 test('a minimal pair at the edge of that reach is beyond it', () => {
-  const c = tdPairsAt({ ...from(100, pairsFrom(0, 10)), ...from(599, pairsFrom(12, 1)) });
-  assert.equal(maxRank(FT.contrast.wordsFor(c, confirmed('t', 'd'), { frontier: 200 })), 119);
+  const c = tdPairsAt({ ...from(100, pairsFrom(0, 6)), ...from(599, pairsFrom(12, 1)) });
+  assert.equal(maxRank(FT.contrast.wordsFor(c, confirmed('t', 'd'), { frontier: 200 })), 111);
 });
 
-test('with fewer than 10 minimal pairs within that reach, it widens only as far as 10 of them need', () => {
-  const c = tdPairsAt({ ...from(100, pairsFrom(0, 6)), ...from(1100, pairsFrom(6, 4)), ...from(2000, pairsFrom(10, 3)) });
+test('with fewer than 6 minimal pairs within that reach, it widens only as far as 6 of them need', () => {
+  const c = tdPairsAt({ ...from(100, pairsFrom(0, 3)), ...from(1100, pairsFrom(3, 3)), ...from(2000, pairsFrom(6, 3)) });
   const set = FT.contrast.wordsFor(c, confirmed('t', 'd'), { frontier: 200 });
-  assert.equal(maxRank(set), 1107);
+  assert.equal(maxRank(set), 1105);
   assert.ok(set.words.every((w) => w.partners.length > 0));
 });
 
-test('on the English list at a small vocabulary, a pair’s contrast words are its 10 most common minimal pairs', () => {
+test('on the English list at a small vocabulary, a pair’s contrast words are its 6 most common minimal pairs', () => {
   const set = FT.contrast.wordsFor(english, confirmed('t', 'd'), { frontier: 200 });
-  assert.equal(set.words.length, 20);
+  assert.equal(set.words.length, 12);
   assert.ok(set.words.every((w) => w.partners.length > 0));
 });
 
-test('with fewer than 10 minimal pairs, the words of the slip contexts fill in', () => {
+test('with fewer than 6 minimal pairs, the words of the slip contexts fill in', () => {
   const c = FT.corpus.fromList(['the', 'tin', 'din', 'ten', 'den', 'to', 'do', 'tie', 'die', 'tip', 'dip', 'into', 'tea']);
   const words = plain(FT.contrast.wordsFor(c, confirmed('t', 'd', ['[t]ea '])).words.map((w) => w.word));
   assert.ok(words.includes('tea'), words.join(' '));
-  assert.equal(FT.contrast.MIN_PAIRS, 10);
+  assert.equal(FT.contrast.MIN_PAIRS, 6);
 });
 
 test('each context of a slip brings only its 5 most common words', () => {
