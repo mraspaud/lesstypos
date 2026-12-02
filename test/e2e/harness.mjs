@@ -34,9 +34,14 @@ export const ready = (page) => page.waitForFunction(() => window.FT && window.FT
 // A new page in its own browser context, so its storage starts empty.
 // cards: whether instruction cards come before exercises (off, so steps type at once).
 // The web fonts are answered empty, so no step waits on the network.
+// The page's clock starts at today's local noon and runs on from there, so
+// the exercises a run seeds and types fall on the same local days whenever
+// it runs, never across a midnight.
 const WEB_FONTS = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
+const localNoonToday = () => { const noon = new Date(); noon.setHours(12, 0, 0, 0); return noon; };
 export async function freshPage({ viewport = DESKTOP, colorScheme = 'light', cards = false } = {}) {
   const context = await browser.newContext({ viewport, colorScheme });
+  await context.clock.install({ time: localNoonToday() });
   await context.route(WEB_FONTS, (route) => route.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
@@ -192,6 +197,8 @@ export async function discard(page) { await page.keyboard.press('Escape'); await
 // confusions ({ e: 'w' }: a key typed for a letter, confusionRate of the time,
 // then erased), effort, run, tags,
 // set (a benchmark set), seed, ago (how long before the last minutes they were typed, in ms) }.
+// They are typed a minute apart, up to ago ms before the page's now, which
+// starts at local noon (freshPage).
 export async function seedExercises(page, opts = {}) {
   const o = Object.assign({ count: 1, type: 'relaxed', words: 60, slips: 0.04, slipsAfter: [], early: 0, confusions: {}, confusionRate: 0.1, swapsAround: [], targets: null,
     effort: 2, run: null, tags: null, set: null, seed: 1, ago: 0 }, opts);
