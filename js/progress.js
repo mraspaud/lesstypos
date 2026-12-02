@@ -140,6 +140,42 @@
     };
   }
 
+  // "Am I improving?": a trend per measure over its daily values. The change
+  // per week is the Theil–Sen slope over local days (FT.stats.theilSen), its
+  // interval a percentile bootstrap over days (FT.stats.bootstrapInterval),
+  // seeded so the page shows the same interval each time.
+  // Design choice: a verdict needs TREND_MIN_DAYS days; improving only when
+  // the whole interval lies on the good side, worse only when it lies on the
+  // bad side, otherwise steady.
+  var TREND_MIN_DAYS = 5, TREND_CONFIDENCE = 0.95, WEEK = 7;
+  function trend(name, better, days) {
+    var entry = { measure: name, better: better, days: days, trend: null, verdict: 'not-enough',
+      from: days.length ? days[0].value : null, to: days.length ? days[days.length - 1].value : null };
+    if (days.length < TREND_MIN_DAYS) return entry;
+    var perWeek = function (list) {
+      var slope = FT.stats.theilSen(list.map(function (p) { return FT.days.number(p.startedAt); }), list.map(function (p) { return p.value; }));
+      return slope == null ? null : slope * WEEK;
+    };
+    var interval = FT.stats.bootstrapInterval(days, perWeek, FT.rng(seedOf(name) + days.length), TREND_CONFIDENCE);
+    var good = better === 'lower' ? -1 : 1;
+    entry.trend = { perWeek: perWeek(days), low: interval.low, high: interval.high };
+    entry.verdict = good * interval.low > 0 && good * interval.high > 0 ? 'improving'
+      : good * interval.low < 0 && good * interval.high < 0 ? 'worse' : 'steady';
+    return entry;
+  }
+  function seedOf(name) {
+    var seed = 0;
+    for (var i = 0; i < name.length; i++) seed = (seed * 31 + name.charCodeAt(i)) >>> 0;
+    return seed;
+  }
+  function dailyValues(points, key) {
+    return points.filter(function (p) { return p[key] != null; }).map(function (p) { return { day: p.day, startedAt: p.startedAt, value: p[key] }; });
+  }
+  function improving(history) {
+    var s = series(history);
+    return [trend('commonPairMs', 'lower', dailyValues(s.commonPairMs, 'commonPairMs'))];
+  }
+
   // Adds up per-key statistics across history entries.
   function sumKeys(entries) {
     var keys = {}, land = {};
@@ -154,6 +190,6 @@
     return { keys: keys, land: land };
   }
 
-  FT.progress = { completeSets: completeSets, previousSet: previousSet, benchmarkStatus: benchmarkStatus, sumKeys: sumKeys, compare: compare, benchmarkResult: benchmarkResult, series: series,
+  FT.progress = { improving: improving, completeSets: completeSets, previousSet: previousSet, benchmarkStatus: benchmarkStatus, sumKeys: sumKeys, compare: compare, benchmarkResult: benchmarkResult, series: series,
     fluencyCheck: fluencyCheck, FLUENCY_MIN_COVERAGE: FLUENCY_MIN_COVERAGE };
 })(globalThis.FT);
