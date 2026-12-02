@@ -52,14 +52,6 @@
       return comparison.rows;
     }
 
-    // The trends of "Am I improving?" (thousands of resamples per measure)
-    // change only with the history.
-    var trends = null;
-    function improving() {
-      if (!trends || trends.length !== history.length) trends = { length: history.length, measures: FT.progress.improving(history) };
-      return trends.measures;
-    }
-
     var exercisesMade = 0;
     function exerciseSeed() { return seed + 7919 * (++exercisesMade) + 31 * history.length; }
 
@@ -315,7 +307,7 @@
         tagChanges++;
         history.forEach(function (h) { if (ids.indexOf(h.id) >= 0) h.tags = tags.length ? tags.slice() : undefined; });
       },
-      conditions: conditions, improving: improving,
+      conditions: conditions,
       // Is training helping? Trained against waiting items, today (FT.effect).
       effect: function () { return effect.report(FT.days.number(now())); },
       profile: function () {

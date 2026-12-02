@@ -195,19 +195,6 @@
     return Object.assign({ difference: mean(a) - mean(b) }, percentileInterval(diffs, confidence));
   }
 
-  // A percentile bootstrap interval at `confidence` (Efron & Tibshirani
-  // 1993) of statistic(items), the items drawn whole with replacement. A
-  // resample whose statistic is null is left out; null when none has one.
-  function bootstrapInterval(items, statistic, rng, confidence) {
-    var values = [];
-    for (var r = 0; r < RESAMPLES; r++) {
-      var resample = [];
-      for (var i = 0; i < items.length; i++) resample.push(items[Math.floor(rng() * items.length)]);
-      var value = statistic(resample);
-      if (value != null) values.push(value);
-    }
-    return values.length ? percentileInterval(values, confidence) : null;
-  }
   // The central `confidence` share of the resampled values.
   function percentileInterval(values, confidence) {
     var sorted = values.slice().sort(function (x, y) { return x - y; }), tail = (1 - confidence) / 2;
@@ -345,7 +332,7 @@
     return tCdf((w.difference - d) / w.se, w.df);
   }
 
-  FT.stats = { bootstrapDifference: bootstrapDifference, theilSen: theilSen, senInterval: senInterval, mannKendall: mannKendall, EXACT_ORDERINGS_UP_TO: EXACT_ORDERINGS_UP_TO, holm: holm, bootstrapInterval: bootstrapInterval, welchDifference: welchDifference, welchAbove: welchAbove, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, betaDifferenceAbove: betaDifferenceAbove, normCdf: normCdf, vjTrim: vjTrim,
+  FT.stats = { bootstrapDifference: bootstrapDifference, theilSen: theilSen, senInterval: senInterval, mannKendall: mannKendall, EXACT_ORDERINGS_UP_TO: EXACT_ORDERINGS_UP_TO, holm: holm, welchDifference: welchDifference, welchAbove: welchAbove, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, betaDifferenceAbove: betaDifferenceAbove, normCdf: normCdf, vjTrim: vjTrim,
     vjCriterion: vjCriterion, recencyWeight: recencyWeight, meanSd: meanSd, median: median, mean: mean, meanLog: meanLog, logOf: logOf,
     posteriorFdrSet: posteriorFdrSet, posteriorFdrCutoff: posteriorFdrCutoff };
 })(globalThis.FT);

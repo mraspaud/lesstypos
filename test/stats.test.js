@@ -95,23 +95,6 @@ test('a bootstrap difference of means lies inside its interval, the same for the
   assert.deepEqual(plain(FT.stats.bootstrapDifference(a, b, FT.rng(3), 0.95)), d);
 });
 
-// Functionality: a percentile bootstrap interval of any statistic, over
-// whole items drawn with replacement (Efron & Tibshirani 1993).
-test('a bootstrap interval of a statistic holds its value on the sample, the same for the same seed', () => {
-  const items = [3, 5, 4, 6, 8, 7, 5, 4];
-  const interval = plain(FT.stats.bootstrapInterval(items, FT.stats.mean, FT.rng(7), 0.95));
-  assert.ok(interval.low < FT.stats.mean(items) && FT.stats.mean(items) < interval.high, JSON.stringify(interval));
-  assert.ok(interval.low >= 3 && interval.high <= 8);
-  assert.deepEqual(plain(FT.stats.bootstrapInterval(items, FT.stats.mean, FT.rng(7), 0.95)), interval);
-});
-
-test('a bootstrap interval leaves out resamples without a statistic, and is null when none has one', () => {
-  const evenOnly = (xs) => (xs.every((x) => x % 2 === 0) ? null : FT.stats.mean(xs));
-  const interval = plain(FT.stats.bootstrapInterval([1, 2], evenOnly, FT.rng(1), 0.95));
-  assert.ok(interval.low >= 1 && interval.high <= 1.5, JSON.stringify(interval));   // never the mean 2 of [2, 2]
-  assert.equal(FT.stats.bootstrapInterval([2, 4], evenOnly, FT.rng(1), 0.95), null);
-});
-
 // Functionality: a robust trend, the Theil–Sen slope (Theil 1950; Sen 1968):
 // the median of the slopes between every two points, so one odd point
 // cannot tilt it.
