@@ -208,11 +208,45 @@
     return how.name + ': ' + trendPhrase(m, how) + beside + '.';
   }
 
+  // The headline over all measures (FT.progress.improving): what improved,
+  // then what got worse, named only where its whole interval says so. Relaxed
+  // speed goes with relaxed effort, or with the vocabulary when that grows.
+  var IMPROVED = { commonPairMs: 'common letter pairs are faster', vocabulary: 'you use more words', benchmark: 'your benchmark is faster' };
+  var WORSENED = { commonPairMs: 'common letter pairs are slower', effort: 'typing feels harder', vocabulary: 'you use fewer words', benchmark: 'your benchmark is slower' };
+  var EASIER_AT_SPEED = { steady: 'typing feels easier at about the same speed', improving: 'typing feels easier and faster' };
+  function improvingHeadline(measures) {
+    var m = {};
+    measures.forEach(function (x) { m[x.measure] = x; });
+    var speed = m.effort.speed.verdict, vocabularyGrows = m.vocabulary.verdict === 'improving';
+    var improved = [], worsened = [], aside = '';
+    ['commonPairMs', 'effort', 'vocabulary', 'benchmark'].forEach(function (name) {
+      var v = m[name].verdict;
+      if (v === 'improving') improved.push(name === 'effort' ? EASIER_AT_SPEED[speed] || 'typing feels easier' : IMPROVED[name]);
+      if (v === 'worse') worsened.push(WORSENED[name]);
+    });
+    var speedWithEffort = m.effort.verdict === 'improving' && speed !== 'worse';
+    if (speed === 'improving' && !speedWithEffort) improved.push('relaxed typing is faster');
+    if (speed === 'worse' && !vocabularyGrows) worsened.push('relaxed typing is slower');
+    if (vocabularyGrows && speed === 'steady') aside = ' Speed itself is steady while the vocabulary grows.';
+    if (vocabularyGrows && speed === 'worse') aside = ' Speed is lower while the vocabulary grows.';
+    if (improved.length && worsened.length) return 'In part: ' + list(improved) + ', but ' + list(worsened) + '.' + aside;
+    if (improved.length) return 'Yes, in what can be measured: ' + list(improved) + '.' + aside;
+    if (worsened.length) return 'Not lately: ' + list(worsened) + '.';
+    if (measures.some(function (x) { return x.trend; })) return 'No clear change yet in what can be measured.';
+    return 'Not enough data yet: a trend needs ' + FT.progress.TREND_MIN_DAYS + ' days of practice.';
+  }
+  // Without a complete benchmark set: a nudge to take one ('' with one).
+  function benchmarkNudge(measures) {
+    var benchmark = measures.filter(function (x) { return x.measure === 'benchmark'; })[0];
+    return benchmark.days.length ? '' : 'No benchmark yet: take one from Train (' + FT.exercises.BENCHMARK_TRIALS + ' × ' + FT.exercises.BENCHMARK_MINUTES +
+      ' min) for a yardstick that does not move with the vocabulary.';
+  }
+
   // When an exercise started: its day and time, short.
   function dateTime(t) {
     var d = new Date(t);
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  FT.fmt = { improvingLine: improvingLine, suggestionCount: suggestionCount, programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
+  FT.fmt = { improvingLine: improvingLine, improvingHeadline: improvingHeadline, benchmarkNudge: benchmarkNudge, suggestionCount: suggestionCount, programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
 })(globalThis.FT);

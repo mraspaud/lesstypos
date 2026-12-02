@@ -146,3 +146,44 @@ test('a measure without a trend says how many days it has of the 5 it needs', ()
   assert.equal(FT.fmt.improvingLine(entry('vocabulary', 'not-enough', { n: 0 })), 'Vocabulary in use: no days yet.');
   assert.equal(FT.fmt.improvingLine(entry('benchmark', 'not-enough', { n: 0 })), 'Benchmark: no complete set yet.');
 });
+
+// The four measures with these verdicts (speed: relaxed speed's verdict).
+function verdicts({ commonPairMs = 'steady', effort = 'steady', speed = 'steady', vocabulary = 'steady', benchmark = 'not-enough' } = {}) {
+  return [entry('commonPairMs', commonPairMs), entry('effort', effort, { speed: entry('speed', speed) }), entry('vocabulary', vocabulary),
+    entry('benchmark', benchmark, { n: benchmark === 'not-enough' ? 0 : 6 })];
+}
+const headline = (v) => FT.fmt.improvingHeadline(verdicts(v));
+
+test('the headline says yes with what improved, and that speed is steady while the vocabulary grows', () => {
+  assert.equal(headline({ commonPairMs: 'improving', effort: 'improving', vocabulary: 'improving' }),
+    'Yes, in what can be measured: common letter pairs are faster, typing feels easier at about the same speed and you use more words. ' +
+    'Speed itself is steady while the vocabulary grows.');
+});
+
+test('the headline names what got worse beside what improved', () => {
+  assert.equal(headline({ commonPairMs: 'improving', benchmark: 'worse' }), 'In part: common letter pairs are faster, but your benchmark is slower.');
+  assert.equal(headline({ effort: 'worse', vocabulary: 'worse' }), 'Not lately: typing feels harder and you use fewer words.');
+});
+
+test('relaxed speed is named on its own where effort did not improve', () => {
+  assert.equal(headline({ speed: 'improving' }), 'Yes, in what can be measured: relaxed typing is faster.');
+  assert.equal(headline({ effort: 'improving', speed: 'improving' }), 'Yes, in what can be measured: typing feels easier and faster.');
+  assert.equal(headline({ speed: 'worse' }), 'Not lately: relaxed typing is slower.');
+  assert.equal(headline({ speed: 'worse', vocabulary: 'improving' }), 'Yes, in what can be measured: you use more words. Speed is lower while the vocabulary grows.');
+});
+
+test('without a clear change the headline says so, and without any trend that it needs 5 days', () => {
+  assert.equal(headline({}), 'No clear change yet in what can be measured.');
+  const history = [1, 2, 3].map((d) => relaxedOn(d, { commonPairMs: 170, effort: 2, frontier: 200 }));
+  assert.equal(FT.fmt.improvingHeadline(FT.progress.improving(history)), 'Not enough data yet: a trend needs 5 days of practice.');
+});
+
+test('without a complete benchmark set, a nudge to take one', () => {
+  assert.equal(FT.fmt.benchmarkNudge(verdicts()), 'No benchmark yet: take one from Train (3 × 1 min) for a yardstick that does not move with the vocabulary.');
+  assert.equal(FT.fmt.benchmarkNudge(verdicts({ benchmark: 'steady' })), '');
+});
+
+test('an improving history reads as yes', () => {
+  const history = [180, 176, 171, 168, 165, 160].map((commonPairMs, i) => relaxedOn(i + 1, { commonPairMs, effort: 3, frontier: 200 }));
+  assert.equal(FT.fmt.improvingHeadline(FT.progress.improving(history)), 'Yes, in what can be measured: common letter pairs are faster.');
+});
