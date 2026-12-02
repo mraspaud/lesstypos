@@ -367,9 +367,9 @@
     }), { id: 'alltable' });
   }
   function renderHistory() {
-    var pc = progressCharts(app.trainer.history());
-    U.paint('<section class="stack">' + U.sectionHead('insights') + '</section>' + improvingSection(app.trainer.history()) + pc.html +
-      conditionsSection(app.trainer.conditions()) + '<section class="stack">' + effectSection(app.trainer.effect()) + '</section>' + logSection(app.trainer.history().slice().reverse()));
+    var history = app.trainer.history(), pc = progressCharts(history);
+    U.paint('<section class="stack">' + U.sectionHead('insights') + '</section>' + improvingSection(history) + pc.html +
+      conditionsSection(app.trainer.conditions()) + '<section class="stack">' + effectSection(app.trainer.effect()) + '</section>' + logSection(history.slice().reverse()));
     pc.draw();
   }
   // Am I improving? One sentence over the trends of the measures that do not
