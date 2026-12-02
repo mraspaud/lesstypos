@@ -26,12 +26,13 @@
   // Design choices: the difficulty distribution (see above), how many recent
   // words a frontier word avoids and how hard it tries, how many carriers of
   // a context are remembered so the next is another, and how many carriers
-  // the reach near the frontier (FT.corpus.reachNear) widens to hold: one
-  // more than are remembered, so there is always another. The exercise
-  // chooses the targets (FT.stages.forExercise).
+  // the reach near the frontier (FT.corpus.reachNear) widens to hold: twice
+  // as many, so each pick has as many fresh carriers to choose from as are
+  // remembered and they come in no fixed order. The exercise chooses the
+  // targets (FT.stages.forExercise).
   var IN_RANGE = 0.9, LOOK_AHEAD = 0.5;
   var RECENT_WORDS = 30, FRONTIER_TRIES = 8;
-  var CARRIERS_REMEMBERED = 4, MIN_CARRIERS = CARRIERS_REMEMBERED + 1;
+  var CARRIERS_REMEMBERED = 4, MIN_CARRIERS = 2 * CARRIERS_REMEMBERED;
   // Design choices: the share of target slots that go to contrast words when
   // there are sequences to train too, how many words before a contrast word
   // may hold neither it nor its partners, and how often one word may come

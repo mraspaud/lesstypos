@@ -131,29 +131,49 @@ test('with sequences of both kinds, consecutive target words still carry differe
 
 // Functionality: carriers come from near the vocabulary frontier (design
 // choice, FT.corpus.reachNear: 1.2 times it, at least the 600 most common),
-// as far as 5 carriers need, so a sequence is trained in words the typist
-// knows rather than in rare ones.
-const STR_WORDS = ['strong', 'street', 'stream', 'strange', 'string', 'struggle', 'structure', 'instruction', 'abstract', 'strike', 'stripe', 'destroy', 'district', 'strict', 'stroke'];
-const carrierRanks = (placed, size, shares = { random: 0, target: 1, maintenance: 0 }) => {
+// as far as 8 carriers need, so a sequence is trained in words the typist
+// knows rather than in rare ones, in varied words that come in no fixed order.
+const STR_WORDS = ['strong', 'street', 'stream', 'strange', 'string', 'struggle', 'structure', 'instruction', 'abstract', 'strike', 'stripe',
+  'destroy', 'district', 'strict', 'stroke', 'strand', 'strain', 'strap', 'straw'];
+const carrierPicks = (placed, size, shares = { random: 0, target: 1, maintenance: 0 }) => {
   const c = FT.corpus.fromList(wordsAtRanks(placed, size));
   return FT.generator.create({ corpus: c, seed: 13, shares })
     .next(300, { frontier: 100, targets: [sequence('str', true, 1)] }).filter((w) => w.source === 'target').map((w) => c.rankOf(w.word));
 };
+const FIVE_NEAR = { ...from(100, STR_WORDS.slice(0, 5)), ...from(700, STR_WORDS.slice(5)) };
 
-test('carriers come from near the frontier when 5 words there hold the sequence', () => {
-  const ranks = carrierRanks({ ...from(100, STR_WORDS.slice(0, 5)), ...from(700, STR_WORDS.slice(5)) }, 3000);
+test('carriers come from near the frontier when 8 words there hold the sequence', () => {
+  const ranks = carrierPicks({ ...from(100, STR_WORDS.slice(0, 8)), ...from(700, STR_WORDS.slice(8)) }, 3000);
   assert.ok(Math.max(...ranks) < 600, String(Math.max(...ranks)));
-  assert.equal(new Set(ranks).size, 5);
+  assert.equal(new Set(ranks).size, 8);
 });
 
-test('with fewer than 5 near the frontier, carriers come from only as far as 5 of them need', () => {
-  const ranks = carrierRanks({ ...from(100, STR_WORDS.slice(0, 2)), ...from(3500, STR_WORDS.slice(2, 5)), ...from(5000, STR_WORDS.slice(5)) }, 6000);
-  assert.equal(Math.max(...ranks), 3502);
-  assert.equal(new Set(ranks).size, 5);
+test('with fewer than 8 near the frontier, carriers come from only as far as 8 of them need', () => {
+  const ranks = carrierPicks({ ...from(100, STR_WORDS.slice(0, 2)), ...from(3500, STR_WORDS.slice(2, 8)), ...from(5000, STR_WORDS.slice(8)) }, 6000);
+  assert.equal(Math.max(...ranks), 3505);
+  assert.equal(new Set(ranks).size, 8);
 });
 
-test('a sequence with fewer than 5 carriers in the whole list is trained in all of them, the most common most often', () => {
-  const ranks = carrierRanks({ 100: 'strong', 4000: 'street', 5000: 'stream', 5500: 'strange' }, 6000, { random: 0, target: 0.3, maintenance: 0 });
+test('a sequence with exactly 8 carriers in the whole list is trained in all of them', () => {
+  const ranks = carrierPicks({ ...from(100, STR_WORDS.slice(0, 5)), ...from(4000, STR_WORDS.slice(5, 8)) }, 6000);
+  assert.equal(new Set(ranks).size, 8);
+});
+
+test('a carrier never comes back within 4 picks of its sequence', () => {
+  const picks = carrierPicks(FIVE_NEAR, 3000).slice(0, 40);
+  picks.forEach((rank, i) => assert.ok(!picks.slice(Math.max(0, i - 4), i).includes(rank), 'pick ' + i));
+});
+
+test('carriers come in no fixed order', () => {
+  const picks = carrierPicks(FIVE_NEAR, 3000).slice(0, 40);
+  for (let period = 5; period <= 8; period++) {
+    const same = picks.slice(period).filter((rank, i) => rank === picks[i]).length / (picks.length - period);
+    assert.ok(same < 0.5, 'period ' + period + ': ' + same);
+  }
+});
+
+test('a sequence with fewer than 8 carriers in the whole list is trained in all of them, the most common most often', () => {
+  const ranks = carrierPicks({ 100: 'strong', 4000: 'street', 5000: 'stream', 5500: 'strange' }, 6000, { random: 0, target: 0.3, maintenance: 0 });
   assert.deepEqual([...new Set(ranks)].sort((a, b) => a - b), [100, 4000, 5000, 5500]);
   const share = ranks.filter((r) => r === 100).length / ranks.length;
   assert.ok(share > 0.5, String(share));
