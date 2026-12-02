@@ -657,14 +657,13 @@ const practiseRelaxed = (tr, count, opts = {}, from = 0) => {
   return tr.history();
 };
 
-test('history entries keep the clean intervals per population, the time corrections took and the errors', () => {
+test('history entries keep the pace per population, the time corrections took and the errors', () => {
   const tr = FT.trainer.create({ seed: 30 });
   const { raw } = simulate(tr, 60, DAY0, { err: true }), h = tr.history()[0];
   const slips = raw.words.reduce((n, w) => n + (w.target.match(/th/g) || []).length, 0);
   assert.ok(slips > 0);
-  const pace = FT.fluency.pace(h.cleanMs, () => 1);
-  near(pace.within, 120, 1e-6);
-  near(pace.initial, 120, 1e-6);
+  near(h.paceMs.within, 120, 1e-6);
+  near(h.paceMs.initial, 120, 1e-6);
   near(h.correctionMs, 300 * slips, 1e-6);                      // each: n, 150 ms to erase it, 150 ms to retype h
   assert.equal(h.errors, slips);
 });
@@ -680,11 +679,18 @@ test('history entries keep the time pauses over 5 s took and the presses', () =>
   near(tr.history()[1].pauseMs - h.pauseMs, 8000, 1e-6);         // 8,120 ms where 120 is the clean pace
 });
 
-// The scales pick the last 5 relaxed exercises, and the last 5 rated effort
-// 1-2 (FT.fluency.scale); unrated exercises are only in the first.
-test('only the exercises a scale can still pick keep their clean intervals', () => {
-  const history = practiseRelaxed(FT.trainer.create({ seed: 37 }), 7);
-  assert.deepEqual(plain(history.map((h) => !!h.cleanMs)), [false, false, true, true, true, true, true]);
+// Model on the pace before the session: the spread between contexts is in
+// the model's ratios, and the pace takes it out (FT.fluency.pace).
+test('the pace is measured against the model as it stood before the exercise', () => {
+  const tr = FT.trainer.create({ seed: 37 });
+  simulate(tr, 60, DAY0);
+  const { raw } = simulate(tr, 60, DAY0 + HOUR), h = tr.history()[1];
+  const fresh = FT.trainer.create({ seed: 37 });
+  simulate(fresh, 60, DAY0);
+  const evaluation = fresh.model.evaluate({ day: raw.day });
+  const records = FT.timing.extract(raw.words, FT.align.analyzeWords(raw.words, { macros: raw.macros })).records;
+  const expected = FT.fluency.pace(records, (r) => { const c = FT.model.timedContext(evaluation, r.ctx + r.ch, fresh.model.config.minN); return c ? Math.exp(c.mu) : 1; });
+  assert.deepEqual(plain(h.paceMs), plain(expected));
 });
 
 test('the index takes the declared multi-letter keys of the latest exercise as one press', () => {
@@ -764,7 +770,7 @@ test('a rebuild reproduces the fluency index', () => {
   const raws = [];
   for (let i = 0; i < 4; i++) raws.push(simulate(tr, 80, DAY0 + i * 864e5, { err: i === 1, effort: 2 }).raw);
   raws.push(simulate(tr, 60, DAY0 + 4 * 864e5, { type: 'benchmark' }).raw);
-  const fields = (h) => h.map((e) => [e.cleanMs, e.correctionMs, e.errors, e.pauseMs, e.presses, e.fluencyWpm, e.effortlessWpm, e.fluencyCoverage]);
+  const fields = (h) => h.map((e) => [e.paceMs, e.correctionMs, e.errors, e.pauseMs, e.presses, e.fluencyWpm, e.effortlessWpm, e.fluencyCoverage]);
   const rebuilt = FT.trainer.rebuild(JSON.parse(JSON.stringify(raws)), { seed: 35 });
   assert.ok(tr.history()[4].fluencyWpm > 0);
   assert.deepEqual(plain(fields(rebuilt.history())), plain(fields(tr.history())));

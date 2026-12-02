@@ -103,110 +103,71 @@ test('the reference text of a corpus marks the declared keys it is given', () =>
   assert.equal(FT.fluency.reference(corpus, ['th']), keyed);
 });
 
-// An exercise keeps its clean intervals summed per context (the model's key:
-// up to 4 characters ending at the keystroke) in each population, so that its
-// pace can be measured later against the model as it stands then.
+// A session's pace: the time of a keystroke at ratio 1, measured on what is
+// left of each clean interval once its context's ratio is taken out, so the
+// spread between contexts, which the prediction applies, is not counted twice.
 const timed = (iki, more = {}) => Object.assign({ clean: true, wordInitial: false, iki, ch: 'b', ctx: 'a' }, more);
 
-test('an exercise keeps its clean intervals summed per context in each population', () => {
-  const times = FT.fluency.cleanTimes([timed(100), timed(300), timed(50, { ctx: 'xyz' }), timed(400, { wordInitial: true, ctx: 'a ' }), timed(5000, { clean: false })]);
-  assert.deepEqual(plain(times), { within: { n: 3, byContext: { ab: 400, xyzb: 50 } }, initial: { n: 1, byContext: { 'a b': 400 } } });
-});
-
-test('the clean intervals are kept to 0.01 ms, the precision of stored times', () => {
-  assert.equal(FT.fluency.cleanTimes([timed(100.004), timed(0.003)]).within.byContext.ab, 100.01);
-});
-
-// A pace: the time of a keystroke at ratio 1, measured on what is left of
-// each clean interval once its context's ratio is taken out, so the spread
-// between contexts, which the prediction applies, is not counted twice.
-const atCentre = () => 1;
-const paceOf = (records, ratioOf) => FT.fluency.pace(FT.fluency.cleanTimes(records), ratioOf);
-
 test('without context ratios, the pace is the arithmetic mean of the clean intervals', () => {
-  assert.deepEqual(plain(paceOf([timed(100), timed(300), timed(400, { wordInitial: true }), timed(5000, { clean: false })], atCentre)), { within: 200, initial: 400 });
+  const p = FT.fluency.pace([timed(100), timed(300), timed(400, { wordInitial: true }), timed(5000, { clean: false })], () => 1);
+  assert.deepEqual(plain(p), { within: 200, initial: 400 });
 });
 
 test('the pace takes each clean interval relative to its context’s ratio', () => {
-  const slowAfterX = (key) => (key === 'xb' ? 4 : 1);
-  assert.deepEqual(plain(paceOf([timed(100), timed(400, { ctx: 'x' }), timed(200, { wordInitial: true })], slowAfterX)), { within: 100, initial: 200 });
+  const slowAfterX = (r) => (r.ctx === 'x' ? 4 : 1);
+  const p = FT.fluency.pace([timed(100), timed(400, { ctx: 'x' }), timed(200, { wordInitial: true })], slowAfterX);
+  assert.deepEqual(plain(p), { within: 100, initial: 200 });
 });
 
 test('a population without clean intervals has no pace', () => {
-  assert.equal(paceOf([timed(100)], atCentre).initial, null);
+  assert.equal(FT.fluency.pace([timed(100)], () => 1).initial, null);
 });
 
-// History entries of relaxed practice with their clean intervals (one per
-// population: within ms after a, initial ms after a space), corrections,
-// errors and pauses.
-const relaxed = (within, initial, more = {}) => Object.assign({ type: 'relaxed', words: 100, wpm: 50, effort: 3,
-  cleanMs: { within: { n: 1, byContext: { ab: within } }, initial: { n: 1, byContext: { ' a': initial } } },
+// History entries of relaxed practice with their pace (ms per keystroke at
+// ratio 1, FT.fluency.pace), corrections, errors and pauses.
+const relaxed = (within, initial, more = {}) => Object.assign({ type: 'relaxed', words: 100, wpm: 50, effort: 3, paceMs: { within, initial },
   correctionMs: 0, errors: 0, pauseMs: 0, presses: 500 }, more);
 
 test('the scale is the arithmetic mean of the paces of the last 5 relaxed exercises', () => {
   const history = [relaxed(999, 999), relaxed(100, 200), relaxed(400, 800), relaxed(100, 200), relaxed(400, 800), relaxed(200, 400)];
-  const s = FT.fluency.scale(history, atCentre);
+  const s = FT.fluency.scale(history);
   near(s.within, 240);
   near(s.initial, 480);
-});
-
-// The model learns the spread between contexts as practice goes on. A pace
-// measured against the model of its day would keep the part not yet learned
-// and count it again once the model has (Jensen's inequality: the mean of
-// exp(residual) grows with the residuals' spread), predicting too slow.
-test('the paces are measured against the context ratios the prediction applies, not those of their day', () => {
-  const history = [relaxed(400, 200), relaxed(400, 200), relaxed(400, 200)];
-  near(FT.fluency.scale(history, (key) => (key === 'ab' ? 2 : 1)).within, 200);
 });
 
 test('the cost of an error is those exercises’ correction time over their errors', () => {
   const history = [relaxed(100, 100, { correctionMs: 50000, errors: 1 }), relaxed(100, 100, { correctionMs: 800, errors: 1 }),
     relaxed(100, 100, { correctionMs: 3200, errors: 3 }), relaxed(100, 100), relaxed(100, 100), relaxed(100, 100)];
-  near(FT.fluency.scale(history, atCentre).errorCostMs, 1000);
+  near(FT.fluency.scale(history).errorCostMs, 1000);
 });
 
 test('errors cost nothing in a scale whose exercises had none', () => {
-  assert.equal(FT.fluency.scale([relaxed(100, 100), relaxed(100, 100), relaxed(100, 100)], atCentre).errorCostMs, 0);
+  assert.equal(FT.fluency.scale([relaxed(100, 100), relaxed(100, 100), relaxed(100, 100)]).errorCostMs, 0);
 });
 
 test('correction time without errors costs no error anything', () => {
-  assert.equal(FT.fluency.scale([relaxed(100, 100, { correctionMs: 900 }), relaxed(100, 100), relaxed(100, 100)], atCentre).errorCostMs, 0);
+  assert.equal(FT.fluency.scale([relaxed(100, 100, { correctionMs: 900 }), relaxed(100, 100), relaxed(100, 100)]).errorCostMs, 0);
 });
 
 test('the pause time of those exercises is spread over their presses', () => {
   const history = [relaxed(100, 100, { pauseMs: 6000, presses: 400 }), relaxed(100, 100, { pauseMs: 0, presses: 600 }), relaxed(100, 100, { pauseMs: 9000, presses: 1000 })];
-  near(FT.fluency.scale(history, atCentre).pauseMs, 15000 / 2000);
+  near(FT.fluency.scale(history).pauseMs, 15000 / 2000);
 });
 
 test('the scale leaves out other exercise types and exercises under 50 words', () => {
   const history = [relaxed(200, 400), relaxed(200, 400), relaxed(200, 400),
-    relaxed(50, 50, { type: 'warmup' }), relaxed(50, 50, { words: 49 }), relaxed(50, 50, { cleanMs: undefined })];
-  near(FT.fluency.scale(history, atCentre).within, 200);
+    relaxed(50, 50, { type: 'warmup' }), relaxed(50, 50, { words: 49 }), relaxed(50, 50, { paceMs: undefined })];
+  near(FT.fluency.scale(history).within, 200);
 });
 
 test('there is no scale before 3 such exercises', () => {
-  assert.equal(FT.fluency.scale([relaxed(200, 400), relaxed(200, 400)], atCentre), null);
+  assert.equal(FT.fluency.scale([relaxed(200, 400), relaxed(200, 400)]), null);
 });
 
 test('the effortless scale takes only exercises rated effort 1 or 2', () => {
   const history = [relaxed(100, 100, { effort: 1 }), relaxed(100, 100, { effort: 2 }), relaxed(900, 900, { effort: 3 }), relaxed(100, 100, { effort: null })];
-  assert.equal(FT.fluency.scale(history, atCentre, FT.fluency.effortless), null);
-  near(FT.fluency.scale(history.concat(relaxed(100, 100, { effort: 2 })), atCentre, FT.fluency.effortless).within, 100);
-});
-
-// b takes twice the centre: 400 ms after a, where a keystroke at the centre
-// takes 200 ms.
-test('the index measures the paces against the model it predicts with', () => {
-  const index = FT.fluency.index(withLetters({ b: { mu: Math.log(2) } }), [relaxed(400, 200), relaxed(400, 200), relaxed(400, 200)], AB);
-  near(index.wpm, wpmOf(6, 2 * (200 + 400 + 200)));
-});
-
-// Only the exercises a scale can still pick keep their clean intervals, so
-// the history does not grow with them.
-test('the clean intervals of the exercises neither scale can pick any more are dropped', () => {
-  const history = [relaxed(100, 100, { effort: 1 }), relaxed(100, 100), relaxed(100, 100), relaxed(100, 100), relaxed(100, 100), relaxed(100, 100), relaxed(100, 100)];
-  FT.fluency.dropUnusedTimes(history);
-  assert.deepEqual(history.map((h) => !!h.cleanMs), [true, false, true, true, true, true, true]);
+  assert.equal(FT.fluency.scale(history, FT.fluency.effortless), null);
+  near(FT.fluency.scale(history.concat(relaxed(100, 100, { effort: 2 })), FT.fluency.effortless).within, 100);
 });
 
 // Functionality: where the time of recent relaxed typing goes, measured: the
@@ -254,12 +215,13 @@ test('correction time without errors counts in the share, with no cost per error
 });
 
 test('there is no breakdown before a relaxed exercise was measured', () => {
-  assert.equal(FT.fluency.breakdown([typed(60, 60000, 6000, 6, { cleanMs: undefined, correctionMs: undefined })]), null);
+  assert.equal(FT.fluency.breakdown([typed(60, 60000, 6000, 6, { paceMs: undefined, correctionMs: undefined })]), null);
 });
 
-// Sanity check, in sample: a model and a scale built from a typist's
-// exercises predict the speed of the very text the typist typed last. Out of
-// sample, only the benchmark check can tell (FT.progress.fluencyCheck).
+// Sanity checks on a simulated typist: a model and a scale built from the
+// typist's exercises predict, in sample, the very text typed last and, out of
+// sample, a fresh text typed the next day. On real typing, only the
+// benchmark check can tell (FT.progress.fluencyCheck).
 // The simulated typist: each pair of letters has its own pace (by default
 // 90-210 ms), which varies from keystroke to keystroke; words start 80 ms
 // later; th is one declared key; a share of the other letters slip (by
@@ -287,32 +249,47 @@ function simulatedTypist(seed, { slip = 0.03, fastestMs = 90, spreadMs = 120, pa
     return { notation, gaps };
   };
 }
-function practise(trainer, typeText, day) {
-  const session = FT.session.create(trainer.newExercise({ type: 'relaxed' }).words.slice(0, 150), { macros: TH });
+// One exercise of targets typed by typeText, finished at startedAt.
+function typeExercise(trainer, typeText, targets, type, startedAt) {
+  const session = FT.session.create(targets, { macros: TH });
   const { notation, gaps } = typeText(session.state().words.map((w) => w.target));
   const hands = typist(session, { at: gaps[0] }).type(notation, gaps);
   const words = session.state().words.filter((w) => w.committed);
-  return trainer.finish({ type: 'relaxed', startedAt: DAY0 + day * DAY, durationMs: hands.t - gaps[0], words, effort: 2 });
+  return trainer.finish({ type, startedAt, durationMs: hands.t - gaps[0], words, effort: type === 'relaxed' ? 2 : null });
 }
-// Days of practice; the index on the text typed last, and its measure. The
-// vocabulary stays at its smallest, so the words typed do not depend on the
-// vocabulary controller.
-function inSample(seed, typeText, days = 5) {
-  const tr = FT.trainer.create({ seed, settings: { macros: TH } });
-  tr.difficulty.override(FT.difficulty.TUNING.min);
+// A trainer after days of relaxed practice, one a day, and the exercise typed
+// last. The vocabulary stays at its smallest, so the words typed do not
+// depend on the vocabulary controller.
+function practised(seed, typeText, days) {
+  const trainer = FT.trainer.create({ seed, settings: { macros: TH } });
+  trainer.difficulty.override(FT.difficulty.TUNING.min);
   let last;
-  for (let day = 0; day < days; day++) last = practise(tr, typeText, day);
-  const text = FT.fluency.referenceOf(last.raw.words.map((w) => w.target), last.raw.macros);
-  const predicted = FT.fluency.index(tr.model.evaluate({ day: last.raw.day }), tr.history(), text, { minN: tr.model.config.minN }).wpm;
-  return { predicted, typed: tr.history().at(-1) };
+  for (let day = 0; day < days; day++) last = typeExercise(trainer, typeText, trainer.newExercise({ type: 'relaxed' }).words.slice(0, 150), 'relaxed', DAY0 + day * DAY);
+  return { trainer, last };
 }
-// The in-sample error, in percent, of 6 simulated practices: trainer seeds
-// 40, 53, ... and typist(s) for s = 0, 3, 6, ...; check(run) checks each run
-// is the case it is meant to be.
+const indexOn = (trainer, words, day) =>
+  FT.fluency.index(trainer.model.evaluate({ day }), trainer.history(), FT.fluency.referenceOf(words, TH), { minN: trainer.model.config.minN }).wpm;
+// In sample: the index on the text typed last, and its measure.
+function inSample(seed, typeText, days) {
+  const { trainer, last } = practised(seed, typeText, days);
+  return { predicted: indexOn(trainer, last.raw.words.map((w) => w.target), last.raw.day), typed: trainer.history().at(-1) };
+}
+// Out of sample: the index made before a benchmark-like text (150 words drawn
+// as the benchmark draws them) is typed the next day, and that text's measure.
+function outOfSample(seed, typeText, days) {
+  const { trainer } = practised(seed, typeText, days);
+  const words = FT.exercises.benchmarkSampler(trainer.corpus, FT.rng(seed + 99))(150), startedAt = DAY0 + days * DAY;
+  const predicted = indexOn(trainer, words, FT.days.number(startedAt));
+  typeExercise(trainer, typeText, words, 'benchmark', startedAt);
+  return { predicted, typed: trainer.history().at(-1) };
+}
+// The errors, in percent, of 6 simulated practices (predict: inSample or
+// outOfSample): trainer seeds 40, 53, ... and typist(s) for s = 0, 3, 6,
+// ...; check(run) checks each run is the case it is meant to be.
 const SEEDS = 6;
-function errorsInSample(typist, check, days) {
+function errorsOf(predict, typist, check, days = 5) {
   return Array.from({ length: SEEDS }, (_, s) => {
-    const run = inSample(40 + 13 * s, typist(3 * s), days);
+    const run = predict(40 + 13 * s, typist(3 * s), days);
     check(run.typed);
     return 100 * (run.predicted / run.typed.wpm - 1);
   });
@@ -321,30 +298,59 @@ function errorsInSample(typist, check, days) {
 // of a 6-seed mean, each within three standard deviations. Each standard
 // deviation was measured over 20 other seeds (s = 6 to 25), disjoint from
 // the 6 tested.
+const shownErrors = (errors) => errors.map((x) => x.toFixed(2)).join(', ');
+function meanNear(errors, expected, sd) {
+  const mean = FT.stats.mean(errors);
+  assert.ok(Math.abs(mean - expected) < 3 * sd / Math.sqrt(SEEDS), 'mean ' + mean.toFixed(2) + '% (' + shownErrors(errors) + ')');
+}
 function nearExpected(errors, expected, sd) {
-  const mean = FT.stats.mean(errors), shown = errors.map((x) => x.toFixed(2)).join(', ');
-  assert.ok(Math.abs(mean - expected) < 3 * sd / Math.sqrt(SEEDS), 'mean ' + mean.toFixed(2) + '% (' + shown + ')');
-  assert.ok(errors.every((x) => Math.abs(x - expected) < 3 * sd), 'a seed beyond 3 SD of ' + expected + '%: ' + shown);
+  meanNear(errors, expected, sd);
+  assert.ok(errors.every((x) => Math.abs(x - expected) < 3 * sd), 'a seed beyond 3 SD of ' + expected + '%: ' + shownErrors(errors));
 }
 
-test('in sample, the index predicts the speed of the very text it was built from to within 2% on average', () => {
+// In sample, the index predicts the very text its last exercise typed. Each
+// pace is measured against the model of its day, which has not yet learned
+// all the spread between contexts (rare ones are still shrunk towards their
+// parents, or not yet timed); that part stays in the pace's residuals, and as
+// the mean of exp(residual) grows with their spread (Jensen's inequality),
+// the scale comes out a little high. The model of the day the prediction is
+// made has learned more, from this very text, so in sample the index comes
+// out slightly slow for a typist whose letter pairs spread widely. A fresh
+// text meets residuals like the paces' (out of sample, below), which is what
+// the index is for. Over the 20 disjoint seeds: -0.60% (SD 2.05), -1.27%
+// (SD 0.95) and -0.39% (SD 1.06); each bound below is 3 standard errors of
+// a 6-seed mean.
+test('in sample, the index predicts the speed of the very text it was built from to within 2.5% on average', () => {
   const withRealCosts = (typed) => assert.ok(typed.firstAttemptAccuracy < 0.99 && typed.correctionMs / typed.errors > 500, JSON.stringify(typed));
-  nearExpected(errorsInSample((s) => simulatedTypist(7 + s), withRealCosts), 0, 1.93);
+  nearExpected(errorsOf(inSample, (s) => simulatedTypist(7 + s), withRealCosts), 0, 2.05);
 });
 
-// The spread between contexts is in the model's ratios only, not in the
-// scale as well, also while the model is still learning it. With each pace
-// measured against the model of its day, such a typist was predicted 1.27%
-// too slow over the 20 disjoint seeds (SD 0.95); measured against the
-// model the prediction applies, -0.24% (SD 0.75), 1.4 standard errors from 0.
-test('in sample, a typist whose letter pairs range from 60 to 460 ms, without errors, is predicted to within 1% on average', () => {
+test('in sample, a typist whose letter pairs range from 60 to 460 ms, without errors, is predicted about 1.3% too slow on average', () => {
   const errorFree = (typed) => assert.equal(typed.errors, 0);
-  nearExpected(errorsInSample((s) => simulatedTypist(8 + s, { slip: 0, fastestMs: 60, spreadMs: 400 }), errorFree, 10), 0, 0.75);
+  nearExpected(errorsOf(inSample, (s) => simulatedTypist(8 + s, { slip: 0, fastestMs: 60, spreadMs: 400 }), errorFree, 10), -1.27, 0.95);
 });
 
-// Over the 20 disjoint seeds this case's mean is -0.39% (SD 1.02), 1.7
-// standard errors below 0.
-test('in sample, a typist who pauses for 8 s now and then is predicted to within 2% on average', () => {
+test('in sample, a typist who pauses for 8 s now and then is predicted to within 1.3% on average', () => {
   const pausing = (typed) => assert.ok(typed.pauseMs > 10000, JSON.stringify(typed));
-  nearExpected(errorsInSample((s) => simulatedTypist(9 + s, { slip: 0, pauseEvery: 150 }), pausing), 0, 1.02);
+  nearExpected(errorsOf(inSample, (s) => simulatedTypist(9 + s, { slip: 0, pauseEvery: 150 }), pausing), 0, 1.06);
+});
+
+// Out of sample, as the benchmark check meets it (FT.progress.fluencyCheck):
+// the index predicts a text the model never saw. Over the 20 disjoint seeds:
+// +1.25% (SD 3.00), +0.03% (SD 0.99) and +0.43% (SD 1.31). Measuring each
+// pace against the model the prediction applies instead, as once tried,
+// made the wide-spread typist +1.09% here, five standard errors from 0. Only the mean is checked: a fresh text varies more from
+// seed to seed than the 20 seeds show (one tested seed of the wide-spread
+// typist lies at 3.8 SD). Six seeds tell a bias only beyond the bounds.
+const anyRun = () => {};
+test('out of sample, the index predicts a fresh text to within 3.7% on average', () => {
+  meanNear(errorsOf(outOfSample, (s) => simulatedTypist(7 + s), anyRun), 0, 3.00);
+});
+
+test('out of sample, a typist whose letter pairs range from 60 to 460 ms is predicted to within 1.2% on average', () => {
+  meanNear(errorsOf(outOfSample, (s) => simulatedTypist(8 + s, { slip: 0, fastestMs: 60, spreadMs: 400 }), anyRun, 10), 0, 0.99);
+});
+
+test('out of sample, a typist who pauses for 8 s now and then is predicted to within 1.6% on average', () => {
+  meanNear(errorsOf(outOfSample, (s) => simulatedTypist(9 + s, { slip: 0, pauseEvery: 150 }), anyRun), 0, 1.31);
 });

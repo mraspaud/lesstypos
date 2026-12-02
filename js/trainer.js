@@ -117,7 +117,6 @@
       history.push(entry);
       if (moment === 'after') index = fluencyIndex(raw);
       FT.history.withFluency(entry, index);
-      FT.fluency.dropUnusedTimes(history);
       return summary;
     }
 
@@ -183,7 +182,7 @@
     }
 
     // judged: the model's judgement before this exercise, for what is timed
-    // against it (hesitation); left out for a past exercise,
+    // against it (the pace and hesitation); left out for a past exercise,
     // whose judgements are in its history entry.
     function measure(raw, judged) {
       var options = analysisOptions(raw);
@@ -202,7 +201,7 @@
       return {
         late: FT.keyevents.lateKeys(raw.keys, words, options),
         options: options, words: words, tm: tm, analyses: analyses, pairs: FT.timing.commonPairStats(tm.records), expected: expected,
-        cleanTimes: FT.fluency.cleanTimes(tm.records), pause: FT.timing.pauseTime(tm, raw.durationMs),
+        pace: expected && FT.fluency.pace(tm.records, expected), pause: FT.timing.pauseTime(tm, raw.durationMs),
         metrics: FT.metrics.summarize(scored, { durationMs: activeMs }),
         random: FT.metrics.summarize(random, { durationMs: 0 }),
       };
@@ -212,7 +211,10 @@
     // enough timing evidence (1 = the session's typical interval for its
     // population, the geometric mean of the trimmed clean intervals).
     function expectedRatio(ev) {
-      return function (r) { return FT.model.timeRatio(ev, r.ctx + r.ch, model.config.minN); };
+      return function (r) {
+        var c = FT.model.timedContext(ev, r.ctx + r.ch, model.config.minN);
+        return c ? Math.exp(c.mu) : 1;
+      };
     }
 
     function describe(raw, m, known) {
@@ -271,7 +273,7 @@
     function historyEntry(raw, m, summary) {
       return FT.history.entry(raw, {
         metrics: m.metrics, random: m.random, commonPairs: m.pairs, wordStartMs: FT.timing.wordStartMs(m.tm.records),
-        cleanTimes: m.cleanTimes, correction: m.tm.correction, pause: m.pause,
+        pace: m.pace, correction: m.tm.correction, pause: m.pause,
         hesitationRate: summary.hesitationRate, rhythmCv: summary.rhythmCv, rollover: summary.rollover, keyStats: summary.keyStats,
         frontier: summary.frontier, vocabularyDecision: summary.difficulty, burstRounds: summary.rounds,
       });
