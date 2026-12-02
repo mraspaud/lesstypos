@@ -1,6 +1,6 @@
-# Publishes the app to GitHub Pages: only the files index.html needs, and the
-# licence, not the tests, tools or docs. Requires Settings: Pages: Source set
-# to "GitHub Actions".
+# Publishes the app to GitHub Pages once the unit tests pass: only the files
+# index.html needs, and the licence, not the tests, tools or docs. Requires
+# Settings: Pages: Source set to "GitHub Actions".
 name: Pages
 
 on:
@@ -20,7 +20,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - run: node --test "test/*.test.js"
+
   deploy:
+    needs: test
     runs-on: ubuntu-latest
     environment:
       name: github-pages
