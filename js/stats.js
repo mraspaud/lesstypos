@@ -192,9 +192,7 @@
       return sum / xs.length;
     };
     for (var r = 0; r < RESAMPLES; r++) diffs.push(resampledMean(a) - resampledMean(b));
-    diffs.sort(function (x, y) { return x - y; });
-    var tail = (1 - confidence) / 2;
-    return { difference: mean(a) - mean(b), low: diffs[Math.floor(tail * RESAMPLES)], high: diffs[Math.ceil((1 - tail) * RESAMPLES) - 1] };
+    return Object.assign({ difference: mean(a) - mean(b) }, percentileInterval(diffs, confidence));
   }
 
   // A percentile bootstrap interval at `confidence` (Efron & Tibshirani
@@ -208,10 +206,12 @@
       var value = statistic(resample);
       if (value != null) values.push(value);
     }
-    if (!values.length) return null;
-    values.sort(function (x, y) { return x - y; });
-    var tail = (1 - confidence) / 2;
-    return { low: values[Math.floor(tail * values.length)], high: values[Math.ceil((1 - tail) * values.length) - 1] };
+    return values.length ? percentileInterval(values, confidence) : null;
+  }
+  // The central `confidence` share of the resampled values.
+  function percentileInterval(values, confidence) {
+    var sorted = values.slice().sort(function (x, y) { return x - y; }), tail = (1 - confidence) / 2;
+    return { low: sorted[Math.floor(tail * sorted.length)], high: sorted[Math.ceil((1 - tail) * sorted.length) - 1] };
   }
 
   // The Theil–Sen slope (Theil 1950; Sen 1968): the median of the slopes
