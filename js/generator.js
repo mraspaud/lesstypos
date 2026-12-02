@@ -105,17 +105,16 @@
       var reach = FT.corpus.reachNear(R, idxs, MIN_CARRIERS);
       var used = carriers[key] || (carriers[key] = []);
       var near = idxs.filter(function (i) { return i < reach && corpus.words[i] !== last(); });
-      var cands = idxs.length >= MIN_CARRIERS ? notUsedLately(near, used) : near;
+      var cands = reach === Infinity ? near : notUsedLately(near, used);
       if (!cands.length) return null;
       var w = corpus.words[byRank(cands, function (i) { return i; })];
       used.push(w); if (used.length > CARRIERS_REMEMBERED) used.shift();
       return w;
     }
-    // The carriers (ranks) not among the words used lately, or all of them
-    // when each was.
+    // The carriers (ranks) not among the words used lately; with
+    // MIN_CARRIERS in reach, there are always some.
     function notUsedLately(cands, used) {
-      var fresh = cands.filter(function (i) { return used.indexOf(corpus.words[i]) < 0; });
-      return fresh.length ? fresh : cands;
+      return cands.filter(function (i) { return used.indexOf(corpus.words[i]) < 0; });
     }
     // With several targets, the one used for the previous target word is
     // skipped, so sequences are interleaved rather than practised in runs
