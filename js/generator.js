@@ -210,16 +210,17 @@
           var item = { word: words[i], source: source };
           if (tgt) item.target = tgt.key;
           if (chosen) item.contrast = chosen.contrast;
-          out.push(item); wordsMade++;
-          remember(words[i], source);
+          emit(out, item);
         }
-        for (; randomAfter > 0; randomAfter--) {
-          var w = randomWord(R);
-          out.push({ word: w, source: 'random' }); wordsMade++;
-          remember(w, 'random');
-        }
+        for (; randomAfter > 0; randomAfter--) emit(out, { word: randomWord(R), source: 'random' });
       }
       return out;
+    }
+    // Adds a word to the exercise, counted and remembered.
+    function emit(out, item) {
+      out.push(item);
+      wordsMade++;
+      remember(item.word, item.source);
     }
     // Each slot draws once, but a pair across a word boundary fills two
     // words, which would leave the random sample below its share of the
