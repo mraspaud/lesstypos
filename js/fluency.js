@@ -77,7 +77,7 @@
       if (k.sameKey) return;
       pressed++;
       var c = FT.model.timedContext(evaluation, k.key, minN);
-      var ratio = c ? Math.exp(c.mu) : 1, errorRate = c ? c.errorRate : evaluation.global.rate;
+      var ratio = FT.model.ratioOf(c), errorRate = c ? c.errorRate : evaluation.global.rate;
       totalMs += ratio * (k.initial ? scale.initial : scale.within) + errorRate * scale.errorCostMs + scale.pauseMs;
       if (c && c.key.length >= MIN_COVERED_ORDER) covered++;
     });

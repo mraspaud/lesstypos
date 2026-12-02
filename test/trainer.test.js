@@ -689,7 +689,7 @@ test('the pace is measured against the model as it stood before the exercise', (
   simulate(fresh, 60, DAY0);
   const evaluation = fresh.model.evaluate({ day: raw.day });
   const records = FT.timing.extract(raw.words, FT.align.analyzeWords(raw.words, { macros: raw.macros })).records;
-  const expected = FT.fluency.pace(records, (r) => { const c = FT.model.timedContext(evaluation, r.ctx + r.ch, fresh.model.config.minN); return c ? Math.exp(c.mu) : 1; });
+  const expected = FT.fluency.pace(records, (r) => FT.model.timeRatio(evaluation, r.ctx + r.ch, fresh.model.config.minN));
   assert.deepEqual(plain(h.paceMs), plain(expected));
 });
 
