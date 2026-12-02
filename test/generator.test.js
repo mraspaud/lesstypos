@@ -159,6 +159,25 @@ test('a sequence with fewer than 5 carriers in the whole list is trained in all 
   assert.ok(share > 0.5, String(share));
 });
 
+// Functionality: frontier words are not chosen for a target (they measure
+// training, FT.effect, and difficulty), so they hold the trained sequences as
+// often as the random sample does: avoiding recent carriers would push the
+// trained sequences out of them.
+test('frontier words hold the trained sequences as often as the random sample does', () => {
+  const english = FT.corpus.get('en'), keys = ['str', 'oun', 'eal', 'ght', 'nt'];
+  const holding = { random: [0, 0], frontier: [0, 0] };
+  for (let seed = 1; seed <= 60; seed++) {
+    FT.generator.create({ corpus: english, seed }).next(600, { frontier: 266, targets: keys.map((k) => sequence(k, true, 1)) }).forEach((w) => {
+      const tally = holding[w.source];
+      if (!tally) return;
+      tally[1]++;
+      if (keys.some((k) => (' ' + w.word + ' ').includes(k))) tally[0]++;
+    });
+  }
+  const share = ([n, of]) => n / of;
+  assert.ok(Math.abs(share(holding.frontier) / share(holding.random) - 1) < 0.08, JSON.stringify(holding));
+});
+
 // Functionality: the random sample (about 20% of words, product decision) is
 // fixed word for word by the seed and the frontier, whatever the trainer
 // chooses for the other words. Pinned on the bundled English list, so a

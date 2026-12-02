@@ -38,13 +38,15 @@
   // as a contrast word in an exercise.
   var CONTRAST_OF_TARGETS = 1 / 3, CONTRAST_SPACING = 10, MAX_CONTRAST_REPEATS = 3;
   var ERRORS_OF_TARGETS = 2 / 3;
+  // The sources whose words are not chosen for a training target.
+  var UNBIASED = ['random', 'frontier'];
 
   function create(opts) {
     var corpus = opts.corpus;
     var seed = opts.seed || 1;
     var slotRng = FT.rng(seed), randRng = FT.rng(seed * 7919 + 1), pickRng = FT.rng(seed * 104729 + 3);
     var shares = Object.assign({}, DEFAULT_SHARES, opts.shares);
-    var recent = [];
+    var recent = [], recentUnchosen = [];
     var carriers = {};
 
     function rankSample(rng, R) {
@@ -53,7 +55,11 @@
       return Math.min(Math.floor(r), max - 1);
     }
     function last() { return recent.length ? recent[recent.length - 1] : null; }
-    function remember(w) { recent.push(w); if (recent.length > RECENT_WORDS) recent.shift(); }
+    function remember(w, source) {
+      keepRecent(recent, w);
+      if (UNBIASED.indexOf(source) >= 0) keepRecent(recentUnchosen, w);
+    }
+    function keepRecent(list, w) { list.push(w); if (list.length > RECENT_WORDS) list.shift(); }
 
     // Repeats are avoided against the previous random word only, so targeting
     // never changes the random sample (product decision). Design choice: a
@@ -67,11 +73,16 @@
       lastRandom = a === lastRandom ? b : a;
       return lastRandom;
     }
+    // A frontier word avoids the recent random and frontier words only: the
+    // words chosen for targets hold the trained sequences, so avoiding them
+    // too would leave those sequences out of the words that measure training
+    // (FT.effect) and difficulty. Design choice: it never repeats the word
+    // just before it, whatever its source.
     function frontierWord(R) {
       var w;
       for (var i = 0; i < FRONTIER_TRIES; i++) {
         w = corpus.words[rankSample(pickRng, R)];
-        if (recent.indexOf(w) < 0) break;
+        if (recentUnchosen.indexOf(w) < 0) break;
       }
       if (w === last()) w = corpus.words[rankSample(pickRng, R)];
       return w;
@@ -194,7 +205,7 @@
           if (tgt) item.target = tgt.key;
           if (chosen) item.contrast = chosen.contrast;
           out.push(item);
-          remember(words[i]);
+          remember(words[i], source);
         }
       }
       return out;
@@ -202,9 +213,6 @@
 
     return { next: next };
   }
-
-  // The sources whose words are not chosen for a training target.
-  var UNBIASED = ['random', 'frontier'];
 
   FT.generator = { create: create, UNBIASED: UNBIASED, CONTRAST_OF_TARGETS: CONTRAST_OF_TARGETS, CONTRAST_SPACING: CONTRAST_SPACING, MAX_CONTRAST_REPEATS: MAX_CONTRAST_REPEATS };
 })(globalThis.FT);
