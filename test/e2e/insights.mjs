@@ -316,6 +316,14 @@ async function improvingHeadline() {
   await step('its link opens Is training helping? by keyboard and moves the focus there', async () => {
     await nav(page, 'insights/progress');
     assert.equal(await isOpen(page, 'effect'), false);
+    const looksLikeALink = await section.getByRole('button', { name: 'Is training helping?' }).evaluate((b) => {
+      const a = document.body.appendChild(document.createElement('a'));
+      a.href = '#';
+      const same = getComputedStyle(b).color === getComputedStyle(a).color && getComputedStyle(b).textDecorationLine.includes('underline');
+      a.remove();
+      return same;
+    });
+    assert.ok(looksLikeALink, 'link colour and underline');
     await section.getByRole('button', { name: 'Is training helping?' }).focus();
     await page.keyboard.press('Enter');
     assert.equal(await isOpen(page, 'effect'), true);

@@ -376,7 +376,7 @@
   // a line per measure, and the way to the causal comparison (Is training helping?).
   function improvingSection(report) {
     var nudge = FT.fmt.benchmarkNudge(report.headline);
-    var toEffect = '<button type="button" class="linkish" id="toeffect"' + U.action(openEffect) + '>Is training helping?</button>';
+    var toEffect = '<button type="button" class="linkish textlink" id="toeffect"' + U.action(openEffect) + '>Is training helping?</button>';
     return '<section class="panel stack" id="improving"><h2>Am I improving?</h2><p class="answer">' + esc(FT.fmt.improvingHeadline(report.headline)) + '</p>' +
       '<ul class="trendlines muted small">' + report.measures.map(function (m) { return '<li>' + esc(FT.fmt.improvingLine(m)) + '</li>'; }).join('') + '</ul>' +
       (nudge ? '<p class="small" id="benchmarknudge">' + esc(nudge) + '</p>' : '') +
