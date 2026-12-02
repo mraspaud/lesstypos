@@ -173,7 +173,9 @@
   }
   function improving(history) {
     var s = series(history);
-    return [trend('commonPairMs', 'lower', dailyValues(s.commonPairMs, 'commonPairMs'))];
+    var effort = trend('effort', 'lower', dailyValues(s.relaxed, 'effort'));
+    effort.speed = trend('speed', 'higher', dailyValues(s.relaxed, 'wpm'));
+    return [trend('commonPairMs', 'lower', dailyValues(s.commonPairMs, 'commonPairMs')), effort];
   }
 
   // Adds up per-key statistics across history entries.

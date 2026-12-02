@@ -38,3 +38,37 @@ test('fewer than 5 days are not enough data for a trend', () => {
   assert.equal(m.trend, null);
   assert.equal(m.days.length, 4);
 });
+
+test('a measure with days missing is judged by calendar days, not by the days it has', () => {
+  const values = [199, 198, null, null, 195, null, null, 192, 191, null, null, 188];   // −1 ms a day where measured
+  const m = measure(daily('commonPairMs', values), 'commonPairMs');
+  assert.equal(m.days.length, 6);
+  assert.equal(m.trend.perWeek, -7);
+});
+
+test('the bootstrap interval is the same each time it is computed', () => {
+  const history = daily('commonPairMs', [170, 180, 168, 178, 172, 176, 170]);
+  assert.deepEqual(measure(history, 'commonPairMs').trend, measure(history, 'commonPairMs').trend);
+});
+
+test('relaxed effort falling at the same speed is improving, with the speed steady beside it', () => {
+  const history = [3.4, 3.1, 2.8, 2.6, 2.3, 2.0].map((effort, i) => relaxedOn(i + 1, { effort, wpm: [57, 58, 56, 57, 58, 56][i] }));
+  const m = measure(history, 'effort');
+  assert.equal(m.verdict, 'improving');
+  assert.deepEqual([m.from, m.to], [3.4, 2.0]);
+  assert.equal(m.speed.measure, 'speed');
+  assert.equal(m.speed.verdict, 'steady');
+  assert.deepEqual([m.speed.from, m.speed.to], [57, 56]);
+});
+
+test('relaxed effort counts only rated days and comparable relaxed practice', () => {
+  const history = [
+    ...[3, 3, 2, 2, 2].map((effort, i) => relaxedOn(i + 1, { effort })),
+    relaxedOn(6, { effort: null }),
+    relaxedOn(7, { effort: 5, words: 20 }),                  // too short to compare
+    { type: 'bursts', startedAt: D(8), words: 200, wpm: 90, effort: 5 },
+  ];
+  const m = measure(history, 'effort');
+  assert.equal(m.days.length, 5);
+  assert.equal(m.speed.days.length, 6);
+});
