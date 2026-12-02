@@ -153,7 +153,7 @@
       from: days.length ? days[0].value : null, to: days.length ? days[days.length - 1].value : null };
     if (days.length < TREND_MIN_DAYS) return entry;
     var perWeek = function (list) {
-      var slope = FT.stats.theilSen(list.map(function (p) { return FT.days.number(p.startedAt); }), list.map(function (p) { return p.value; }));
+      var slope = FT.stats.theilSen(list.map(function (p) { return p.dayNumber; }), list.map(function (p) { return p.value; }));
       return slope == null ? null : slope * WEEK;
     };
     var interval = FT.stats.bootstrapInterval(days, perWeek, FT.rng(seedOf(name) + days.length), TREND_CONFIDENCE);
@@ -169,7 +169,7 @@
     return seed;
   }
   function dailyValues(points, key) {
-    return points.filter(function (p) { return p[key] != null; }).map(function (p) { return { day: p.day, startedAt: p.startedAt, value: p[key] }; });
+    return points.filter(function (p) { return p[key] != null; }).map(function (p) { return { day: p.day, dayNumber: FT.days.number(p.startedAt), value: p[key] }; });
   }
   // The vocabulary in use as relaxed practice left it each day (only relaxed
   // practice moves it: product decision), unless it was fixed by hand.

@@ -217,11 +217,13 @@
   // The Theil–Sen slope (Theil 1950; Sen 1968): the median of the slopes
   // between every two points with different x; null without such a pair.
   function theilSen(xs, ys) {
-    var slopes = [];
+    var slopes = new Float64Array(xs.length * (xs.length - 1) / 2), n = 0;
     for (var i = 0; i < xs.length; i++) {
-      for (var j = i + 1; j < xs.length; j++) if (xs[j] !== xs[i]) slopes.push((ys[j] - ys[i]) / (xs[j] - xs[i]));
+      for (var j = i + 1; j < xs.length; j++) if (xs[j] !== xs[i]) slopes[n++] = (ys[j] - ys[i]) / (xs[j] - xs[i]);
     }
-    return median(slopes);
+    if (!n) return null;
+    var sorted = slopes.subarray(0, n).sort(), m = n >> 1;
+    return n % 2 ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2;
   }
 
   // Student's t distribution: P(T <= t) through the regularized incomplete
