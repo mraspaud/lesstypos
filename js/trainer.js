@@ -200,7 +200,7 @@
       var random = analyses.filter(function (an, i) { var meta = words[i].meta; return meta && meta.source === 'random'; });
       return {
         late: FT.keyevents.lateKeys(raw.keys, words, options),
-        options: options, words: words, tm: tm, analyses: analyses, pairs: FT.timing.commonPairStats(tm.records), expected: expected,
+        options: options, words: words, tm: tm, analyses: analyses, pairs: FT.timing.commonPairStats(tm.records.filter(FT.effect.measuredRecord)), expected: expected,
         pace: expected && FT.fluency.pace(tm.records, expected), pause: FT.timing.pauseTime(tm, raw.durationMs),
         metrics: FT.metrics.summarize(scored, { durationMs: activeMs }),
         random: FT.metrics.summarize(random, { durationMs: 0 }),

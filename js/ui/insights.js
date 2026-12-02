@@ -269,7 +269,7 @@
         cols: ['Day', 'Predicted WPM', 'Effortless WPM', 'Coverage'], cells: function (p) { return [esc(date(p.startedAt)), fix(p.wpm), fix(p.effortlessWpm), pct(p.coverage, 0)]; },
         after: timeBreakdownLine(FT.fluency.breakdown(history)) + fluencyCheckSection(FT.progress.fluencyCheck(history), date) },
       { title: 'Common-pair timing', brief: 'common-pair timing',
-        lead: 'Median time between the letters of the ' + FT.timing.COMMON_PAIRS.length + ' most common pairs inside words, in relaxed practice, weighted by how many such pairs each exercise had.',
+        lead: 'Median time between the letters of the ' + FT.timing.COMMON_PAIRS.length + ' most common pairs inside words, in relaxed practice and only in the words not chosen to practise something, weighted by how many such pairs each exercise had.',
         about: 'Lower is faster. Pairs typed with a multi-letter key (such as th) are not timed. Log scale.',
         label: 'Common-pair timing in ms', color: '--series-1', min: 1, rows: series.commonPairMs, log: true, fmt: function (v) { return Math.round(v) + ''; },
         point: function (p) { return { t: p.startedAt, y: p.commonPairMs, tip: '<b>' + fix(p.commonPairMs) + ' ms</b> · ' + esc(date(p.startedAt)) }; },
@@ -395,7 +395,8 @@
       'common-pair time (as charted under More measures), the mean rated effort and the median speed of the same rated relaxed practice (not while you fix the vocabulary by hand), ' +
       'and the median of the day’s complete benchmark sets.</p>' +
       '<p class="muted">Relaxed speed and effort depend on the words you are given, and a growing vocabulary brings in less common words. ' +
-      'Common-pair time is timed on the most common letter pairs only, and the benchmark always uses the same kind of common words, so they depend on it less, though the words around the pairs still change. ' +
+      'Common-pair time is timed on the most common letter pairs only, in the words not chosen to practise something (the random sample and frontier words); the benchmark always uses the same kind of common words. ' +
+      'Both depend on the vocabulary less, though frontier words, and so the words around the pairs, still change with it. ' +
       'The vocabulary in use is the trainer’s own setting, a staircase that steps up or down with your accuracy, so it is described by its steps, not tested.</p>' +
       '<p class="muted">The verdict comes from the Mann–Kendall trend test (Mann 1945; Kendall 1975), which ranks the days and so copes with ratings that often tie: ' +
       'exact over every ordering of the days up to ' + FT.stats.EXACT_ORDERINGS_UP_TO + ' days (a permutation test, Pitman 1937), the normal approximation corrected for ties beyond. ' +
