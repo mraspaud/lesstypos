@@ -58,9 +58,15 @@
     return null;
   }
 
+  // The time ratio of a timed context to its population's centre: exp(mu);
+  // 1 without one (taken as typical).
+  function ratioOf(context) { return context ? Math.exp(context.mu) : 1; }
+  // A keystroke's time ratio: its timed context's.
+  function timeRatio(evaluation, full, minN) { return ratioOf(timedContext(evaluation, full, minN)); }
+
   // The stored evidence, judged with the code's settings (a profile's old
   // stored settings are ignored); opts: overrides, for tests.
   function fromJSON(j, opts) { return create(opts, j.state); }
 
-  FT.model = { create: create, fromJSON: fromJSON, timedContext: timedContext, DEFAULTS: DEFAULTS, MAX_ORDER: FT.evidence.MAX_ORDER };
+  FT.model = { create: create, fromJSON: fromJSON, timedContext: timedContext, ratioOf: ratioOf, timeRatio: timeRatio, DEFAULTS: DEFAULTS, MAX_ORDER: FT.evidence.MAX_ORDER };
 })(globalThis.FT);

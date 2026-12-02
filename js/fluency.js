@@ -77,7 +77,7 @@
       if (k.sameKey) return;
       pressed++;
       var c = FT.model.timedContext(evaluation, k.key, minN);
-      var ratio = c ? Math.exp(c.mu) : 1, errorRate = c ? c.errorRate : evaluation.global.rate;
+      var ratio = FT.model.ratioOf(c), errorRate = c ? c.errorRate : evaluation.global.rate;
       totalMs += ratio * (k.initial ? scale.initial : scale.within) + errorRate * scale.errorCostMs + scale.pauseMs;
       if (c && c.key.length >= MIN_COVERED_ORDER) covered++;
     });
@@ -90,7 +90,10 @@
   // divided by its context's expected ratio (expectedRatio(record), from the
   // model before this session), i.e. centre x mean(exp(logRatio - mu)). The
   // arithmetic mean itself already holds the spread between contexts, which
-  // the prediction applies again through exp(mu).
+  // the prediction applies again through exp(mu). Against the model before
+  // the session, the residuals are out of sample, as a fresh text's are; the
+  // model the prediction applies has learned more of the spread, so the very
+  // text it was built from comes out slightly slow (test/fluency.test.js).
   function pace(records, expectedRatio) {
     var within = [], initial = [];
     records.forEach(function (r) { if (r.clean) (r.wordInitial ? initial : within).push(r.iki / expectedRatio(r)); });
