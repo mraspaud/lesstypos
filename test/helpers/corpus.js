@@ -1,10 +1,11 @@
 'use strict';
 // A word list with chosen words at chosen ranks, the other places held by
-// filler words that share no letter with them, shared by the tests of how far
-// from the vocabulary frontier the trainer's chosen words come (FT.generator,
-// FT.contrast).
+// filler words, shared by the tests of how far from the vocabulary frontier
+// the trainer's chosen words come (FT.generator, FT.contrast).
 
-// Filler words from letters that the placed words never use: 'qx', 'qy', …
+// Filler words, made of the letters q x y z j v only ('qq', 'qx', …), so the
+// placed words must not use them: then no filler holds a placed word's
+// sequence or forms a minimal pair with it.
 const FILLER_LETTERS = 'qxyzjv';
 function filler(i) {
   let s = 'q';

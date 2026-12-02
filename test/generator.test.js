@@ -220,10 +220,11 @@ test('with targets across word boundaries, about 20% of the words of relaxed pra
   assert.ok(Math.abs(share - 0.2) < 0.015, String(share));
 });
 
-// Functionality: the random sample (about 20% of words, product decision) is
-// fixed word for word by the seed and the frontier, whatever the trainer
-// chooses for the other words. Pinned on the bundled English list, so a
-// change to how carriers or contrast words are chosen cannot change it.
+// Functionality: the random sample (about 20% of words, product decision)
+// comes from its own random-number stream, so its words, in order, depend
+// only on the seed and the frontier, whatever the trainer chooses for the
+// other words. Pinned on the bundled English list: it guards that stream,
+// not where the random words fall in the exercise nor their share.
 test('the random sample of a targeted exercise is pinned word for word', () => {
   const english = FT.corpus.get('en');
   const td = FT.contrast.wordsFor(english, { expected: 't', actual: 'd', examples: [] }, { frontier: 266 });
