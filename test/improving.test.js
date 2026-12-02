@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
+const { typeCorrectly } = require('./helpers/typing');
 
 // Functionality: "Am I improving?" Each measure that does not move with the
 // vocabulary level gets a trend over its daily values, the change per week
@@ -115,6 +116,21 @@ test('the benchmark trend is over the medians of complete sets, one value a day'
 test('without a complete benchmark set, the benchmark has no days', () => {
   const m = measure(daily('commonPairMs', [180, 177, 174, 171, 168]).concat(benchmarkSet('short', 6, [70, 71])), 'benchmark');
   assert.deepEqual([m.days.length, m.verdict], [0, 'not-enough']);
+});
+
+// Thousands of resamples per measure: the trainer works them out once per
+// exercise added, not each time Progress is drawn.
+test('the trainer works the trends out once per change of the history', () => {
+  const tr = FT.trainer.create({ seed: 3 });
+  const finishOne = () => {
+    const { words, t } = typeCorrectly(FT, tr.newExercise({ type: 'relaxed' }).words.slice(0, 20));
+    tr.finish({ type: 'relaxed', startedAt: D(1), durationMs: t, words });
+  };
+  finishOne();
+  const first = tr.improving();
+  assert.equal(tr.improving(), first);
+  finishOne();
+  assert.notEqual(tr.improving(), first);
 });
 
 // Functionality: the sentences of "Am I improving?" (FT.fmt), plain and

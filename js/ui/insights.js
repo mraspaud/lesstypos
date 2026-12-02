@@ -368,15 +368,15 @@
   }
   function renderHistory() {
     var history = app.trainer.history(), pc = progressCharts(history);
-    U.paint('<section class="stack">' + U.sectionHead('insights') + '</section>' + improvingSection(history) + pc.html +
+    U.paint('<section class="stack">' + U.sectionHead('insights') + '</section>' + improvingSection(app.trainer.improving()) + pc.html +
       conditionsSection(app.trainer.conditions()) + '<section class="stack">' + effectSection(app.trainer.effect()) + '</section>' + logSection(history.slice().reverse()));
     pc.draw();
   }
   // Am I improving? One sentence over the trends of the measures that do not
   // move with the vocabulary level (FT.progress.improving), a line per
   // measure, and the way to the causal comparison (Is training helping?).
-  function improvingSection(history) {
-    var measures = FT.progress.improving(history), nudge = FT.fmt.benchmarkNudge(measures);
+  function improvingSection(measures) {
+    var nudge = FT.fmt.benchmarkNudge(measures);
     var toEffect = '<button type="button" class="linkish" id="toeffect"' + U.action(openEffect) + '>Is training helping?</button>';
     return '<section class="panel stack" id="improving"><h2>Am I improving?</h2><p class="answer">' + esc(FT.fmt.improvingHeadline(measures)) + '</p>' +
       '<ul class="trendlines muted small">' + measures.map(function (m) { return '<li>' + esc(FT.fmt.improvingLine(m)) + '</li>'; }).join('') + '</ul>' +
