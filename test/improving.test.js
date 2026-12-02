@@ -72,3 +72,20 @@ test('relaxed effort counts only rated days and comparable relaxed practice', ()
   assert.equal(m.days.length, 5);
   assert.equal(m.speed.days.length, 6);
 });
+
+test('a growing vocabulary in use is improving, from where each day of relaxed practice left it', () => {
+  const history = [200, 212, 225, 238, 252, 266].flatMap((frontier, i) => [
+    relaxedOn(i + 1, { frontier: frontier - 5 }),
+    Object.assign(relaxedOn(i + 1, { frontier }), { startedAt: D(i + 1, 18) }),
+  ]);
+  const m = measure(history, 'vocabulary');
+  assert.equal(m.verdict, 'improving');
+  assert.deepEqual([m.from, m.to, m.days.length], [200, 266, 6]);
+});
+
+test('a vocabulary fixed by hand is not a trend of yours', () => {
+  const fixed = { action: 'manual' };
+  const history = [200, 210, 220, 230, 240].map((frontier, i) => relaxedOn(i + 1, { frontier }))
+    .concat(relaxedOn(6, { frontier: 1000, vocabularyDecision: fixed }), { type: 'bursts', startedAt: D(7), frontier: 1000 });
+  assert.equal(measure(history, 'vocabulary').to, 240);
+});

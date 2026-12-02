@@ -171,11 +171,18 @@
   function dailyValues(points, key) {
     return points.filter(function (p) { return p[key] != null; }).map(function (p) { return { day: p.day, startedAt: p.startedAt, value: p[key] }; });
   }
+  // The vocabulary in use as relaxed practice left it each day (only relaxed
+  // practice moves it: product decision), unless it was fixed by hand.
+  function vocabularyByDay(history) {
+    var chosenByTrainer = function (h) { return h.type === 'relaxed' && h.frontier != null && !(h.vocabularyDecision && h.vocabularyDecision.action === 'manual'); };
+    return byDay(history.filter(chosenByTrainer), function (l) { return { frontier: l[l.length - 1].frontier }; });
+  }
   function improving(history) {
     var s = series(history);
     var effort = trend('effort', 'lower', dailyValues(s.relaxed, 'effort'));
     effort.speed = trend('speed', 'higher', dailyValues(s.relaxed, 'wpm'));
-    return [trend('commonPairMs', 'lower', dailyValues(s.commonPairMs, 'commonPairMs')), effort];
+    return [trend('commonPairMs', 'lower', dailyValues(s.commonPairMs, 'commonPairMs')), effort,
+      trend('vocabulary', 'higher', dailyValues(vocabularyByDay(history), 'frontier'))];
   }
 
   // Adds up per-key statistics across history entries.
