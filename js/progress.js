@@ -140,63 +140,121 @@
     };
   }
 
-  // "Am I improving?": a trend per measure over its daily values. The change
-  // per week is the Theil–Sen slope over local days (FT.stats.theilSen), its
-  // interval a percentile bootstrap over days (FT.stats.bootstrapInterval),
-  // seeded so the page shows the same interval each time. It reads the
-  // latest TREND_DAYS days with a value (design choice: 21, three weeks of
-  // daily practice), so it says how things go lately, and the bootstrap
-  // stays quick.
-  var TREND_MIN_DAYS = 5, TREND_DAYS = 21, TREND_CONFIDENCE = 0.95, WEEK = 7;
-  function trend(name, better, allDays) {
-    var days = allDays.slice(-TREND_DAYS), first = days[0], last = days[days.length - 1];
-    var entry = { measure: name, better: better, days: days, trend: null, verdict: 'not-enough', from: first ? first.value : null, to: last ? last.value : null };
+  // "Am I improving?": each measure's daily values over a window that ends
+  // today, its change per week (the Theil–Sen slope, Theil 1950; Sen 1968)
+  // and a verdict from the Mann–Kendall trend test (Mann 1945; Kendall
+  // 1975), which ranks the days and so copes with tied ratings.
+  // Design choices: a verdict needs TREND_MIN_DAYS days; it is improving or
+  // worse at TAIL or less in that direction (two-sided 5%), otherwise no
+  // clear change. The window is WINDOW_DAYS calendar days up to today (3
+  // weeks), BENCHMARK_WINDOW_DAYS for the weekly benchmark (8 weeks).
+  var TREND_MIN_DAYS = 5, TAIL = 0.025, WINDOW_DAYS = 21, BENCHMARK_WINDOW_DAYS = 56, WEEK = 7;
+  function trend(name, better, allDays, today, windowDays) {
+    var days = allDays.filter(function (p) { return p.dayNumber > today - windowDays; });
+    var entry = Object.assign({ measure: name, better: better, windowDays: windowDays, perWeek: null, verdict: 'not-enough' }, span(days));
     if (days.length < TREND_MIN_DAYS) return entry;
-    var interval = FT.stats.bootstrapInterval(days, changePerWeek, FT.rng(seedOf(name) + days.length), TREND_CONFIDENCE);
-    entry.trend = { perWeek: changePerWeek(days), low: interval.low, high: interval.high };
-    entry.verdict = verdict(entry.trend, better);
+    var test = FT.stats.mannKendall(days.map(function (p) { return p.value; }));
+    entry.perWeek = WEEK * FT.stats.theilSen(dayNumbers(days), days.map(function (p) { return p.value; }));
+    entry.pUp = test.pUp; entry.pDown = test.pDown;
+    var pBetter = better === 'lower' ? test.pDown : test.pUp, pWorse = better === 'lower' ? test.pUp : test.pDown;
+    entry.verdict = pBetter <= TAIL ? 'improving' : pWorse <= TAIL ? 'worse' : 'no-clear-change';
     return entry;
   }
-  function changePerWeek(days) {
-    var slope = FT.stats.theilSen(days.map(function (p) { return p.dayNumber; }), days.map(function (p) { return p.value; }));
-    return slope == null ? null : slope * WEEK;
+  function span(days) {
+    var first = days[0], last = days[days.length - 1];
+    return { days: days, since: first ? first.day : null, from: first ? first.value : null, to: last ? last.value : null };
   }
-  // Design choice: improving only when the whole interval lies on the good
-  // side, worse only when it lies on the bad side, otherwise steady (a verdict
-  // needs TREND_MIN_DAYS days).
-  function verdict(t, better) {
-    var good = better === 'lower' ? -1 : 1, low = good * t.low, high = good * t.high;
-    return low > 0 && high > 0 ? 'improving' : low < 0 && high < 0 ? 'worse' : 'steady';
-  }
-  function seedOf(name) {
-    var seed = 0;
-    for (var i = 0; i < name.length; i++) seed = (seed * 31 + name.charCodeAt(i)) >>> 0;
-    return seed;
-  }
+  function dayNumbers(days) { return days.map(function (p) { return p.dayNumber; }); }
   // The days of a series (byDay) with a value at key.
   function dailyValues(points, key) {
     return points.filter(function (p) { return p[key] != null; }).map(function (p) { return { day: p.day, dayNumber: FT.days.number(p.startedAt), value: p[key] }; });
   }
-  // The vocabulary in use as relaxed practice left it each day (only relaxed
-  // practice moves it: product decision), unless it was fixed by hand.
-  function vocabularyByDay(history) {
-    var chosenByTrainer = function (h) { return h.type === 'relaxed' && h.frontier != null && !(h.vocabularyDecision && h.vocabularyDecision.action === 'manual'); };
-    return byDay(history.filter(chosenByTrainer), function (l) { return { frontier: l[l.length - 1].frontier }; });
+
+  function fixedByHand(h) { return !!h.vocabularyDecision && h.vocabularyDecision.action === 'manual'; }
+  // Relaxed effort (the mean rating) and speed (the median WPM) of each day,
+  // from the same rated, comparable relaxed practice, never while the
+  // vocabulary was fixed by hand.
+  function ratedRelaxedByDay(history) {
+    var rated = history.filter(function (h) { return FT.history.isComparableRelaxed(h) && h.effort != null && !fixedByHand(h); });
+    return byDay(rated, function (l) { return { effort: FT.stats.mean(l.map(function (h) { return h.effort; })), wpm: med(l, 'wpm') }; });
   }
-  // One entry per measure that does not move with the vocabulary level:
-  // common-pair time, relaxed effort (relaxed speed beside it as speed), the
-  // vocabulary in use, and the benchmark (the median of each day's complete sets).
-  function improving(history) {
-    var s = series(history);
-    var effort = trend('effort', 'lower', dailyValues(s.relaxed, 'effort'));
-    effort.speed = trend('speed', 'higher', dailyValues(s.relaxed, 'wpm'));
-    var benchmarkDays = byDay(s.benchmark, function (sets) { return { wpm: med(sets, 'wpm') }; });
-    return [
-      trend('commonPairMs', 'lower', dailyValues(s.commonPairMs, 'commonPairMs')),
-      effort,
-      trend('vocabulary', 'higher', dailyValues(vocabularyByDay(history), 'frontier')),
-      trend('benchmark', 'higher', dailyValues(benchmarkDays, 'wpm')),
-    ];
+  // Speed is the same when its Sen interval (FT.stats.senInterval) at
+  // SAME_SPEED_CONFIDENCE lies within SAME_SPEED_WPM a week either way: two
+  // one-sided tests at 5% (Schuirmann 1987). Design choice: 2 WPM a week.
+  var SAME_SPEED_WPM = 2, SAME_SPEED_CONFIDENCE = 0.9;
+  function sameSpeed(speed) {
+    if (speed.verdict === 'not-enough') return false;
+    var interval = FT.stats.senInterval(dayNumbers(speed.days), speed.days.map(function (p) { return p.value; }), SAME_SPEED_CONFIDENCE);
+    return !!interval && WEEK * interval.low >= -SAME_SPEED_WPM && WEEK * interval.high <= SAME_SPEED_WPM;
+  }
+
+  // The vocabulary in use is the state of a staircase (FT.difficulty), not a
+  // measurement, so it is described, not tested: where each day of relaxed
+  // practice left it, and its steps up and down, since it was last set by
+  // hand (fixed, or released where it was fixed).
+  function vocabularyTrend(history, today) {
+    var inWindow = sinceSetByHand(history).filter(function (h) { return FT.days.number(h.startedAt) > today - WINDOW_DAYS; });
+    var days = dailyValues(byDay(inWindow, function (l) { return { frontier: l[l.length - 1].frontier }; }), 'frontier');
+    var after = days.length ? inWindow.filter(function (h) { return FT.days.number(h.startedAt) > days[0].dayNumber; }) : [];
+    var steps = function (action) { return after.filter(function (h) { return h.vocabularyDecision && h.vocabularyDecision.action === action; }).length; };
+    return Object.assign({ measure: 'vocabulary', windowDays: WINDOW_DAYS, up: steps('advance'), down: steps('retreat') }, span(days));
+  }
+  // The relaxed exercises since the vocabulary was last set by hand: an
+  // exercise with it fixed, or one that starts elsewhere than the last one left it.
+  function sinceSetByHand(history) {
+    var since = [], before = null;
+    history.forEach(function (h) {
+      if (h.type !== 'relaxed' || h.frontier == null) return;
+      var decision = h.vocabularyDecision || {}, start = decision.from != null ? decision.from : h.frontier;
+      if (fixedByHand(h) || (before != null && start !== before)) since = [];
+      if (!fixedByHand(h)) since.push(h);
+      before = h.frontier;
+    });
+    return since;
+  }
+
+  // The headline as a structure (FT.fmt words it). level: 'together' when
+  // Holm's correction (Holm 1979) over the tested measures at FAMILY_ALPHA
+  // keeps a change, 'alone' when a measure shows one only on its own,
+  // 'none', or 'not-enough' without a tested measure; improving and worse:
+  // the measures with that change at that level. Lower speed while the
+  // vocabulary grows is said beside the vocabulary, not as worse.
+  var FAMILY_ALPHA = 0.05;
+  function headlineOf(m, benchmarkTaken) {
+    var tested = [m.commonPairMs, m.effort, m.effort.speed, m.benchmark].filter(function (t) { return t.verdict !== 'not-enough'; });
+    var holds = FT.stats.holm(tested.map(function (t) { return Math.min(1, 2 * Math.min(t.pUp, t.pDown)); }), FAMILY_ALPHA);
+    var changed = function (keep) {
+      return tested.filter(function (t, i) { return t.verdict !== 'no-clear-change' && keep(i); });
+    };
+    var together = changed(function (i) { return holds[i]; }), alone = changed(function () { return true; });
+    var shown = together.length ? together : alone, speed = m.effort.speed;
+    var vocabulary = m.vocabulary.to > m.vocabulary.from && !m.vocabulary.down ? 'grew' : m.vocabulary.to < m.vocabulary.from && !m.vocabulary.up ? 'shrank' : null;
+    var names = function (verdict) {
+      return shown.filter(function (t) { return t.verdict === verdict && !(t === speed && verdict === 'worse' && vocabulary === 'grew'); }).map(function (t) { return t.measure; });
+    };
+    var improving = names('improving'), effortAtSameSpeed = improving.indexOf('effort') >= 0 && speed.sameSpeed;
+    var speedLower = vocabulary === 'grew' && shown.indexOf(speed) >= 0 && speed.verdict === 'worse';
+    return { level: together.length ? 'together' : alone.length ? 'alone' : tested.length ? 'none' : 'not-enough',
+      improving: improving, worse: names('worse'), effortAtSameSpeed: effortAtSameSpeed, vocabulary: vocabulary,
+      speedAsVocabularyGrows: speedLower ? 'lower' : vocabulary === 'grew' && speed.sameSpeed && !effortAtSameSpeed ? 'same' : null,
+      benchmarkTaken: benchmarkTaken };
+  }
+
+  // Am I improving? as of `now`: one entry per measure (common-pair time,
+  // relaxed effort with relaxed speed beside it as speed, the vocabulary in
+  // use, the benchmark: the median of each day's complete sets), and the
+  // headline over them.
+  function improving(history, now) {
+    var s = series(history), today = FT.days.number(now), rated = ratedRelaxedByDay(history);
+    var m = {
+      commonPairMs: trend('commonPairMs', 'lower', dailyValues(s.commonPairMs, 'commonPairMs'), today, WINDOW_DAYS),
+      effort: trend('effort', 'lower', dailyValues(rated, 'effort'), today, WINDOW_DAYS),
+      vocabulary: vocabularyTrend(history, today),
+      benchmark: trend('benchmark', 'higher', dailyValues(byDay(s.benchmark, function (sets) { return { wpm: med(sets, 'wpm') }; }), 'wpm'), today, BENCHMARK_WINDOW_DAYS),
+    };
+    m.effort.speed = trend('speed', 'higher', dailyValues(rated, 'wpm'), today, WINDOW_DAYS);
+    m.effort.speed.sameSpeed = sameSpeed(m.effort.speed);
+    return { measures: [m.commonPairMs, m.effort, m.vocabulary, m.benchmark], headline: headlineOf(m, s.benchmark.length > 0) };
   }
 
   // Adds up per-key statistics across history entries.
@@ -213,6 +271,6 @@
     return { keys: keys, land: land };
   }
 
-  FT.progress = { improving: improving, TREND_DAYS: TREND_DAYS, TREND_MIN_DAYS: TREND_MIN_DAYS, TREND_CONFIDENCE: TREND_CONFIDENCE, completeSets: completeSets, previousSet: previousSet, benchmarkStatus: benchmarkStatus, sumKeys: sumKeys, compare: compare, benchmarkResult: benchmarkResult, series: series,
+  FT.progress = { improving: improving, TREND_MIN_DAYS: TREND_MIN_DAYS, TAIL: TAIL, FAMILY_ALPHA: FAMILY_ALPHA, WINDOW_DAYS: WINDOW_DAYS, BENCHMARK_WINDOW_DAYS: BENCHMARK_WINDOW_DAYS, SAME_SPEED_WPM: SAME_SPEED_WPM, completeSets: completeSets, previousSet: previousSet, benchmarkStatus: benchmarkStatus, sumKeys: sumKeys, compare: compare, benchmarkResult: benchmarkResult, series: series,
     fluencyCheck: fluencyCheck, FLUENCY_MIN_COVERAGE: FLUENCY_MIN_COVERAGE };
 })(globalThis.FT);
