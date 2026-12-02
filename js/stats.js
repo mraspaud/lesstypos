@@ -197,6 +197,23 @@
     return { difference: mean(a) - mean(b), low: diffs[Math.floor(tail * RESAMPLES)], high: diffs[Math.ceil((1 - tail) * RESAMPLES) - 1] };
   }
 
+  // A percentile bootstrap interval at `confidence` (Efron & Tibshirani
+  // 1993) of statistic(items), the items drawn whole with replacement. A
+  // resample whose statistic is null is left out; null when none has one.
+  function bootstrapInterval(items, statistic, rng, confidence) {
+    var values = [];
+    for (var r = 0; r < RESAMPLES; r++) {
+      var resample = [];
+      for (var i = 0; i < items.length; i++) resample.push(items[Math.floor(rng() * items.length)]);
+      var value = statistic(resample);
+      if (value != null) values.push(value);
+    }
+    if (!values.length) return null;
+    values.sort(function (x, y) { return x - y; });
+    var tail = (1 - confidence) / 2;
+    return { low: values[Math.floor(tail * values.length)], high: values[Math.ceil((1 - tail) * values.length) - 1] };
+  }
+
   // The Theil–Sen slope (Theil 1950; Sen 1968): the median of the slopes
   // between every two points with different x; null without such a pair.
   function theilSen(xs, ys) {
@@ -252,7 +269,7 @@
     return tCdf((w.difference - d) / w.se, w.df);
   }
 
-  FT.stats = { bootstrapDifference: bootstrapDifference, theilSen: theilSen, welchDifference: welchDifference, welchAbove: welchAbove, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, betaDifferenceAbove: betaDifferenceAbove, normCdf: normCdf, vjTrim: vjTrim,
+  FT.stats = { bootstrapDifference: bootstrapDifference, theilSen: theilSen, bootstrapInterval: bootstrapInterval, welchDifference: welchDifference, welchAbove: welchAbove, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, betaDifferenceAbove: betaDifferenceAbove, normCdf: normCdf, vjTrim: vjTrim,
     vjCriterion: vjCriterion, recencyWeight: recencyWeight, meanSd: meanSd, median: median, mean: mean, meanLog: meanLog, logOf: logOf,
     posteriorFdrSet: posteriorFdrSet, posteriorFdrCutoff: posteriorFdrCutoff };
 })(globalThis.FT);
