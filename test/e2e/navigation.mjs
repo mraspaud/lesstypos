@@ -47,17 +47,18 @@ export default async function navigation() {
     assert.equal(await help.count(), 0);
   });
 
-  await step('three sections by number keys; tabs by [ ] and arrows; old addresses still work', async () => {
+  await step('three sections by number keys, Insights opening on Progress; tabs by [ ] and arrows; old addresses still work', async () => {
     await page.keyboard.press('1');
     await onSection(page, 'home');
     await page.keyboard.press('2');
-    await onTab(page, 'insights/focus');
-    await page.keyboard.press(']');
-    await onTab(page, 'insights/errors');
-    await page.locator('[data-stab="insights/errors"]').focus();
-    await page.keyboard.press('ArrowRight');
     await onTab(page, 'insights/progress');
-    assert.equal(await page.evaluate(() => document.activeElement.dataset.stab), 'insights/progress');
+    assert.equal(await page.locator('[data-stab]').first().getAttribute('data-stab'), 'insights/progress');
+    await page.keyboard.press(']');
+    await onTab(page, 'insights/focus');
+    await page.locator('[data-stab="insights/focus"]').focus();
+    await page.keyboard.press('ArrowRight');
+    await onTab(page, 'insights/errors');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.stab), 'insights/errors');
     await page.keyboard.press('3');
     await onTab(page, 'settings/typing');
     assert.equal(await page.locator('#nav button').count(), 3);

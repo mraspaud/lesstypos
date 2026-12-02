@@ -12,12 +12,12 @@
   // page footer (attribution, where data stays) shows on that section's pages.
   var SECTIONS = {
     home: { name: 'Train', key: '1', footer: true },
-    insights: { name: 'Insights', key: '2', tabs: [['focus', 'Focus'], ['errors', 'Errors'], ['progress', 'Progress']] },
+    insights: { name: 'Insights', key: '2', tabs: [['progress', 'Progress'], ['focus', 'Focus'], ['errors', 'Errors']] },
     settings: { name: 'Settings', key: '3', footer: true, tabs: [['typing', 'Typing'], ['training', 'Daily training'], ['keyboard', 'Keyboard'],
       ['appearance', 'Appearance'], ['texts', 'Texts'], ['data', 'Data']] },
   };
   var NAV = ['home', 'insights', 'settings'].map(function (k) { return { route: k, name: SECTIONS[k].name, key: SECTIONS[k].key }; });
-  var ALIASES = { sequences: 'insights/focus', errors: 'insights/errors', history: 'insights/progress', insights: 'insights/focus',
+  var ALIASES = { sequences: 'insights/focus', errors: 'insights/errors', history: 'insights/progress', insights: 'insights/progress',
     preferences: 'settings/typing', settings: 'settings/typing', texts: 'settings/texts', data: 'settings/data' };
   var LETTERS = { p: 'home', q: 'insights/focus', e: 'insights/errors', h: 'insights/progress', s: 'settings/typing', t: 'settings/texts', d: 'settings/data' };
   var ROUTES = {};   // route → the function that opens its screen (registered by the view files)
