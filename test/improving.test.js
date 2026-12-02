@@ -102,6 +102,7 @@ test('speed is the same only when its whole interval lies within 2 WPM a week ei
   assert.equal(speedOf(daily('wpm', flat)).sameSpeed, true);
   assert.equal(speedOf(daily('wpm', [54, 56, 61, 57, 57, 58])).sameSpeed, false);   // too few days to tell
   assert.equal(speedOf(daily('wpm', flat.map((x, i) => x + i))).sameSpeed, false);  // 7 WPM a week
+  assert.equal(speedOf(daily('wpm', flat.map((x, i) => x - i))).sameSpeed, false);
 });
 
 // ---------- the vocabulary in use, described ----------
@@ -115,6 +116,15 @@ test('the vocabulary in use is described by where it went and its steps up and d
   ];
   const m = measure(history, 'vocabulary');
   assert.deepEqual([m.from, m.to, m.up, m.down, m.since, m.verdict], [220, 266, 2, 0, '2026-01-01', undefined]);
+});
+
+test('each day of the vocabulary is where that day’s last relaxed exercise left it', () => {
+  const history = [
+    relaxedOn(1, { frontier: 220, vocabularyDecision: step('hold', 220, 220) }),
+    relaxedOn(1, { startedAt: D(1, 18), frontier: 242, vocabularyDecision: step('advance', 220, 242) }),
+    relaxedOn(2, { frontier: 266, vocabularyDecision: step('advance', 242, 266) }),
+  ];
+  assert.deepEqual(measure(history, 'vocabulary').days.map((p) => p.value), [242, 266]);
 });
 
 test('the vocabulary is described from where it was last set by hand: fixed, or released', () => {

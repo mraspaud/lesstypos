@@ -140,9 +140,13 @@ test('Mann–Kendall: beyond 8 values, the normal approximation with the tie-cor
 test('Sen’s interval holds the slope, is exact on a line, and is null when it has no bounds', () => {
   const xs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
   assert.deepEqual(plain(FT.stats.senInterval(xs, xs.map((x) => 2 * x + 1), 0.9)), { low: 2, high: 2 });
-  const noisy = plain(FT.stats.senInterval(xs, [1, 4, 4, 8, 7, 11, 12, 15, 15, 19], 0.9));
-  const slope = FT.stats.theilSen(xs, [1, 4, 4, 8, 7, 11, 12, 15, 15, 19]);
+  const ys = [1, 4, 4, 8, 7, 11, 12, 15, 15, 19], noisy = plain(FT.stats.senInterval(xs, ys, 0.9));
+  const slope = FT.stats.theilSen(xs, ys);
   assert.ok(noisy.low < slope && slope < noisy.high, JSON.stringify(noisy));
+  // 45 slopes; Var(S) = (2250 − 2 · 18) / 18 = 123 with two pairs tied; C = 1.645 · √123 = 18.2:
+  // ranks (45 − C) / 2 = 13.4 and (45 + C) / 2 + 1 = 32.6, rounded outwards to 13 and 33.
+  const slopes = xs.flatMap((x, i) => xs.slice(i + 1).map((x2, k) => (ys[i + 1 + k] - ys[i]) / (x2 - x))).sort((a, b) => a - b);
+  assert.deepEqual([noisy.low, noisy.high], [slopes[12], slopes[32]]);
   assert.equal(FT.stats.senInterval([0, 1, 2], [0, 1, 2], 0.9), null);
 });
 
