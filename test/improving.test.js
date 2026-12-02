@@ -46,6 +46,14 @@ test('a measure with days missing is judged by calendar days, not by the days it
   assert.equal(m.trend.perWeek, -7);
 });
 
+test('the trend reads the latest 21 days with a value, so it says how things go lately', () => {
+  const values = [...Array.from({ length: 10 }, (_, i) => 300 - 10 * i), ...Array.from({ length: 21 }, (_, i) => 170 + (i % 2 ? 4 : -4))];
+  const m = measure(daily('commonPairMs', values), 'commonPairMs');
+  assert.equal(FT.progress.TREND_DAYS, 21);
+  assert.equal(m.days.length, 21);
+  assert.deepEqual([m.from, m.verdict], [166, 'steady']);
+});
+
 test('the bootstrap interval is the same each time it is computed', () => {
   const history = daily('commonPairMs', [170, 180, 168, 178, 172, 176, 170]);
   assert.deepEqual(measure(history, 'commonPairMs').trend, measure(history, 'commonPairMs').trend);

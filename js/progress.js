@@ -146,9 +146,12 @@
   // seeded so the page shows the same interval each time.
   // Design choice: a verdict needs TREND_MIN_DAYS days; improving only when
   // the whole interval lies on the good side, worse only when it lies on the
-  // bad side, otherwise steady.
-  var TREND_MIN_DAYS = 5, TREND_CONFIDENCE = 0.95, WEEK = 7;
-  function trend(name, better, days) {
+  // bad side, otherwise steady. It reads the latest TREND_DAYS days with a
+  // value (design choice: 21, three weeks of daily practice), so it says how
+  // things go lately, and the bootstrap stays quick.
+  var TREND_MIN_DAYS = 5, TREND_DAYS = 21, TREND_CONFIDENCE = 0.95, WEEK = 7;
+  function trend(name, better, allDays) {
+    var days = allDays.slice(-TREND_DAYS);
     var entry = { measure: name, better: better, days: days, trend: null, verdict: 'not-enough',
       from: days.length ? days[0].value : null, to: days.length ? days[days.length - 1].value : null };
     if (days.length < TREND_MIN_DAYS) return entry;
@@ -200,6 +203,6 @@
     return { keys: keys, land: land };
   }
 
-  FT.progress = { improving: improving, completeSets: completeSets, previousSet: previousSet, benchmarkStatus: benchmarkStatus, sumKeys: sumKeys, compare: compare, benchmarkResult: benchmarkResult, series: series,
+  FT.progress = { improving: improving, TREND_DAYS: TREND_DAYS, TREND_MIN_DAYS: TREND_MIN_DAYS, TREND_CONFIDENCE: TREND_CONFIDENCE, completeSets: completeSets, previousSet: previousSet, benchmarkStatus: benchmarkStatus, sumKeys: sumKeys, compare: compare, benchmarkResult: benchmarkResult, series: series,
     fluencyCheck: fluencyCheck, FLUENCY_MIN_COVERAGE: FLUENCY_MIN_COVERAGE };
 })(globalThis.FT);
