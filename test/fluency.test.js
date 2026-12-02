@@ -113,6 +113,10 @@ test('an exercise keeps its clean intervals summed per context in each populatio
   assert.deepEqual(plain(times), { within: { n: 3, byContext: { ab: 400, xyzb: 50 } }, initial: { n: 1, byContext: { 'a b': 400 } } });
 });
 
+test('the clean intervals are kept to 0.01 ms, the precision of stored times', () => {
+  assert.equal(FT.fluency.cleanTimes([timed(100.004), timed(0.003)]).within.byContext.ab, 100.01);
+});
+
 // A pace: the time of a keystroke at ratio 1, measured on what is left of
 // each clean interval once its context's ratio is taken out, so the spread
 // between contexts, which the prediction applies, is not counted twice.
