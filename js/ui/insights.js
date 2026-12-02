@@ -368,18 +368,17 @@
   }
   function renderHistory() {
     var history = app.trainer.history(), pc = progressCharts(history);
-    U.paint('<section class="stack">' + U.sectionHead('insights') + '</section>' + improvingSection(app.trainer.improving()) + pc.html +
+    U.paint('<section class="stack">' + U.sectionHead('insights') + '</section>' + improvingSection(FT.progress.improving(history, Date.now())) + pc.html +
       conditionsSection(app.trainer.conditions()) + '<section class="stack">' + effectSection(app.trainer.effect()) + '</section>' + logSection(history.slice().reverse()));
     pc.draw();
   }
-  // Am I improving? One sentence over the trends of the measures that do not
-  // move with the vocabulary level (FT.progress.improving), a line per
-  // measure, and the way to the causal comparison (Is training helping?).
-  function improvingSection(measures) {
-    var nudge = FT.fmt.benchmarkNudge(measures);
+  // Am I improving? One sentence over the measures (FT.progress.improving),
+  // a line per measure, and the way to the causal comparison (Is training helping?).
+  function improvingSection(report) {
+    var nudge = FT.fmt.benchmarkNudge(report.headline);
     var toEffect = '<button type="button" class="linkish" id="toeffect"' + U.action(openEffect) + '>Is training helping?</button>';
-    return '<section class="panel stack" id="improving"><h2>Am I improving?</h2><p class="answer">' + esc(FT.fmt.improvingHeadline(measures)) + '</p>' +
-      '<ul class="trendlines muted small">' + measures.map(function (m) { return '<li>' + esc(FT.fmt.improvingLine(m)) + '</li>'; }).join('') + '</ul>' +
+    return '<section class="panel stack" id="improving"><h2>Am I improving?</h2><p class="answer">' + esc(FT.fmt.improvingHeadline(report.headline)) + '</p>' +
+      '<ul class="trendlines muted small">' + report.measures.map(function (m) { return '<li>' + esc(FT.fmt.improvingLine(m)) + '</li>'; }).join('') + '</ul>' +
       (nudge ? '<p class="small" id="benchmarknudge">' + esc(nudge) + '</p>' : '') +
       '<p class="muted small">' + FT.fmt.trendsNotCauses(toEffect) + '</p>' +
       H.disclosure('About this measure', improvingMethod(), { id: 'improvingabout', className: 'about' }) + '</section>';
@@ -391,15 +390,22 @@
     summary.scrollIntoView({ block: 'nearest' });
   }
   function improvingMethod() {
-    var P = FT.progress;
-    return '<p class="muted">Each measure is taken once a day: common-pair time (as charted under More measures), the mean rated effort and the median speed of comparable relaxed practice, ' +
-      'the vocabulary in use as relaxed practice left it (not while you fix it by hand), and the median of the day’s complete benchmark sets. ' +
-      'A growing vocabulary brings in less common words, so relaxed speed alone would understate progress; these measures do not move with it.</p>' +
-      '<p class="muted">The change per week is the Theil–Sen slope (Theil 1950; Sen 1968) over the latest ' + P.TREND_DAYS + ' days with a value: the median of the slopes between every two days, so one unusual day cannot tilt it. ' +
-      'Its range is a ' + pct(P.TREND_CONFIDENCE, 0) + ' percentile bootstrap interval over days (Efron &amp; Tibshirani 1993). ' +
-      'Consecutive days are not independent, so the interval is approximate and may be too narrow: a good or a tiring spell carries over from one day to the next.</p>' +
-      '<p class="muted">Our own choices (design choices): a verdict needs ' + P.TREND_MIN_DAYS + ' days; improving only when the whole interval lies on the better side, worse only when it lies on the other, otherwise steady; ' +
-      'the latest ' + P.TREND_DAYS + ' days. These are trends, not causes: anything else that changed over the same days moves them too.</p>';
+    var P = FT.progress, weeks = function (days) { return days / 7 + ' weeks'; };
+    return '<p class="muted">Each measure is taken once a day over the last ' + weeks(P.WINDOW_DAYS) + ' up to today (the weekly benchmark over the last ' + weeks(P.BENCHMARK_WINDOW_DAYS) + '): ' +
+      'common-pair time (as charted under More measures), the mean rated effort and the median speed of the same rated relaxed practice (not while you fix the vocabulary by hand), ' +
+      'and the median of the day’s complete benchmark sets.</p>' +
+      '<p class="muted">Relaxed speed and effort depend on the words you are given, and a growing vocabulary brings in less common words. ' +
+      'Common-pair time is timed on the most common letter pairs only, and the benchmark always uses the same kind of common words, so they depend on it less, though the words around the pairs still change. ' +
+      'The vocabulary in use is the trainer’s own setting, a staircase that steps up or down with your accuracy, so it is described by its steps, not tested.</p>' +
+      '<p class="muted">The verdict comes from the Mann–Kendall trend test (Mann 1945; Kendall 1975), which ranks the days and so copes with ratings that often tie: ' +
+      'exact over every ordering of the days up to ' + FT.stats.EXACT_ORDERINGS_UP_TO + ' days (a permutation test, Pitman 1937), the normal approximation corrected for ties beyond. ' +
+      'The change per week is the Theil–Sen slope (Theil 1950; Sen 1968), the median of the slopes between every two days, so one unusual day cannot tilt it much. ' +
+      'Consecutive days are not independent (a good or a tiring spell carries over), so a verdict may be surer than it should be.</p>' +
+      '<p class="muted">Several measures are tested at once, so the headline says yes only for what still holds after Holm’s correction (Holm 1979); what one measure shows on its own is only a perhaps. ' +
+      'Speed is about the same only when Sen’s ' + pct(P.SAME_SPEED_CONFIDENCE, 0) + ' interval for its change lies within ' + P.SAME_SPEED_WPM + ' WPM a week either way (two one-sided tests, Schuirmann 1987).</p>' +
+      '<p class="muted">Our own choices (design choices): a verdict needs ' + P.TREND_MIN_DAYS + ' days in its window, and ' + pct(P.TAIL, 1) + ' or less in its direction; ' +
+      'the windows of ' + weeks(P.WINDOW_DAYS) + ' and ' + weeks(P.BENCHMARK_WINDOW_DAYS) + '; the margin of ' + P.SAME_SPEED_WPM + ' WPM a week. ' +
+      'These are trends, not causes: anything else that changed over the same days moves them too.</p>';
   }
   // How relaxed practice differs with and without each condition (measurement only).
   function conditionsSection(rows) {

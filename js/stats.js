@@ -345,7 +345,7 @@
     return tCdf((w.difference - d) / w.se, w.df);
   }
 
-  FT.stats = { bootstrapDifference: bootstrapDifference, theilSen: theilSen, senInterval: senInterval, mannKendall: mannKendall, holm: holm, bootstrapInterval: bootstrapInterval, welchDifference: welchDifference, welchAbove: welchAbove, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, betaDifferenceAbove: betaDifferenceAbove, normCdf: normCdf, vjTrim: vjTrim,
+  FT.stats = { bootstrapDifference: bootstrapDifference, theilSen: theilSen, senInterval: senInterval, mannKendall: mannKendall, EXACT_ORDERINGS_UP_TO: EXACT_ORDERINGS_UP_TO, holm: holm, bootstrapInterval: bootstrapInterval, welchDifference: welchDifference, welchAbove: welchAbove, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, betaDifferenceAbove: betaDifferenceAbove, normCdf: normCdf, vjTrim: vjTrim,
     vjCriterion: vjCriterion, recencyWeight: recencyWeight, meanSd: meanSd, median: median, mean: mean, meanLog: meanLog, logOf: logOf,
     posteriorFdrSet: posteriorFdrSet, posteriorFdrCutoff: posteriorFdrCutoff };
 })(globalThis.FT);

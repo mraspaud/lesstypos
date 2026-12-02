@@ -303,12 +303,12 @@ async function improvingHeadline() {
     await section.locator('h2', { hasText: 'Am I improving?' }).waitFor();
     assert.equal(await page.evaluate(() => document.querySelector('#improving').compareDocumentPosition(document.querySelector('.progress-grid')) & Node.DOCUMENT_POSITION_FOLLOWING), 4, 'before the charts');
     const expected = await page.evaluate(() => {
-      const measures = window.FT.progress.improving(window.FT.ui.app.trainer.history());
-      return { answer: window.FT.fmt.improvingHeadline(measures), lines: measures.map(window.FT.fmt.improvingLine) };
+      const report = window.FT.progress.improving(window.FT.ui.app.trainer.history(), Date.now());
+      return { answer: window.FT.fmt.improvingHeadline(report.headline), lines: report.measures.map(window.FT.fmt.improvingLine) };
     });
     assert.equal(await section.locator('.answer').textContent(), expected.answer);
     assert.deepEqual(await section.locator('li').allTextContents(), expected.lines);
-    assert.match(expected.lines[0], /^Common-pair time: \d+ → \d+ ms on 6 days, /);
+    assert.match(expected.lines[0], /^Common-pair time since .+: \d+ → \d+ ms on 6 days, /);
     assert.match(await section.locator('#benchmarknudge').textContent(), /^No benchmark yet: take one from Train \(3 × 1 min\)/);
     if (shots) await page.screenshot({ path: shots + '/improving.png', fullPage: true });
   });
@@ -324,7 +324,7 @@ async function improvingHeadline() {
     await page.getByRole('heading', { name: 'All exercises' }).waitFor();
   });
 
-  await step('About this measure says the interval is approximate, and these are trends, not causes', async () => {
+  await step('About this measure names the trend test and Holm’s correction, says days are not independent, and these are trends, not causes', async () => {
     await nav(page, 'insights/progress');
     const about = page.locator('#improvingabout');
     assert.equal(await about.evaluate((d) => d.open), false);
@@ -332,8 +332,9 @@ async function improvingHeadline() {
     await page.keyboard.press('Enter');
     const text = await about.textContent();
     assert.match(text, /Theil–Sen slope \(Theil 1950; Sen 1968\)/);
-    assert.match(text, /bootstrap interval over days \(Efron & Tibshirani 1993\)/);
-    assert.match(text, /consecutive days are not independent, so the interval is approximate/i);
+    assert.match(text, /Mann–Kendall trend test \(Mann 1945; Kendall 1975\)/);
+    assert.match(text, /Holm’s correction \(Holm 1979\)/);
+    assert.match(text, /consecutive days are not independent .*so a verdict may be surer than it should be/i);
     assert.match(text, /trends, not causes/);
     assert.match(text, /design choice/);
   });

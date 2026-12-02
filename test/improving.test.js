@@ -205,3 +205,78 @@ test('a vocabulary that went both up and down neither grew nor shrank', () => {
   const down = [step('hold', 220, 220), step('retreat', 220, 200)];
   assert.equal(headline(down.map((d, i) => relaxedOn(i + 1, { frontier: d.to, vocabularyDecision: d }))).vocabulary, 'shrank');
 });
+
+// ---------- the sentences (FT.fmt), plain and calm ----------
+const SINCE = new Date(2026, 0, 1).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+// A measure's entry as FT.progress.improving gives it, on n days from 1 Jan.
+function entry(name, verdict, { n = 6, from = 0, to = 0, perWeek = 0, windowDays = 21, speed, up, down } = {}) {
+  const days = Array.from({ length: n }, (_, i) => ({ day: '2026-01-0' + (i + 1), dayNumber: i, value: 0 }));
+  return Object.assign({ measure: name, verdict, days, since: n ? '2026-01-01' : null, from, to, perWeek: verdict === 'not-enough' ? null : perWeek, windowDays },
+    speed ? { speed } : {}, up != null ? { up, down } : {});
+}
+const line = (...args) => FT.fmt.improvingLine(entry(...args));
+
+test('a tested measure says since when, where it went, its change per week and its verdict', () => {
+  assert.equal(line('commonPairMs', 'improving', { from: 186.4, to: 160.2, perWeek: -14.4 }), `Common-pair time since ${SINCE}: 186 → 160 ms on 6 days, −14 ms a week: improving.`);
+  assert.equal(line('benchmark', 'no-clear-change', { from: 60, to: 61, perWeek: 0.84, windowDays: 56 }), `Benchmark since ${SINCE}: 60 → 61 WPM on 6 days, +0.8 WPM a week: no clear change.`);
+  assert.equal(line('commonPairMs', 'worse', { from: 160, to: 170, perWeek: 4 }), `Common-pair time since ${SINCE}: 160 → 170 ms on 6 days, +4 ms a week: worse.`);
+});
+
+test('relaxed effort is given with relaxed speed beside it', () => {
+  const speed = entry('speed', 'no-clear-change', { from: 54.4, to: 57.6, perWeek: 1.6 });
+  assert.equal(line('effort', 'improving', { from: 3.33, to: 2, perWeek: -1.33, speed }),
+    `Relaxed effort since ${SINCE}: 3.3 → 2.0 on 6 days, −1.3 a week: improving; relaxed speed 54 → 58 WPM, +1.6 WPM a week: no clear change.`);
+});
+
+test('a measure without a verdict says how many days it has in its window', () => {
+  assert.equal(line('commonPairMs', 'not-enough', { n: 3 }), 'Common-pair time: 3 days in the last 3 weeks; a verdict needs 5.');
+  assert.equal(line('benchmark', 'not-enough', { n: 0, windowDays: 56 }), 'Benchmark: none in the last 8 weeks.');
+});
+
+test('the vocabulary in use is described by its steps, without a verdict', () => {
+  assert.equal(line('vocabulary', undefined, { from: 220, to: 266, up: 2, down: 0 }), `Vocabulary in use since ${SINCE}: 220 → 266 words, 2 steps up, none down.`);
+  assert.equal(line('vocabulary', undefined, { from: 266, to: 242, up: 0, down: 1 }), `Vocabulary in use since ${SINCE}: 266 → 242 words, no step up, 1 step down.`);
+  assert.equal(line('vocabulary', undefined, { n: 0, up: 0, down: 0 }), 'Vocabulary in use: no relaxed practice in the last 3 weeks.');
+});
+
+const said = (o) => FT.fmt.improvingHeadline(Object.assign({ level: 'together', improving: [], worse: [], effortAtSameSpeed: false, vocabulary: null, speedAsVocabularyGrows: null, benchmarkTaken: true }, o));
+test('the headline says yes, in part or not lately with what all the tests show together', () => {
+  assert.equal(said({ improving: ['commonPairMs', 'effort'], effortAtSameSpeed: true }),
+    'Yes, in what can be measured: common letter pairs are faster and typing feels easier at about the same speed.');
+  assert.equal(said({ improving: ['commonPairMs'], worse: ['benchmark'] }), 'In part: common letter pairs are faster, but your benchmark is slower.');
+  assert.equal(said({ worse: ['effort', 'speed'] }), 'Not lately: typing feels harder and relaxed typing is slower.');
+});
+
+test('what one test shows alone is only a perhaps', () => {
+  assert.equal(said({ level: 'alone', improving: ['speed'] }), 'Perhaps: relaxed typing is faster, though not clearly once all the measures are weighed together.');
+});
+
+test('without a change, or without enough days, the headline says so', () => {
+  assert.equal(said({ level: 'none' }), 'No clear change yet in what can be measured.');
+  assert.equal(said({ level: 'not-enough' }), 'Not enough data yet: a verdict needs 5 days of practice in the last 3 weeks.');
+});
+
+test('the vocabulary is said as it moved, with the speed beside it where that is credible', () => {
+  assert.equal(said({ level: 'none', vocabulary: 'grew', speedAsVocabularyGrows: 'same' }), 'No clear change yet in what can be measured. You use more words, at about the same speed.');
+  assert.equal(said({ improving: ['commonPairMs'], vocabulary: 'grew', speedAsVocabularyGrows: 'lower' }),
+    'Yes, in what can be measured: common letter pairs are faster. You use more words, at a lower speed.');
+  assert.equal(said({ level: 'none', vocabulary: 'grew' }), 'No clear change yet in what can be measured. You use more words.');
+  assert.equal(said({ level: 'none', vocabulary: 'shrank' }), 'No clear change yet in what can be measured. You use fewer words.');
+});
+
+test('a nudge to take a benchmark only until the first complete set', () => {
+  assert.equal(FT.fmt.benchmarkNudge({ benchmarkTaken: false }), 'No benchmark yet: take one from Train (3 × 1 min) for a yardstick that does not move with the vocabulary.');
+  assert.equal(FT.fmt.benchmarkNudge({ benchmarkTaken: true }), '');
+  const twoSets = report([...benchmarkSet('a', 1, [60, 61, 62]), ...benchmarkSet('b', 8, [61, 62, 63])]);
+  assert.equal(FT.fmt.benchmarkNudge(twoSets.headline), '');                                  // 2 days, no verdict yet
+});
+
+test('the trends are not causes: the causal comparison is one link away', () => {
+  assert.equal(FT.fmt.trendsNotCauses('<button>Is training helping?</button>'),
+    'These are trends, not causes. For what training itself does, see <button>Is training helping?</button>');
+});
+
+test('an improving history reads as yes', () => {
+  const history = days(7, (i) => ({ commonPairMs: falling(i) }));
+  assert.equal(FT.fmt.improvingHeadline(report(history).headline), 'Yes, in what can be measured: common letter pairs are faster.');
+});

@@ -189,65 +189,67 @@
       improving: 'common letter pairs are faster', worse: 'common letter pairs are slower' },
     effort: { name: 'Relaxed effort', unit: '', digits: 1, changeDigits: 1, improving: 'typing feels easier', worse: 'typing feels harder' },
     speed: { name: 'relaxed speed', unit: ' WPM', digits: 0, changeDigits: 1, improving: 'relaxed typing is faster', worse: 'relaxed typing is slower' },
-    vocabulary: { name: 'Vocabulary in use', unit: ' words', digits: 0, changeDigits: 0, improving: 'you use more words', worse: 'you use fewer words' },
-    benchmark: { name: 'Benchmark', unit: ' WPM', digits: 0, changeDigits: 1, none: 'no complete set yet',
-      improving: 'your benchmark is faster', worse: 'your benchmark is slower' },
+    vocabulary: { name: 'Vocabulary in use', unit: ' words', digits: 0 },
+    benchmark: { name: 'Benchmark', unit: ' WPM', digits: 0, changeDigits: 1, improving: 'your benchmark is faster', worse: 'your benchmark is slower' },
   };
+  var VERDICTS = { improving: 'improving', worse: 'worse', 'no-clear-change': 'no clear change' };
   function signed(x, digits) {
     var shown = Math.abs(x).toFixed(digits);
     return +shown === 0 ? shown : (x > 0 ? '+' : '−') + shown;
   }
-  function fromTo(m, how) { return fix(m.from, how.digits) + ' → ' + fix(m.to, how.digits) + how.unit; }
-  function trendPhrase(m, how) {
-    if (!m.trend) return m.days.length ? m.days.length + ' of ' + FT.progress.TREND_MIN_DAYS + ' days so far' : how.none || 'no days yet';
-    var change = function (x) { return signed(x, how.changeDigits); };
-    return fromTo(m, how) + ' on ' + m.days.length + ' days, ' + change(m.trend.perWeek) + how.unit + ' a week (' + change(m.trend.low) + ' to ' + change(m.trend.high) + '): ' + m.verdict;
+  // A local day ('2026-11-12') as "12 Nov".
+  function shortDay(key) {
+    var ymd = key.split('-').map(Number);
+    return new Date(ymd[0], ymd[1] - 1, ymd[2]).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   }
-  // One measure's line: where it went, its change per week with its
-  // interval, and its verdict; relaxed effort with relaxed speed beside it.
+  function weeks(days) { return days / 7 + ' weeks'; }
+  function fromTo(m, how) { return fix(m.from, how.digits) + ' → ' + fix(m.to, how.digits) + how.unit; }
+  function change(m, how) { return signed(m.perWeek, how.changeDigits) + how.unit + ' a week: ' + VERDICTS[m.verdict]; }
+  function since(m) { return ' since ' + shortDay(m.since); }
+  // One measure's line: since when, where it went, its change per week and
+  // its verdict; relaxed effort with relaxed speed beside it; the
+  // vocabulary with its steps up and down.
   function improvingLine(m) {
-    var how = TREND_MEASURES[m.measure], speed = TREND_MEASURES.speed;
-    var beside = m.speed && m.speed.trend ? '; ' + speed.name + ' ' + fromTo(m.speed, speed) + ', ' + m.speed.verdict : '';
-    return how.name + ': ' + trendPhrase(m, how) + beside + '.';
+    var how = TREND_MEASURES[m.measure];
+    if (m.measure === 'vocabulary') return how.name + (m.days.length ? since(m) + ': ' + fromTo(m, how) + ', ' + vocabularySteps(m) : ': no relaxed practice in the last ' + weeks(m.windowDays)) + '.';
+    if (m.verdict === 'not-enough') {
+      return how.name + ': ' + (m.days.length ? count(m.days.length, 'day', 'days') + ' in the last ' + weeks(m.windowDays) + '; a verdict needs ' + FT.progress.TREND_MIN_DAYS
+        : 'none in the last ' + weeks(m.windowDays)) + '.';
+    }
+    var speed = TREND_MEASURES.speed, beside = m.speed && m.speed.verdict !== 'not-enough' ? '; ' + speed.name + ' ' + fromTo(m.speed, speed) + ', ' + change(m.speed, speed) : '';
+    return how.name + since(m) + ': ' + fromTo(m, how) + ' on ' + m.days.length + ' days, ' + change(m, how) + beside + '.';
+  }
+  function vocabularySteps(m) {
+    if (!m.up && !m.down) return 'no step up or down';
+    return (m.up ? count(m.up, 'step', 'steps') : 'no step') + ' up, ' + (m.down ? count(m.down, 'step', 'steps') : 'none') + ' down';
   }
 
-  // The headline over all measures: what improved, then what got worse, each
-  // named only where its whole interval says so (its verdict). Relaxed speed
-  // goes with relaxed effort when typing feels easier, or with the vocabulary
-  // when that grows.
-  var EASIER_AT_SPEED = { steady: 'typing feels easier at about the same speed', improving: 'typing feels easier and faster' };
-  var SPEED_AS_VOCABULARY_GROWS = { steady: ' Speed itself is steady while the vocabulary grows.', worse: ' Speed is lower while the vocabulary grows.' };
-  function improvingHeadline(measures) {
-    var c = changes(byMeasure(measures));
-    if (c.improving.length && c.worse.length) return 'In part: ' + list(c.improving) + ', but ' + list(c.worse) + '.' + c.aside;
-    if (c.improving.length) return 'Yes, in what can be measured: ' + list(c.improving) + '.' + c.aside;
-    if (c.worse.length) return 'Not lately: ' + list(c.worse) + '.';
-    if (measures.some(function (m) { return m.trend; })) return 'No clear change yet in what can be measured.';
-    return 'Not enough data yet: a trend needs ' + FT.progress.TREND_MIN_DAYS + ' days of practice.';
-  }
-  function byMeasure(measures) {
-    var m = {};
-    measures.forEach(function (x) { m[x.measure] = x; });
-    return m;
-  }
-  // The phrases of what improved and of what got worse, and an aside on speed.
-  function changes(m) {
-    var speed = m.effort.speed.verdict, vocabularyGrows = m.vocabulary.verdict === 'improving';
-    var speedWithEffort = m.effort.verdict === 'improving' && !!EASIER_AT_SPEED[speed];
-    var said = { improving: [], worse: [] };
-    var say = function (name, verdict, phrase) { if (said[verdict]) said[verdict].push(phrase || TREND_MEASURES[name][verdict]); };
-    ['commonPairMs', 'effort', 'vocabulary', 'benchmark'].forEach(function (name) {
-      say(name, m[name].verdict, name === 'effort' && speedWithEffort ? EASIER_AT_SPEED[speed] : null);
-    });
-    if (!speedWithEffort && !(vocabularyGrows && SPEED_AS_VOCABULARY_GROWS[speed])) say('speed', speed);
-    return { improving: said.improving, worse: said.worse, aside: vocabularyGrows ? SPEED_AS_VOCABULARY_GROWS[speed] || '' : '' };
+  // The headline (FT.progress.improving's headline, worded): what the tests
+  // show, and how the vocabulary moved.
+  var EASIER_AT_SAME_SPEED = 'typing feels easier at about the same speed';
+  var VOCABULARY = { grew: ' You use more words', shrank: ' You use fewer words' };
+  var SPEED_AS_VOCABULARY_GROWS = { same: ', at about the same speed', lower: ', at a lower speed' };
+  function improvingHeadline(h) {
+    var phrase = function (verdict) {
+      return function (name) { return name === 'effort' && verdict === 'improving' && h.effortAtSameSpeed ? EASIER_AT_SAME_SPEED : TREND_MEASURES[name][verdict]; };
+    };
+    var better = list(h.improving.map(phrase('improving'))), worse = list(h.worse.map(phrase('worse')));
+    var changes = better + (better && worse ? ', but ' : '') + worse;
+    var lead = {
+      together: !worse ? 'Yes, in what can be measured: ' + changes + '.' : !better ? 'Not lately: ' + changes + '.' : 'In part: ' + changes + '.',
+      alone: 'Perhaps: ' + changes + ', though not clearly once all the measures are weighed together.',
+      none: 'No clear change yet in what can be measured.',
+      'not-enough': 'Not enough data yet: a verdict needs ' + FT.progress.TREND_MIN_DAYS + ' days of practice in the last ' + weeks(FT.progress.WINDOW_DAYS) + '.',
+    }[h.level];
+    var vocabulary = h.vocabulary ? VOCABULARY[h.vocabulary] + (SPEED_AS_VOCABULARY_GROWS[h.speedAsVocabularyGrows] || '') + '.' : '';
+    return lead + vocabulary;
   }
   // The way from the trends to the causal comparison (link: its markup, a
   // question that ends the sentence).
   function trendsNotCauses(link) { return 'These are trends, not causes. For what training itself does, see ' + link; }
-  // Without a complete benchmark set: a nudge to take one ('' with one).
-  function benchmarkNudge(measures) {
-    return byMeasure(measures).benchmark.days.length ? '' : 'No benchmark yet: take one from Train (' + FT.exercises.BENCHMARK_TRIALS + ' × ' +
+  // Until the first complete benchmark set: a nudge to take one ('' after).
+  function benchmarkNudge(h) {
+    return h.benchmarkTaken ? '' : 'No benchmark yet: take one from Train (' + FT.exercises.BENCHMARK_TRIALS + ' × ' +
       FT.exercises.BENCHMARK_MINUTES + ' min) for a yardstick that does not move with the vocabulary.';
   }
 

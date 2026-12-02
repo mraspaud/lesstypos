@@ -271,6 +271,6 @@
     return { keys: keys, land: land };
   }
 
-  FT.progress = { improving: improving, TREND_MIN_DAYS: TREND_MIN_DAYS, TAIL: TAIL, FAMILY_ALPHA: FAMILY_ALPHA, WINDOW_DAYS: WINDOW_DAYS, BENCHMARK_WINDOW_DAYS: BENCHMARK_WINDOW_DAYS, SAME_SPEED_WPM: SAME_SPEED_WPM, completeSets: completeSets, previousSet: previousSet, benchmarkStatus: benchmarkStatus, sumKeys: sumKeys, compare: compare, benchmarkResult: benchmarkResult, series: series,
+  FT.progress = { improving: improving, TREND_MIN_DAYS: TREND_MIN_DAYS, TAIL: TAIL, FAMILY_ALPHA: FAMILY_ALPHA, WINDOW_DAYS: WINDOW_DAYS, BENCHMARK_WINDOW_DAYS: BENCHMARK_WINDOW_DAYS, SAME_SPEED_WPM: SAME_SPEED_WPM, SAME_SPEED_CONFIDENCE: SAME_SPEED_CONFIDENCE, completeSets: completeSets, previousSet: previousSet, benchmarkStatus: benchmarkStatus, sumKeys: sumKeys, compare: compare, benchmarkResult: benchmarkResult, series: series,
     fluencyCheck: fluencyCheck, FLUENCY_MIN_COVERAGE: FLUENCY_MIN_COVERAGE };
 })(globalThis.FT);
