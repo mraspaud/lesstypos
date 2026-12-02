@@ -33,6 +33,13 @@ test('common-pair time going up and down is steady: its interval holds no change
   assert.ok(m.trend.low < 0 && m.trend.high > 0, JSON.stringify(m.trend));
 });
 
+test('an interval that reaches no change is steady, even with the estimate on the good side', () => {
+  const m = measure(daily('effort', [3, 3, 3, 2, 2, 2]), 'effort');   // ratings tie often, so many resampled slopes are 0
+  assert.ok(m.trend.perWeek < 0);
+  assert.equal(m.trend.high, 0);
+  assert.equal(m.verdict, 'steady');
+});
+
 test('fewer than 5 days are not enough data for a trend', () => {
   const m = measure(daily('commonPairMs', [180, 170, 160, 150]), 'commonPairMs');
   assert.equal(m.verdict, 'not-enough');
