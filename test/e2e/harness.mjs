@@ -153,6 +153,8 @@ export async function typeNextWord(page, delay = 8) {
 }
 export const typedCount = (page) => page.evaluate(() => document.querySelectorAll('.w .l.ok, .w .l.bad').length);
 
+// After an exercise ends, page keys are ignored until the typing stops (FT.input.keysInFlight).
+export const keysSettled = (page) => page.waitForFunction(() => { const a = window.FT.ui.app; return !window.FT.input.keysInFlight(a.typingEndedAt, a.lastKeyInFlightAt, Date.now()); });
 // After the timer or the text ends an exercise, keys are ignored for a moment.
 export const effortReady = (page) => page.waitForFunction(() => Date.now() >= (window.FT.ui.app.effortGuardUntil || 0));
 export const effortQuestion = (page) => page.getByText(EFFORT_QUESTION);

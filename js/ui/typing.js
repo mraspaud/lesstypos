@@ -448,9 +448,9 @@
       var typed = { type: type, startedAt: startedAt, endedAt: Date.now(), words: st.words.filter(function (w) { return w.committed; }), keys: keys,
         firstKeyAt: firstKeyAt, pauses: pauses, opts: opts, text: ex.text || null, rounds: burst ? burst.rounds : null,
         textFinished: exhausted && st.wordIndex >= st.words.length };
-      app.typingEndedAt = Date.now(); // keys still in flight must not trigger page shortcuts
       // ended by the timer or the text (not by an explicit save): keys still in
-      // flight must not answer the effort question either
+      // flight must not trigger page shortcuts or answer the effort question
+      app.typingEndedAt = paused ? 0 : Date.now();
       app.effortGuardUntil = paused ? 0 : Date.now() + EFFORT_GUARD_MS;
       stop();
       var info = U.recordExercise(typed);

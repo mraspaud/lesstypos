@@ -49,5 +49,14 @@
       el.removeEventListener('compositionend', onCompositionEnd);
     };
   }
-  FT.input = { attach: attach };
+  // Keys still in flight when an exercise ends act on nothing: for at least
+  // IN_FLIGHT_MS after the end, and until the typist has paused for
+  // IN_FLIGHT_PAUSE_MS (both design choices). lastKeyAt: the last key seen in
+  // flight, so each one extends the window; endedAt 0: nothing in flight.
+  var IN_FLIGHT_MS = 1500, IN_FLIGHT_PAUSE_MS = 1000;
+  function keysInFlight(endedAt, lastKeyAt, now) {
+    if (!endedAt) return false;
+    return now - endedAt < IN_FLIGHT_MS || (lastKeyAt >= endedAt && now - lastKeyAt < IN_FLIGHT_PAUSE_MS);
+  }
+  FT.input = { attach: attach, keysInFlight: keysInFlight };
 })(globalThis.FT);

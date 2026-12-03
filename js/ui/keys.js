@@ -117,28 +117,32 @@
     }
   }
 
-  // Letters typed past the end of an exercise must not act as shortcuts.
-  var IN_FLIGHT_MS = 1500;
-  function typedJustNow() { return Date.now() - (app.typingEndedAt || 0) < IN_FLIGHT_MS; }
+  // Keys typed past the end of an exercise act on nothing, Escape and Enter
+  // included (FT.input.keysInFlight); each one keeps them in flight longer.
+  function keyInFlight() {
+    var now = Date.now();
+    if (!FT.input.keysInFlight(app.typingEndedAt, app.lastKeyInFlightAt, now)) return false;
+    app.lastKeyInFlightAt = now;
+    return true;
+  }
   function onGlobalKey(e) {
     if (e.defaultPrevented) return;
     var screen = U.activeScreen();
     if (screen.spec.onKey) { screen.spec.onKey(e); return; }
     var tag = (e.target && e.target.tagName) || '';
-    if (/INPUT|TEXTAREA|SELECT/.test(tag)) { fieldKey(e); return; }
+    if (/INPUT|TEXTAREA|SELECT/.test(tag)) { fieldKey(e); return; }   // a field the user put the focus in takes its keys
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (keyInFlight()) { e.preventDefault(); return; }
     if (document.getElementById('keyhelp')) {
       if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); closeKeyHelp(); return; }
     } else if (e.key === '?') { e.preventDefault(); keyHelp(); return; }
-    if ((e.key === 'j' || e.key === 'ArrowDown') && !typedJustNow() && moveRow(1)) { e.preventDefault(); return; }
-    if ((e.key === 'k' || e.key === 'ArrowUp') && !typedJustNow() && moveRow(-1)) { e.preventDefault(); return; }
+    if ((e.key === 'j' || e.key === 'ArrowDown') && moveRow(1)) { e.preventDefault(); return; }
+    if ((e.key === 'k' || e.key === 'ArrowUp') && moveRow(-1)) { e.preventDefault(); return; }
     if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && moveTab(e.key === 'ArrowRight' ? 1 : -1)) { e.preventDefault(); return; }
     var s = screen.shortcuts[e.key];
     if (s && !(e.key === 'Enter' && /^(BUTTON|A|SUMMARY)$/.test(tag))) { // a focused control handles its own Enter
-      if (e.key.length === 1 && typedJustNow()) return;
       e.preventDefault(); U.perform(s.act); return;
     }
-    if (typedJustNow()) return;
     if ((e.key === '[' || e.key === ']') && U.stepSection(e.key === ']' ? 1 : -1)) { e.preventDefault(); return; }
     if (U.navigateByKey(e.key)) e.preventDefault();
   }
