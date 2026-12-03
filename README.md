@@ -39,7 +39,7 @@ npm run e2e       # end-to-end in Chromium via Playwright, against file://index.
 node tools/bundle.mjs dist/lesstypos.html   # optional single-file build
 ```
 
-The site on GitHub Pages deploys from `.github/workflows/pages.yml` on each push to `main` (or by hand, from the Actions tab) once the unit tests pass, and serves only the app's files: `index.html`, `css/`, `js/`, `data/` and the licence. For it to deploy, the repository's Settings → Pages → Source must be set to "GitHub Actions".
+The site on GitHub Pages is served from the `main` branch as it is, so every push to `main` is live within a minute or two. The "Tests" workflow runs the unit tests on each push; a red ✗ on a commit means they failed.
 
 The browser code is plain classic scripts that share a `window.FT` namespace: the domain logic in `js/*.js` (testable in Node), and the views in `js/ui/*.js`, which register on `FT.ui`. ES modules and `fetch()` are avoided, so `index.html` also works when opened from local disk. The tests load the same scripts, in `index.html` order, into a `vm` context.
 
