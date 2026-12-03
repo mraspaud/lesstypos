@@ -156,5 +156,24 @@ export default async function bursts() {
     } finally { await realTimings(page); }
   });
 
+  // Last: it moves the page's clock on a day.
+  await step('a set whose trial 2 runs after midnight resumes on that day', async () => {
+    await saveSettings(page, { benchmarkRun: null });
+    await testTimings(page, { benchmarkMinutes: 0.05 });
+    try {
+      await nav(page, 'home');
+      await openMore(page);
+      await page.getByRole('button', { name: /Benchmark/ }).click();
+      await typeTrialUntil(page, 'Trial 1 of 3 done');
+      await page.clock.fastForward('24:00:00');
+      await keysSettled(page);
+      await page.keyboard.press('Enter');
+      await typeTrialUntil(page, 'Trial 2 of 3 done');
+      await keysSettled(page);
+      await page.keyboard.press('Escape');
+      await page.locator('#bench', { hasText: 'Resume benchmark: trial 3 of 3' }).waitFor({ state: 'attached', timeout: 3000 });
+    } finally { await realTimings(page); }
+  });
+
   await closePage(page);
 }

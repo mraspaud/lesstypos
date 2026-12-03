@@ -86,9 +86,9 @@
     return { last: last, days: days, due: !last || days >= DUE_DAYS };
   }
   // A benchmark set begun and not finished: { set, trial (the next one),
-  // day (local day number it was begun) }, kept so leaving between trials
-  // does not lose it. Design choice: it resumes on that day only; a set from
-  // an earlier day is dropped, as an incomplete set counts for nothing anyway.
+  // day (local day number of its last trial) }, kept so leaving between
+  // trials does not lose it. Design choice: it resumes on that day only; a set
+  // from an earlier day is dropped, as an incomplete set counts for nothing anyway.
   function cleanBenchmarkRun(run) {
     if (!run || typeof run !== 'object' || typeof run.set !== 'string' || !run.set) return null;
     var trial = Number(run.trial), day = run.day == null ? NaN : Number(run.day);

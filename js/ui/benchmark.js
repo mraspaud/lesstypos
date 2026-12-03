@@ -19,11 +19,12 @@
   function benchmarkBegun() { return FT.progress.resumeBenchmark(app.settings.benchmarkRun, U.today()); }
   // Continues the set begun today, or begins a new one.
   function startBenchmark() {
-    app.bench = Object.assign({}, benchmarkBegun() || { set: 'set-' + Date.now().toString(36), trial: 1, day: U.today() });
+    app.bench = Object.assign({}, benchmarkBegun() || { set: 'set-' + Date.now().toString(36), trial: 1 });
     startTrial();
   }
-  // Kept with the settings, so leaving between trials does not lose the set.
-  function saveBench() { app.settings.benchmarkRun = app.bench ? Object.assign({}, app.bench) : null; return U.saveSettings(); }
+  // Kept with the settings, so leaving between trials does not lose the set;
+  // it resumes on the day of its last trial (even past midnight).
+  function saveBench() { app.settings.benchmarkRun = app.bench ? { set: app.bench.set, trial: app.bench.trial, day: U.today() } : null; return U.saveSettings(); }
   function startTrial() { U.startExercise('benchmark', { minutes: U.testing.benchmarkMinutes || FT.exercises.BENCHMARK_MINUTES, bench: true }); }
   // After each trial: rest, then the next one; after the last, the result.
   function viewBenchStep(summary) {
