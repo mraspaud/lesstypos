@@ -89,6 +89,25 @@ export default async function bursts() {
     } finally { await realTimings(page); }
   });
 
+  await step('a trial saved from the pause is a deliberate end: Enter at once starts the next trial', async () => {
+    await saveSettings(page, { benchmarkRun: null });
+    await testTimings(page, { benchmarkMinutes: 0.5 });
+    try {
+      await nav(page, 'home');
+      await openMore(page);
+      await page.getByRole('button', { name: /Benchmark/ }).click();
+      await page.locator('.w').first().waitFor();
+      await typeWords(page, 12);
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: /Finish and save/ }).waitFor();
+      await page.keyboard.press('Enter');
+      await page.getByText('Trial 1 of 3 done').waitFor();
+      await page.keyboard.press('Enter');
+      await page.locator('#window').waitFor({ timeout: 1000 });
+      await discard(page);
+    } finally { await realTimings(page); }
+  });
+
   await step('a set left after trial 1 is resumed from Home, also after a reload, and ends complete under one set id', async () => {
     await saveSettings(page, { benchmarkRun: null });
     await testTimings(page, { benchmarkMinutes: 0.08 });
