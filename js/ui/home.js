@@ -29,14 +29,16 @@
       chapterstart: chapterStart && { label: esc(chapterStart.label), detail: esc(chapterStart.detail), act: chapterStart.act },
       again: { label: 'Daily training again', detail: total, key: 'a', act: trainAgain },
       start: { label: 'Relaxed practice only', detail: esc(String(app.settings.durationMin)) + ' min', key: 'r', act: function () { U.startExercise('relaxed'); } },
-      bench: { label: benchmarkLabel(), detail: FT.exercises.BENCHMARK_TRIALS + ' × ' + FT.exercises.BENCHMARK_MINUTES + ' min · ' + U.benchmarkDue(h), key: 'b', act: U.startBenchmark },
+      bench: benchmarkWay(h),
       one: first && { label: 'Practise ' + seq(first.key), detail: '3 min', key: 'f', act: function () { U.startExercise('targeted', { pinned: [first.key], minutes: 3 }); } },
       restart: { label: 'Start today\'s training over', detail: total, act: trainAgain },
     };
   }
-  function benchmarkLabel() {
-    var begun = U.benchmarkBegun();
-    return begun ? 'Resume benchmark: trial ' + begun.trial + ' of ' + FT.exercises.BENCHMARK_TRIALS : 'Benchmark';
+  // The set begun today with the trials left of it, or a new set and when the last one was.
+  function benchmarkWay(h) {
+    var begun = U.benchmarkBegun(), trials = FT.exercises.BENCHMARK_TRIALS, each = ' × ' + FT.exercises.BENCHMARK_MINUTES + ' min';
+    if (begun) return { label: 'Resume benchmark: trial ' + begun.trial + ' of ' + trials, detail: (trials - begun.trial + 1) + each + ' left', key: 'b', act: U.startBenchmark };
+    return { label: 'Benchmark', detail: trials + each + ' · ' + U.benchmarkDue(h), key: 'b', act: U.startBenchmark };
   }
   // One way as a row of a list: its key, its name, a muted detail.
   function wayRow(id, way) {

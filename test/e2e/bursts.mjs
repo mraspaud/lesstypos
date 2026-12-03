@@ -117,7 +117,7 @@ export default async function bursts() {
       await reload(page);
       await testTimings(page, { benchmarkMinutes: 0.08 });
       await nav(page, 'home');
-      assert.match(await page.locator('#bench').textContent(), /Resume benchmark: trial 2 of 3/);
+      assert.match(await page.locator('#bench').textContent(), /Resume benchmark: trial 2 of 3\s*2 × 1 min left$/);
       assert.ok((await visibleControls(page)).includes('bench'), 'offered beside the training, not under More');
       await page.keyboard.press('b');
       await typeTrialUntil(page, 'Trial 2 of 3 done');
