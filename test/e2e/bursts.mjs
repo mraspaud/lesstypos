@@ -129,12 +129,7 @@ export default async function bursts() {
       await openMore(page);
       await page.getByRole('button', { name: /Benchmark/ }).click();
       for (let trial = 1; trial <= 3; trial++) {
-        await page.locator('.w').first().waitFor();
-        const done = page.getByText(trial < 3 ? /Trial \d of 3 done/ : 'Benchmark result');
-        const t0 = Date.now();
-        while (!(await done.isVisible()) && Date.now() - t0 < 30000) {
-          if (!(await typeNextWord(page))) await done.waitFor();
-        }
+        await typeTrialUntil(page, trial < 3 ? /Trial \d of 3 done/ : 'Benchmark result');
         if (trial < 3) { await keysSettled(page); await page.keyboard.press('Enter'); }
       }
       await page.getByText('Benchmark result').waitFor();
