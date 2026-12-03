@@ -62,6 +62,16 @@ test('a saved run is cleaned like a definition, and refused when its place is ou
   }
 });
 
+test('a benchmark set begun keeps its id, next trial and day; anything else drops it', () => {
+  const begun = { set: 'set-mk2', trial: 2, day: 7 };
+  assert.deepEqual(clean({ benchmarkRun: Object.assign({ extra: '<b>' }, begun) }).benchmarkRun, begun);
+  assert.deepEqual(clean({ benchmarkRun: Object.assign({}, begun, { trial: '3', day: '8' }) }).benchmarkRun, { set: 'set-mk2', trial: 3, day: 8 });
+  for (const broken of ['x', 7, { set: '' }, { set: 5 }, { trial: 0 }, { trial: 4 }, { trial: 2.5 }, { day: 'x' }, { day: null }]) {
+    const run = typeof broken === 'object' ? Object.assign({}, begun, broken) : broken;
+    assert.equal(clean({ benchmarkRun: run }).benchmarkRun, null, JSON.stringify(broken));
+  }
+});
+
 test('a step’s weekdays are kept as distinct local weekdays in order; none, all seven or anything else means every day', () => {
   const daysOf = (days) => clean({ programme: { steps: [{ type: 'bursts', minutes: 3, enabled: true, days }] } }).programme.steps[0].days;
   assert.deepEqual(daysOf([4, 1, 4]), [1, 4]);

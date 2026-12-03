@@ -1,7 +1,7 @@
 // Speed bursts (rounds and rests) and the benchmark (three timed trials).
 import assert from 'node:assert/strict';
 import { step, freshPage, closePage, shots, nav, startExercise, typeWords, typeNextWord, effortQuestion, effortReady, testTimings,
-  realTimings, discard, openMore, current, keysSettled } from './harness.mjs';
+  realTimings, discard, openMore, current, keysSettled, reload, saveSettings, visibleControls, history } from './harness.mjs';
 
 const resting = (page) => page.locator('#timer').evaluate((el) => /Rest/.test(el.textContent));
 const typedOk = (page) => page.evaluate(() => document.querySelectorAll('.w .ok').length);
@@ -11,6 +11,15 @@ async function typeOnFor(page, ms, keys) {
   for (let i = 0; Date.now() - t0 < ms; i++) { await page.keyboard.press(keys[i % keys.length]); await page.waitForTimeout(80); }
 }
 const TYPING_STOPPED_MS = 1200;   // longer than the pause that ends keys in flight
+// Types a benchmark trial until done (a text or a pattern) is on view.
+async function typeTrialUntil(page, done) {
+  const shown = page.getByText(done);
+  await page.locator('.w').first().waitFor();
+  const t0 = Date.now();
+  while (!(await shown.isVisible()) && Date.now() - t0 < 30000) {
+    if (!(await typeNextWord(page))) await shown.waitFor();
+  }
+}
 
 export default async function bursts() {
   const page = await freshPage();
@@ -77,6 +86,39 @@ export default async function bursts() {
       await page.locator('#window').waitFor();
       assert.match(await page.locator('.ex-head .name').textContent(), /Benchmark/);
       await discard(page);
+    } finally { await realTimings(page); }
+  });
+
+  await step('a set left after trial 1 is resumed from Home, also after a reload, and ends complete under one set id', async () => {
+    await saveSettings(page, { benchmarkRun: null });
+    await testTimings(page, { benchmarkMinutes: 0.08 });
+    try {
+      const before = (await history(page)).length;
+      await nav(page, 'home');
+      await openMore(page);
+      await page.getByRole('button', { name: /Benchmark/ }).click();
+      await typeTrialUntil(page, 'Trial 1 of 3 done');
+      await keysSettled(page);
+      await page.keyboard.press('Escape');
+      await page.locator('#bench', { hasText: 'Resume benchmark: trial 2 of 3' }).waitFor({ state: 'attached' });
+      await reload(page);
+      await testTimings(page, { benchmarkMinutes: 0.08 });
+      await nav(page, 'home');
+      assert.match(await page.locator('#bench').textContent(), /Resume benchmark: trial 2 of 3/);
+      assert.ok((await visibleControls(page)).includes('bench'), 'offered beside the training, not under More');
+      await page.keyboard.press('b');
+      await typeTrialUntil(page, 'Trial 2 of 3 done');
+      await keysSettled(page);
+      await page.keyboard.press('Enter');
+      await typeTrialUntil(page, 'Benchmark result');
+      await page.getByText('WPM (median of 3 trials)').waitFor();
+      const trials = (await history(page)).slice(before).filter((h) => h.type === 'benchmark');
+      assert.equal(trials.length, 3);
+      assert.equal(new Set(trials.map((h) => h.benchmarkSet)).size, 1);
+      assert.equal(await page.evaluate(() => window.FT.ui.app.settings.benchmarkRun), null);
+      await keysSettled(page);
+      await page.keyboard.press('Enter');
+      assert.doesNotMatch(await page.locator('#bench').textContent(), /Resume/);
     } finally { await realTimings(page); }
   });
 

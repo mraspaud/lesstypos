@@ -91,6 +91,13 @@ test('the previous benchmark is the last complete set before this one', () => {
   assert.equal(FT.progress.previousSet(h, 'c').set, 'a');
 });
 
+test('a benchmark set begun resumes on the day it was begun only', () => {
+  const begun = { set: 'set-a', trial: 2, day: 7 };
+  assert.deepEqual(plain(FT.progress.resumeBenchmark(begun, 7)), begun);
+  assert.equal(FT.progress.resumeBenchmark(begun, 8), null);
+  assert.equal(FT.progress.resumeBenchmark(null, 7), null);
+});
+
 test('common-pair timing comes from relaxed practice only, weighted by intervals', () => {
   const h = [
     { type: 'relaxed', startedAt: D(10), words: 200, commonPairMs: 100, commonPairIntervals: 200 },

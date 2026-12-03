@@ -15,10 +15,15 @@
     var ago = s.days === 0 ? 'today' : s.days === 1 ? 'yesterday' : s.days + ' days ago';
     return s.due ? 'due (last ' + ago + ')' : 'last ' + ago;
   }
+  // The set begun today and not finished (FT.progress.resumeBenchmark), or null.
+  function benchmarkBegun() { return FT.progress.resumeBenchmark(app.settings.benchmarkRun, U.today()); }
+  // Continues the set begun today, or begins a new one.
   function startBenchmark() {
-    app.bench = { set: 'set-' + Date.now().toString(36), trial: 1 };
+    app.bench = Object.assign({}, benchmarkBegun() || { set: 'set-' + Date.now().toString(36), trial: 1, day: U.today() });
     startTrial();
   }
+  // Kept with the settings, so leaving between trials does not lose the set.
+  function saveBench() { app.settings.benchmarkRun = app.bench ? Object.assign({}, app.bench) : null; return U.saveSettings(); }
   function startTrial() { U.startExercise('benchmark', { minutes: U.testing.benchmarkMinutes || FT.exercises.BENCHMARK_MINUTES, bench: true }); }
   // After each trial: rest, then the next one; after the last, the result.
   function viewBenchStep(summary) {
@@ -31,12 +36,14 @@
         '<div class="row">' + U.keyButton({ label: 'Next trial', key: 'Enter', id: 'nexttrial', kind: 'primary', onClick: startTrial }) + '</div></section>');
     } });
     b.trial++;
+    saveBench();
   }
   function doneButton() { return '<div class="row">' + U.keyButton({ label: 'Done', key: 'Enter', id: 'home', kind: 'primary', onClick: goHome }) + '</div>'; }
   function viewBenchResult(set) {
     var h = app.trainer.history(), r = FT.progress.benchmarkResult(h, set);
     var prev = FT.progress.previousSet(h, set);
     app.bench = null;
+    saveBench();
     U.screen('summary', { keys: HOME_KEYS, render: function () {
       if (!r || r.trials < TRIALS) {
         U.paint('<section class="stack"><h1>Benchmark incomplete</h1><p>Only ' + (r ? r.trials : 0) + ' of ' + TRIALS +
@@ -53,5 +60,5 @@
     } });
   }
 
-  Object.assign(U, { benchmarkDue: benchmarkDue, startBenchmark: startBenchmark, viewBenchStep: viewBenchStep });
+  Object.assign(U, { benchmarkDue: benchmarkDue, benchmarkBegun: benchmarkBegun, startBenchmark: startBenchmark, viewBenchStep: viewBenchStep });
 })(globalThis.FT);

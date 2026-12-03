@@ -85,6 +85,17 @@
     var days = last ? FT.days.between(last.startedAt, now) : null;
     return { last: last, days: days, due: !last || days >= DUE_DAYS };
   }
+  // A benchmark set begun and not finished: { set, trial (the next one),
+  // day (local day number it was begun) }, kept so leaving between trials
+  // does not lose it. Design choice: it resumes on that day only; a set from
+  // an earlier day is dropped, as an incomplete set counts for nothing anyway.
+  function cleanBenchmarkRun(run) {
+    if (!run || typeof run !== 'object' || typeof run.set !== 'string' || !run.set) return null;
+    var trial = Number(run.trial), day = run.day == null ? NaN : Number(run.day);
+    if (!Number.isInteger(trial) || trial < 1 || trial > SET_SIZE || !Number.isInteger(day)) return null;
+    return { set: run.set, trial: trial, day: day };
+  }
+  function resumeBenchmark(run, day) { return run && run.day === day ? run : null; }
   // The experimental fluency index (FT.fluency) is shown only where at least
   // FLUENCY_MIN_COVERAGE of the reference was timed from contexts of two
   // characters or more (design choice: half).
@@ -271,6 +282,6 @@
     return { keys: keys, land: land };
   }
 
-  FT.progress = { improving: improving, TREND_MIN_DAYS: TREND_MIN_DAYS, TAIL: TAIL, FAMILY_ALPHA: FAMILY_ALPHA, WINDOW_DAYS: WINDOW_DAYS, BENCHMARK_WINDOW_DAYS: BENCHMARK_WINDOW_DAYS, SAME_SPEED_WPM: SAME_SPEED_WPM, SAME_SPEED_CONFIDENCE: SAME_SPEED_CONFIDENCE, completeSets: completeSets, previousSet: previousSet, benchmarkStatus: benchmarkStatus, sumKeys: sumKeys, compare: compare, benchmarkResult: benchmarkResult, series: series,
+  FT.progress = { improving: improving, TREND_MIN_DAYS: TREND_MIN_DAYS, TAIL: TAIL, FAMILY_ALPHA: FAMILY_ALPHA, WINDOW_DAYS: WINDOW_DAYS, BENCHMARK_WINDOW_DAYS: BENCHMARK_WINDOW_DAYS, SAME_SPEED_WPM: SAME_SPEED_WPM, SAME_SPEED_CONFIDENCE: SAME_SPEED_CONFIDENCE, completeSets: completeSets, previousSet: previousSet, benchmarkStatus: benchmarkStatus, cleanBenchmarkRun: cleanBenchmarkRun, resumeBenchmark: resumeBenchmark, sumKeys: sumKeys, compare: compare, benchmarkResult: benchmarkResult, series: series,
     fluencyCheck: fluencyCheck, FLUENCY_MIN_COVERAGE: FLUENCY_MIN_COVERAGE };
 })(globalThis.FT);

@@ -5,7 +5,7 @@
   var DEFAULTS = {
     durationMin: 5, errorMode: 'continue', errorStyle: 'clear', macros: [], autoMacros: false,
     layoutText: '', fontSize: 1.6, theme: 'system', showTimer: true,
-    accents: true, programme: null, programmeRun: null, currentText: null, showInstructions: true,
+    accents: true, programme: null, programmeRun: null, benchmarkRun: null, currentText: null, showInstructions: true,
     handledSuggestions: [], lighterDay: null,
   };
   var DURATIONS = [1, 2, 3, 5, 7, 10];
@@ -31,6 +31,7 @@
       accents: flag('accents', s.accents),
       programme: FT.programme.clean(s.programme),
       programmeRun: FT.programme.cleanRun(s.programmeRun),
+      benchmarkRun: FT.progress.cleanBenchmarkRun(s.benchmarkRun),
       currentText: typeof s.currentText === 'string' ? s.currentText : null,
       showInstructions: flag('showInstructions', s.showInstructions),
       handledSuggestions: FT.suggestions.cleanRecords(s.handledSuggestions),

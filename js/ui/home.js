@@ -29,10 +29,14 @@
       chapterstart: chapterStart && { label: esc(chapterStart.label), detail: esc(chapterStart.detail), act: chapterStart.act },
       again: { label: 'Daily training again', detail: total, key: 'a', act: trainAgain },
       start: { label: 'Relaxed practice only', detail: esc(String(app.settings.durationMin)) + ' min', key: 'r', act: function () { U.startExercise('relaxed'); } },
-      bench: { label: 'Benchmark', detail: FT.exercises.BENCHMARK_TRIALS + ' × ' + FT.exercises.BENCHMARK_MINUTES + ' min · ' + U.benchmarkDue(h), key: 'b', act: U.startBenchmark },
+      bench: { label: benchmarkLabel(), detail: FT.exercises.BENCHMARK_TRIALS + ' × ' + FT.exercises.BENCHMARK_MINUTES + ' min · ' + U.benchmarkDue(h), key: 'b', act: U.startBenchmark },
       one: first && { label: 'Practise ' + seq(first.key), detail: '3 min', key: 'f', act: function () { U.startExercise('targeted', { pinned: [first.key], minutes: 3 }); } },
       restart: { label: 'Start today\'s training over', detail: total, act: trainAgain },
     };
+  }
+  function benchmarkLabel() {
+    var begun = U.benchmarkBegun();
+    return begun ? 'Resume benchmark: trial ' + begun.trial + ' of ' + FT.exercises.BENCHMARK_TRIALS : 'Benchmark';
   }
   // One way as a row of a list: its key, its name, a muted detail.
   function wayRow(id, way) {
@@ -66,7 +70,7 @@
     var switchedOn = def.steps.some(function (x) { return x.enabled; }), restDay = switchedOn && !steps.length;
     var layout = FT.programme.homeLayout({ steps: switchedOn, restDay: restDay, trainedToday: FT.history.trainedOn(h, U.today()), resumable: !!run,
       reading: !!reading, chapterStart: !!(reading && reading.chapterStart), target: !!first,
-      benchmarkDue: !!bench.last && bench.due });   // design choice: a first benchmark is offered under More, not pressed on a new profile
+      benchmarkDue: (!!bench.last && bench.due) || !!U.benchmarkBegun() });   // design choice: a first benchmark is offered under More, not pressed on a new profile; a set begun today is offered beside the training
     var main = primaryAction(layout.primary, run, def, steps, reading), ways = otherWays(def, reading, first, h);
     if (layout.primary === 'read') U.shortcut({ key: 'c', label: main.label, act: main.act });
     var html = '<section class="home-start"><h1 class="sr-only">Train</h1>' +
