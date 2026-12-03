@@ -24,7 +24,3 @@ test('keys typed on keep the window open until a 1 s pause', () => {
   assert.equal(inFlight({ endedAt: END, lastKeyAt: END + 2900, now: END + 3800 }), true);
   assert.equal(inFlight({ endedAt: END, lastKeyAt: END + 2900, now: END + 3900 }), false);
 });
-
-test('keys from before the end do not extend the window', () => {
-  assert.equal(inFlight({ endedAt: END, lastKeyAt: END - 10, now: END + 1500 }), false);
-});

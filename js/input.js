@@ -56,7 +56,7 @@
   var IN_FLIGHT_MS = 1500, IN_FLIGHT_PAUSE_MS = 1000;
   function keysInFlight(endedAt, lastKeyAt, now) {
     if (!endedAt) return false;
-    return now - endedAt < IN_FLIGHT_MS || (lastKeyAt >= endedAt && now - lastKeyAt < IN_FLIGHT_PAUSE_MS);
+    return now - endedAt < IN_FLIGHT_MS || now - lastKeyAt < IN_FLIGHT_PAUSE_MS;
   }
   FT.input = { attach: attach, keysInFlight: keysInFlight };
 })(globalThis.FT);
