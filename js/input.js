@@ -61,5 +61,9 @@
     if (!endedAt) return false;
     return within(IN_FLIGHT_MS, now - endedAt) || within(IN_FLIGHT_PAUSE_MS, now - lastKeyAt);
   }
-  FT.input = { attach: attach, keysInFlight: keysInFlight };
+  // Typing keys (a character, space, Backspace) extend the window; Enter,
+  // Escape, Tab and the rest are ignored in it but do not extend it, so
+  // pressing one again and again still gets through.
+  function extendsFlight(key) { return key.length === 1 || key === 'Backspace'; }
+  FT.input = { attach: attach, keysInFlight: keysInFlight, extendsFlight: extendsFlight };
 })(globalThis.FT);

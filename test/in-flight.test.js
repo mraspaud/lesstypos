@@ -29,3 +29,8 @@ test('a clock stepped back before the end or the last key leaves nothing in flig
   assert.equal(inFlight({ endedAt: END, lastKeyAt: END, now: END - 3600e3 }), false);
   assert.equal(inFlight({ endedAt: END, lastKeyAt: END + 5000, now: END + 4000 }), false);
 });
+
+test('only typing keys keep the window open: characters, space and Backspace, not Enter, Escape, Tab or modifiers', () => {
+  for (const key of ['a', 'P', ' ', '.', 'é', 'Backspace']) assert.equal(FT.input.extendsFlight(key), true, key);
+  for (const key of ['Enter', 'Escape', 'Tab', 'Shift', 'Control', 'ArrowDown']) assert.equal(FT.input.extendsFlight(key), false, key);
+});

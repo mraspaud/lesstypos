@@ -118,11 +118,11 @@
   }
 
   // Keys typed past the end of an exercise act on nothing, Escape and Enter
-  // included (FT.input.keysInFlight); each one keeps them in flight longer.
-  function keyInFlight() {
+  // included (FT.input.keysInFlight); each typing key keeps them in flight longer.
+  function keyInFlight(e) {
     var now = Date.now();
     if (!FT.input.keysInFlight(app.typingEndedAt, app.lastKeyInFlightAt, now)) return false;
-    app.lastKeyInFlightAt = now;
+    if (FT.input.extendsFlight(e.key)) app.lastKeyInFlightAt = now;
     return true;
   }
   function onGlobalKey(e) {
@@ -132,7 +132,7 @@
     var tag = (e.target && e.target.tagName) || '';
     if (/INPUT|TEXTAREA|SELECT/.test(tag)) { fieldKey(e); return; }   // a field the user put the focus in takes its keys
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (keyInFlight()) { e.preventDefault(); return; }
+    if (keyInFlight(e)) { e.preventDefault(); return; }
     if (document.getElementById('keyhelp')) {
       if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); closeKeyHelp(); return; }
     } else if (e.key === '?') { e.preventDefault(); keyHelp(); return; }
