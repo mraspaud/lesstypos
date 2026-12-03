@@ -1,16 +1,10 @@
 // Speed bursts (rounds and rests) and the benchmark (three timed trials).
 import assert from 'node:assert/strict';
 import { step, freshPage, closePage, shots, nav, startExercise, typeWords, typeNextWord, effortQuestion, effortReady, testTimings,
-  realTimings, discard, openMore, current, keysSettled, reload, saveSettings, visibleControls, history } from './harness.mjs';
+  realTimings, discard, openMore, current, keysSettled, typeOnFor, TYPING_STOPPED_MS, reload, saveSettings, visibleControls, history } from './harness.mjs';
 
 const resting = (page) => page.locator('#timer').evaluate((el) => /Rest/.test(el.textContent));
 const typedOk = (page) => page.evaluate(() => document.querySelectorAll('.w .ok').length);
-// Presses these keys in turn, one every 80 ms, for ms.
-async function typeOnFor(page, ms, keys) {
-  const t0 = Date.now();
-  for (let i = 0; Date.now() - t0 < ms; i++) { await page.keyboard.press(keys[i % keys.length]); await page.waitForTimeout(80); }
-}
-const TYPING_STOPPED_MS = 1200;   // longer than the pause that ends keys in flight
 // Types a benchmark trial until done (a text or a pattern) is on view.
 async function typeTrialUntil(page, done) {
   const shown = page.getByText(done);

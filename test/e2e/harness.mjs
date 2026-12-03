@@ -155,6 +155,12 @@ export const typedCount = (page) => page.evaluate(() => document.querySelectorAl
 
 // After an exercise ends, page keys are ignored until the typing stops (FT.input.keysInFlight).
 export const keysSettled = (page) => page.waitForFunction(() => { const a = window.FT.ui.app; return !window.FT.input.keysInFlight(a.typingEndedAt, a.lastKeyInFlightAt, Date.now()); });
+// Presses these keys in turn, one every 80 ms, for ms: typing on past an exercise's end.
+export async function typeOnFor(page, ms, keys) {
+  const t0 = Date.now();
+  for (let i = 0; Date.now() - t0 < ms; i++) { await page.keyboard.press(keys[i % keys.length]); await page.waitForTimeout(80); }
+}
+export const TYPING_STOPPED_MS = 1200;   // longer than the pause that ends keys in flight
 // After the timer or the text ends an exercise, keys are ignored for a moment.
 export const effortReady = (page) => page.waitForFunction(() => Date.now() >= (window.FT.ui.app.effortGuardUntil || 0));
 export const effortQuestion = (page) => page.getByText(EFFORT_QUESTION);
