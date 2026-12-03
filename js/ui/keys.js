@@ -147,5 +147,5 @@
     if (U.navigateByKey(e.key)) e.preventDefault();
   }
 
-  Object.assign(U, { shortcut: shortcut, keyButton: keyButton, legendKey: legendKey, button: button, onSecondPress: onSecondPress, goHome: goHome, HOME_KEYS: HOME_KEYS, closeKeyHelp: closeKeyHelp, onGlobalKey: onGlobalKey });
+  Object.assign(U, { shortcut: shortcut, keyButton: keyButton, legendKey: legendKey, button: button, onSecondPress: onSecondPress, goHome: goHome, HOME_KEYS: HOME_KEYS, closeKeyHelp: closeKeyHelp, keyInFlight: keyInFlight, onGlobalKey: onGlobalKey });
 })(globalThis.FT);

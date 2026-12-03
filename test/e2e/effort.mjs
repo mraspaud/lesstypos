@@ -2,7 +2,7 @@
 // conditions of the sitting.
 import assert from 'node:assert/strict';
 import { step, freshPage, closePage, nav, reload, startExercise, typeWords, finishWithEffort, effortQuestion, effortReady, history,
-  historyLength, practise, seedExercises, discard, untilResolved } from './harness.mjs';
+  historyLength, practise, seedExercises, discard, untilResolved, typeOnFor, TYPING_STOPPED_MS } from './harness.mjs';
 
 const lastEffort = (page) => page.evaluate(() => window.FT.ui.app.trainer.history().slice(-1)[0].effort);
 const storedTags = (page) => page.evaluate(async () => (await window.FT.ui.app.store.getSession(window.FT.ui.app.trainer.history().at(-1).id)).tags);
@@ -36,6 +36,19 @@ export default async function effort() {
     await page.keyboard.press('2');
     await page.waitForFunction((n) => window.FT.ui.app.trainer.history().length > n, before);
     assert.equal(await lastEffort(page), 2);
+  });
+
+  await step('keys typed on past the timer, digits, 0, Enter and Esc included, neither rate nor skip until the typing stops', async () => {
+    await startExercise(page, 'relaxed', { minutes: 0.05 });
+    while (!(await effortQuestion(page).isVisible())) await page.keyboard.type('the ', { delay: 20 });
+    const before = await historyLength(page);
+    await typeOnFor(page, 2500, ['t', '3', 'Enter', 'h', '0', 'Escape', 'e', '5']);
+    assert.ok(await effortQuestion(page).isVisible());
+    assert.equal(await historyLength(page), before);
+    await page.waitForTimeout(TYPING_STOPPED_MS);
+    await page.keyboard.press('4');
+    await page.waitForFunction((n) => window.FT.ui.app.trainer.history().length > n, before);
+    assert.equal(await lastEffort(page), 4);
   });
 
   await step('the effort question shows the scale first, then its keys, then why it is asked', async () => {

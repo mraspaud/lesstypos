@@ -77,7 +77,7 @@
       if (showSummary) viewSummary(summary, info);
     }
     function onKey(e) {
-      if (Date.now() < (app.effortGuardUntil || 0)) { e.preventDefault(); return; } // still in flight from typing
+      if (U.keyInFlight(e)) { e.preventDefault(); return; }
       if (/^[1-5]$/.test(e.key)) { e.preventDefault(); pick(+e.key, true); }
       else if (e.key === 'Enter' && e.target && e.target.closest && e.target.closest('[data-effort]')) {
         e.preventDefault();

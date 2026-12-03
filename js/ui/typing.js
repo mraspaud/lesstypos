@@ -9,7 +9,6 @@
   var WORDS_SHOWN = 120, WORDS_ADDED = 100;   // the DOM holds a window of the exercise's words
   var WORDS_LEFT_BEFORE_MORE = 60;            // more words are added when fewer are left
   var TICK_MS = 200, TAB_AGAIN_MS = 3000;
-  var EFFORT_GUARD_MS = 1000;                 // keys ignored by the effort question once the timer ends
   var PACE_SCALE = 1.5;                       // the pace bar runs to 1.5 × the target
   var SPACE_MARK = '␣';
   var START_HINT = 'Start typing when ready. <kbd>Esc</kbd> pauses, <kbd>Tab</kbd> restarts.';
@@ -451,7 +450,6 @@
       // ended by the timer or the text (not by an explicit save): keys still in
       // flight must not trigger page shortcuts or answer the effort question
       app.typingEndedAt = paused ? 0 : Date.now();
-      app.effortGuardUntil = paused ? 0 : Date.now() + EFFORT_GUARD_MS;
       stop();
       var info = U.recordExercise(typed);
       if (!info) { tooShort(); return; }
