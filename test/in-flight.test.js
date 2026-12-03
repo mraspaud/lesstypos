@@ -24,3 +24,8 @@ test('keys typed on keep the window open until a 1 s pause', () => {
   assert.equal(inFlight({ endedAt: END, lastKeyAt: END + 2900, now: END + 3800 }), true);
   assert.equal(inFlight({ endedAt: END, lastKeyAt: END + 2900, now: END + 3900 }), false);
 });
+
+test('a clock stepped back before the end or the last key leaves nothing in flight', () => {
+  assert.equal(inFlight({ endedAt: END, lastKeyAt: END, now: END - 3600e3 }), false);
+  assert.equal(inFlight({ endedAt: END, lastKeyAt: END + 5000, now: END + 4000 }), false);
+});

@@ -52,11 +52,14 @@
   // Keys still in flight when an exercise ends act on nothing: for at least
   // IN_FLIGHT_MS after the end, and until the typist has paused for
   // IN_FLIGHT_PAUSE_MS (both design choices). lastKeyAt: the last key seen in
-  // flight, so each one extends the window; endedAt 0: nothing in flight.
+  // flight, so each one extends the window; endedAt 0: nothing in flight. A
+  // clock stepped back (now before endedAt or lastKeyAt) settles the window
+  // rather than holding every key until it catches up.
   var IN_FLIGHT_MS = 1500, IN_FLIGHT_PAUSE_MS = 1000;
+  function within(ms, since) { return since >= 0 && since < ms; }
   function keysInFlight(endedAt, lastKeyAt, now) {
     if (!endedAt) return false;
-    return now - endedAt < IN_FLIGHT_MS || now - lastKeyAt < IN_FLIGHT_PAUSE_MS;
+    return within(IN_FLIGHT_MS, now - endedAt) || within(IN_FLIGHT_PAUSE_MS, now - lastKeyAt);
   }
   FT.input = { attach: attach, keysInFlight: keysInFlight };
 })(globalThis.FT);
