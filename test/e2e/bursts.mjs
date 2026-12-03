@@ -136,6 +136,7 @@ export default async function bursts() {
   });
 
   await step('a benchmark set runs three trials and shows the median', async () => {
+    await saveSettings(page, { benchmarkRun: null });
     await testTimings(page, { benchmarkMinutes: 0.08 });
     try {
       await nav(page, 'home');
@@ -154,6 +155,23 @@ export default async function bursts() {
       await page.keyboard.press('Enter');
       await page.locator('#bench', { hasText: /Benchmark/ }).waitFor({ state: 'attached' });
     } finally { await realTimings(page); }
+  });
+
+  await step('a text field clicked into just after a trial ends takes the keys typed in it', async () => {
+    await saveSettings(page, { benchmarkRun: null, macros: [] });
+    await testTimings(page, { benchmarkMinutes: 0.05 });
+    try {
+      await nav(page, 'home');
+      await openMore(page);
+      await page.getByRole('button', { name: /Benchmark/ }).click();
+      await typeTrialUntil(page, 'Trial 1 of 3 done');
+      await nav(page, 'settings/keyboard');
+      await page.locator('#macros').click();
+      assert.ok(await page.evaluate(() => { const a = window.FT.ui.app; return window.FT.input.keysInFlight(a.typingEndedAt, a.lastKeyInFlightAt, Date.now()); }), 'still in flight');
+      await page.keyboard.type('qu');
+      assert.equal(await page.locator('#macros').inputValue(), 'qu');
+      await nav(page, 'home');
+    } finally { await saveSettings(page, { macros: [] }); await realTimings(page); }
   });
 
   // Last: it moves the page's clock on a day.
