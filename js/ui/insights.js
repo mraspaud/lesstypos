@@ -6,7 +6,7 @@
   var esc = FT.fmt.esc, seq = FT.fmt.seq, pct = FT.fmt.pct, fix = FT.fmt.fix, H = FT.html;
 
   // ---------- sequences ----------
-  var seqTab = 'focus', seqSel = null, allOpen = false, moveOpen = false, seqFind = '';
+  var seqTab = 'focus', seqSel = null, allOpen = false, moveOpen = false, seqFind = '', seqSort = null;
   var seqTable = null;   // the sequences of the chosen group and their statistics, as last drawn
   var FOCUS_TOP = 8, TABLE_ROWS = 200;
   function viewSequences() { U.screen('insights/focus', { render: renderSequences }); }
@@ -61,28 +61,61 @@
     if (movesBox) movesBox.addEventListener('toggle', function (e) { moveOpen = e.target.open; });
     if (seqSel && all[seqSel]) showWhy(seqSel);
   }
-  // The rows of the chosen group that contain what was typed in the find field.
+  // The rows of the chosen group that contain what was typed in the find
+  // field, in the order chosen.
   function fillSequenceRows() {
-    var all = seqTable.all, ctxs = seqTable.ctxs;
-    var shown = seqTable.rows.filter(function (k) { return H.findMatches(k, seqFind); }).slice(0, TABLE_ROWS);
+    var columns = sequenceColumns(), sort = currentSort();
+    var found = seqTable.rows.filter(function (k) { return H.findMatches(k, seqFind); });
+    if (sort) found = H.sortRows(found, columnNamed(columns, sort.column).value, sort.descending);
+    var shown = found.slice(0, TABLE_ROWS);
     var html;
     if (!shown.length) {
       html = '<p class="panel">' + (seqFind ? 'No sequence in this group contains ' + seq(seqFind) + '.'
         : seqTab === 'focus' ? 'Nothing needs extra practice yet. Sequences appear here once the evidence shows they cost errors or time.' : 'No sequences in this group yet.') + '</p>';
     } else {
-      var head = ['Sequence', 'Status', 'Seen', 'Errors', 'Time vs shorter'].concat(app.layout ? ['Movement'] : [], ['Examples']);
+      var head = columns.map(function (col) {
+        if (!col.value) return col.label;
+        var sorted = sort && sort.column === col.id ? (sort.descending ? 'descending' : 'ascending') : null;
+        return { label: col.label, id: 'seqsort-' + col.id, sorted: sorted, attrs: U.action(function () { sortSequences(col); }) };
+      });
       html = H.table(head, shown.map(function (k) {
-        var c = all[k], st = ctxs[k].stage;
-        return H.row([H.cell('<button type="button" class="rowbtn" data-row>' + seq(k) + '</button>'),
-          H.cell((st ? FT.fmt.stagePill(st.name) : FT.fmt.statePill(c.state)) + (st && st.regressed ? ' <span class="muted">returned</span>' : '')),
-          H.cell(fix(c.n), 'num'),
-          H.cell(pct(c.errorRate) + ' <span class="muted">vs ' + pct(c.parentErrorRate) + '</span>', 'num'),
-          H.cell('×' + fix(c.latRel, 2), 'num')].concat(app.layout ? [H.cell(esc(movement(k)))] : [],
-          [H.cell(esc(ctxs[k].examples.slice(-3).reverse().join(', ')), 'ex')]),
+        return H.row(columns.map(function (col) { return col.cell(k); }),
           ' class="clickable' + (seqSel === k ? ' selected' : '') + '" data-key="' + esc(k) + '"' + U.action(selectSequence));
       }));
     }
     U.fill(document.getElementById('seqrows'), outsideLine() + html);
+  }
+  // The table's columns: id, heading, the value it sorts by (none: it does
+  // not sort), numeric (sorted largest first at first), and its cell.
+  function sequenceColumns() {
+    var all = seqTable.all, ctxs = seqTable.ctxs;
+    var stage = function (k) { return ctxs[k].stage; };
+    var columns = [
+      { id: 'sequence', label: 'Sequence', value: function (k) { return k; },
+        cell: function (k) { return H.cell('<button type="button" class="rowbtn" data-row>' + seq(k) + '</button>'); } },
+      { id: 'status', label: 'Status', value: function (k) { return stage(k) ? FT.fmt.stageLabel(stage(k).name) : FT.fmt.stateLabel(all[k].state); },
+        cell: function (k) { var st = stage(k); return H.cell((st ? FT.fmt.stagePill(st.name) : FT.fmt.statePill(all[k].state)) + (st && st.regressed ? ' <span class="muted">returned</span>' : '')); } },
+      { id: 'seen', label: 'Seen', numeric: true, value: function (k) { return all[k].n; },
+        cell: function (k) { return H.cell(fix(all[k].n), 'num'); } },
+      { id: 'errors', label: 'Errors', numeric: true, value: function (k) { return all[k].errorRate; },
+        cell: function (k) { return H.cell(pct(all[k].errorRate) + ' <span class="muted">vs ' + pct(all[k].parentErrorRate) + '</span>', 'num'); } },
+      { id: 'time', label: 'Time vs shorter', numeric: true, value: function (k) { return all[k].latRel; },
+        cell: function (k) { return H.cell('×' + fix(all[k].latRel, 2), 'num'); } },
+    ];
+    if (app.layout) columns.push({ id: 'movement', label: 'Movement', value: movement, cell: function (k) { return H.cell(esc(movement(k))); } });
+    columns.push({ id: 'examples', label: 'Examples', cell: function (k) { return H.cell(esc(ctxs[k].examples.slice(-3).reverse().join(', ')), 'ex'); } });
+    return columns;
+  }
+  function columnNamed(columns, id) { return columns.filter(function (col) { return col.id === id; })[0]; }
+  // The order of the table: the column chosen, else the group's own order
+  // (the order of training for the focus list, the most seen first otherwise).
+  function currentSort() { return seqSort || (seqTab === 'focus' ? null : { column: 'seen', descending: true }); }
+  // A column's heading sorts by it; pressed again, in reverse.
+  function sortSequences(col) {
+    var now = currentSort();
+    seqSort = { column: col.id, descending: now && now.column === col.id ? !now.descending : !!col.numeric };
+    fillSequenceRows();
+    document.getElementById('seqsort-' + col.id).focus();
   }
   // One line for the sequence typed in full when the chosen group leaves it
   // out: its state, and the way to its evidence.
@@ -99,7 +132,7 @@
   }
   // A click on a sequence (in the focus list, the table or the movements) explains it.
   function selectSequence(el) { seqSel = el.dataset.key; showWhy(seqSel, true); markSel(); }
-  function chooseTab(button) { seqTab = button.dataset.tab; U.redraw(); }
+  function chooseTab(button) { seqTab = button.dataset.tab; seqSort = null; U.redraw(); }
   // Letter pairs grouped by movement type on the declared layout (descriptive).
   var MOVEMENT = { alternate: 'alternation (other hand)', 'roll-in': 'inward roll', 'roll-out': 'outward roll',
     sfb: 'same finger', repeat: 'same key twice', 'full-scissor': 'full scissor', 'half-scissor': 'half scissor', lsb: 'lateral stretch' };

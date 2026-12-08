@@ -483,6 +483,10 @@ const rarestJudged = (page) => page.evaluate(() => {
   const judged = Object.keys(all).filter((k) => all[k].state !== 'insufficient' && all[k].state !== 'redundant');
   return { count: judged.length, key: judged.sort((a, b) => all[b].n - all[a].n).pop() };
 });
+const sortBy = (page, label) => page.locator('#allseq th .sorthead', { hasText: label }).click();
+// The heading the table is sorted by, and how: 'Seen descending'.
+const sortedColumn = (page) => page.locator('#allseq th[aria-sort]').evaluate((th) => th.querySelector('button').firstChild.textContent.trim() + ' ' + th.getAttribute('aria-sort'));
+const seenCounts = (page) => page.locator('#allseq tr[data-key] td:nth-child(3)').evaluateAll((tds) => tds.map((td) => Number(td.textContent)));
 
 // Finding and sorting in the All sequences table, with more sequences than it shows.
 async function sequenceTable() {
@@ -518,6 +522,37 @@ async function sequenceTable() {
     await page.keyboard.press('p');
     await page.locator('.w').first().waitFor();
     await page.keyboard.press('Escape');
+  });
+
+  await step('a column heading sorts the rows by it, again in reverse', async () => {
+    await nav(page, 'insights/focus');
+    await openAllSequences(page);
+    await page.locator('#seqfind').fill('');
+    assert.equal(await sortedColumn(page), 'Seen descending');
+    const seen = await seenCounts(page);
+    assert.deepEqual(seen, seen.slice().sort((a, b) => b - a));
+    await sortBy(page, 'Seen');
+    assert.equal(await sortedColumn(page), 'Seen ascending');
+    const rarest = await seenCounts(page);
+    assert.deepEqual(rarest, rarest.slice().sort((a, b) => a - b));
+    assert.ok(rarest[0] < seen[seen.length - 1], 'the rarest come first, past the 200 shown before');
+    await sortBy(page, 'Sequence');
+    assert.equal(await sortedColumn(page), 'Sequence ascending');
+    const first = (await tableKeys(page))[0];
+    await sortBy(page, 'Sequence');
+    assert.equal(await sortedColumn(page), 'Sequence descending');
+    assert.ok((await tableKeys(page))[0].localeCompare(first) > 0);
+  });
+
+  await step('the opened row and its evidence stay through a sort', async () => {
+    await page.locator('#seqfind').fill('th');
+    await page.locator('tr[data-key]').nth(1).click();
+    const opened = await page.locator('tr.selected').getAttribute('data-key');
+    for (let i = 0; i < 2; i++) {
+      await sortBy(page, 'Errors');
+      assert.equal(await page.locator('tr.selected').getAttribute('data-key'), opened);
+      assert.equal(await page.locator('#why h2 .seq').textContent(), opened.replace(/ /g, '␣'));
+    }
   });
 
   await closePage(page);
