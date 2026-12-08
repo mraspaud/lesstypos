@@ -264,10 +264,12 @@ function poisTyped({ reload = false } = {}) {
   let session = 0;
   return {
     m: FT.model.create(),
-    // One session on day: its [errors, times] of pois among ordinary typing.
-    type(day, [errors, times]) {
+    // One session on day: its [errors, times] of pois among ordinary typing,
+    // or among typing with `sloppy` errors on every key.
+    type(day, [errors, times], { sloppy } = {}) {
       session++;
-      this.m.ingest([...typed(ORDINARY, 300, ordinary, 900 + session), ...typed(POIS, errors, sOfPois(1), 950 + session),
+      const others = sloppy ? () => ({ p: sloppy }) : ordinary;
+      this.m.ingest([...typed(ORDINARY, 300, others, 900 + session), ...typed(POIS, errors, sOfPois(1), 950 + session),
         ...typed(POIS, times - errors, sOfPois(0), 990 + session)], { session, day });
       this.m.endSession({ session, day });
       if (reload) this.m = FT.model.fromJSON(JSON.parse(JSON.stringify(this.m.toJSON())));
@@ -350,4 +352,21 @@ test('a sequence with 15% errors every day stays in training over 40 days', () =
 
 test('a sequence 25% slower every day stays in training over 40 days', () => {
   for (const seed of [1, 2, 3]) assert.ok(stageChangesOver40Days(sOfPoisAlways({ log: Math.log(1.25) }), seed) <= 1, 'seed ' + seed);
+});
+
+// Functionality: one sloppy day is no deficit of one sequence. Recent
+// typing is judged against the parent's estimate, which weighs the parent's
+// keystrokes as the sequence's own (FT.judgement), so a day sloppy on every
+// key raises the parent's estimate too; a check fails only when the
+// sequence's own recent typing is suspected worse.
+const checkDue = () => poisTyped().typeDays([...POIS_EARLY, [0, 15], [0, 17], [0, 15]]);
+
+test('a check on a day sloppy on every key passes for a sequence as sloppy as the rest', () => {
+  const typist = checkDue();
+  assert.deepEqual(stageOf(typist), { name: 'consolidating', interval: 1, due: 10 });
+  assert.equal(typist.type(10, [6, 15], { sloppy: 0.4 }).name, 'consolidating');
+});
+
+test('a check on a day when the sequence alone is sloppy fails', () => {
+  assert.deepEqual(plain(checkDue().type(10, [6, 15])), { name: 'improving', regressed: true });
 });

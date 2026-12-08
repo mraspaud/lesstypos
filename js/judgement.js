@@ -154,6 +154,11 @@
   // typing (FT.evidence.recentTyping; null without enough of it), both
   // judged against the parent's estimate with the order's prior, as all
   // typing is (design choice). A late key's time is not judged.
+  // Limitation: the parent's estimate is that of all its typing, weighted
+  // as the context's own (parentEstimate), not of its typing on the recent
+  // days alone, so a day sloppy on every key counts against the context
+  // beyond what it raises that estimate; a day weighs heavily in it, which
+  // the hysteresis of the stages (FT.stages) leaves room for.
   function stagesView(state, cfg, agg, c, hypers) {
     var recent = E.recentTyping(state, c.key, cfg), hyper = hypers[c.order];
     var deficits = function (evidence, h) {
