@@ -509,6 +509,11 @@ const evidenceNeeded = (page, key) => page.evaluate((k) => {
   const t = window.FT.ui.app.trainer;
   return { has: (Math.floor(t.evaluate().all[k].n * 10) / 10).toFixed(1), needed: t.model.config.minN };
 }, key);
+// The statuses in the order of urgency the Status column sorts by.
+const STATUS_LABELS = ['more errors', 'slower', 'in training', 'improving', 'not yet confirmed', 'waiting its turn', 'consolidating', 'mastered',
+  'fine', 'same as shorter', 'too few yet'];
+// The place of each row's status in that order, down the table.
+const statusRanks = async (page) => (await page.locator('#allseq tr[data-key] td:nth-child(2) .pill').allTextContents()).map((label) => STATUS_LABELS.indexOf(label));
 const timesTyped = (page, keys) => page.evaluate((ks) => {
   const ctxs = window.FT.ui.app.trainer.model.state().contexts;
   return ks.map((k) => ctxs[k].buckets.reduce((n, b) => n + b.count, 0));
@@ -743,16 +748,28 @@ async function sequenceTable() {
   });
 
   await step('Status sorts by meaning, the most urgent first: more errors, slower, in training … fine, too few yet', async () => {
-    const order = await page.evaluate(() => {
-      const f = window.FT.fmt;
-      return [f.stateLabel('weak'), f.stateLabel('hesitant'), f.stageLabel('weak'), f.stageLabel('improving'), f.stateLabel('emerging'),
-        f.stageLabel('waiting'), f.stageLabel('consolidating'), f.stageLabel('mastered'), f.stateLabel('ok'), f.stateLabel('insufficient')];
-    });
     await sortBy(page, 'Status');
     assert.equal(await sortedColumn(page), 'Status ascending');
-    const ranks = (await page.locator('#allseq tr[data-key] td:nth-child(2) .pill').allTextContents()).map((label) => order.indexOf(label));
+    const ranks = await statusRanks(page);
     assert.ok(!ranks.includes(-1) && new Set(ranks).size >= 2, String(ranks));
     assert.deepEqual(ranks, ranks.slice().sort((a, b) => a - b));
+  });
+
+  await step('among the sequences found, same as shorter sorts after fine and before too few yet', async () => {
+    const text = await page.evaluate(() => {   // found with fine, same as shorter and too few yet, all shown
+      const all = window.FT.ui.app.trainer.evaluate().all, keys = Object.keys(all);
+      return keys.filter((s) => s.length <= 2 && !s.includes(' ')).find((s) => {
+        const states = keys.filter((k) => k !== s && k.includes(s)).map((k) => all[k].state);
+        return states.length < 200 && ['ok', 'redundant', 'insufficient'].every((st) => states.includes(st));
+      });
+    });
+    assert.ok(text);
+    await find(page, text);
+    while (await sortedColumn(page) !== 'Status ascending') await sortBy(page, 'Status');
+    const ranks = (await statusRanks(page)).slice(1);   // after the sequence found in full
+    assert.ok(ranks.includes(STATUS_LABELS.indexOf('same as shorter')), String(ranks));
+    assert.deepEqual(ranks, ranks.slice().sort((a, b) => a - b));
+    await find(page, '');
   });
 
   await step('finding nothing names what was typed, a space as ␣', async () => {

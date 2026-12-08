@@ -139,9 +139,11 @@
     return columns;
   }
   // Design choice: statuses in order of urgency, as the status column names
-  // them (a training stage, else the judgement): the most urgent first.
+  // them (a training stage, else the judgement): the most urgent first. Same
+  // as shorter comes after fine (it is judged, through its shorter sequence)
+  // and before too few yet (not judged at all).
   var STATUS_ORDER = ['state weak', 'state hesitant', 'stage weak', 'stage improving', 'state emerging', 'stage waiting',
-    'stage consolidating', 'stage mastered', 'state ok', 'state insufficient'];
+    'stage consolidating', 'stage mastered', 'state ok', 'state redundant', 'state insufficient'];
   function statusRank(stage, c) {
     var rank = STATUS_ORDER.indexOf(stage ? 'stage ' + stage.name : 'state ' + c.state);
     return rank < 0 ? STATUS_ORDER.length : rank;
