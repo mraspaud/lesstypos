@@ -16,6 +16,8 @@
     U.activeScreen().shortcuts[s.key] = { label: s.label, act: s.act };
     return '<kbd>' + esc(keyName(s.key)) + '</kbd>';
   }
+  // Takes back the shortcut of a button no longer shown (a part of the screen drawn anew without it).
+  function dropShortcut(key) { delete U.activeScreen().shortcuts[key]; }
   // A button that shows its key and does the same on a click as on the key.
   // label is markup; kind: 'primary' or 'danger'; key is optional.
   function keyButton(b) {
@@ -151,5 +153,5 @@
     if (U.navigateByKey(e.key)) e.preventDefault();
   }
 
-  Object.assign(U, { shortcut: shortcut, keyButton: keyButton, legendKey: legendKey, button: button, onSecondPress: onSecondPress, goHome: goHome, HOME_KEYS: HOME_KEYS, closeKeyHelp: closeKeyHelp, keyInFlight: keyInFlight, onGlobalKey: onGlobalKey });
+  Object.assign(U, { shortcut: shortcut, dropShortcut: dropShortcut, keyButton: keyButton, legendKey: legendKey, button: button, onSecondPress: onSecondPress, goHome: goHome, HOME_KEYS: HOME_KEYS, closeKeyHelp: closeKeyHelp, keyInFlight: keyInFlight, onGlobalKey: onGlobalKey });
 })(globalThis.FT);

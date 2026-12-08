@@ -254,11 +254,9 @@
       (nextCheck ? ', ' + nextCheck : '') + (why.stage.regressed ? ', returned after a failed check' : '')]);
     if (app.layout) { var movementType = movement(k); if (movementType) lines.push(['Movement', esc(movementType)]); }
     lines.push(['Seen in', esc(why.examples.join(', '))]);
-    var practise = function () { U.startExercise('targeted', { pinned: [k], minutes: 3 }); };
     el.className = 'panel stack';
     U.fill(el, '<h2>' + seq(k) + ': ' + esc(FT.fmt.stateLabel(why.state)) + (why.stage ? ', ' + esc(FT.fmt.stageLabel(why.stage.name)) : '') + '</h2><dl class="why">' +
-      lines.map(function (l) { return '<dt>' + l[0] + '</dt><dd>' + l[1] + '</dd>'; }).join('') + '</dl>' +
-      '<div class="row">' + U.keyButton({ label: 'Practise ' + seq(k) + ' for 3 minutes', key: 'p', id: 'practise', kind: 'primary', onClick: practise }) + '</div>');
+      lines.map(function (l) { return '<dt>' + l[0] + '</dt><dd>' + l[1] + '</dd>'; }).join('') + '</dl>' + practiseButton(k));
     var heading = el.querySelector('h2');
     heading.setAttribute('tabindex', '-1');
     if (focus) heading.focus();
@@ -269,6 +267,16 @@
     if (why.state === 'insufficient') return ': ' + timesTyped(occurrences(why.key)) + ' so far, not enough evidence yet to judge it.';
     if (why.redundant) return ': every occurrence also belongs to ' + parent + ', so it is judged there.';
     return why.explainedBy ? ': the difficulty is explained by ' + why.explainedBy.map(seq).join(', ') + '.' : '';
+  }
+
+  // Practice of a sequence needs words that contain it.
+  function practiseButton(k) {
+    if (!app.trainer.corpus.hasCarriers(k)) {
+      U.dropShortcut('p');   // a sequence opened before may have left it
+      return '<p class="muted">No word in the word list contains it, so it cannot be practised.</p>';
+    }
+    var practise = function () { U.startExercise('targeted', { pinned: [k], minutes: 3 }); };
+    return '<div class="row">' + U.keyButton({ label: 'Practise ' + seq(k) + ' for 3 minutes', key: 'p', id: 'practise', kind: 'primary', onClick: practise }) + '</div>';
   }
 
   // The local date of a day number (FT.days.number) from now.

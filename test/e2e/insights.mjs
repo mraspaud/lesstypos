@@ -527,6 +527,7 @@ async function sequenceTable() {
   const page = await freshPage();
   await seedExercises(page, { count: 4, words: 150, seed: 9, ago: 120 * 864e5 });   // long ago: weighs less than it counts
   await seedExercises(page, { count: 16, words: 150 });
+  await seedExercises(page, { targets: Array(10).fill({ word: 'qzq', source: 'frontier' }), seed: 11 });   // in no word of the list
 
   await step('Find a sequence keeps the rows that contain it, also one past the 200 shown', async () => {
     await nav(page, 'insights/focus');
@@ -611,6 +612,25 @@ async function sequenceTable() {
     await page.keyboard.press('Escape');
   });
 
+  await step('a sequence no word in the list contains says so, with no Practise button and no p', async () => {
+    await nav(page, 'insights/focus');
+    await openAllSequences(page);
+    const uncarried = await page.evaluate(() => {
+      const t = window.FT.ui.app.trainer;
+      return Object.keys(t.evaluate().all).find((k) => !k.includes(' ') && !t.corpus.hasCarriers(k));
+    });
+    assert.ok(uncarried);
+    await find(page, uncarried);
+    await page.locator('#seqfind').press('Enter');
+    assert.equal(await explained(page), uncarried);
+    assert.match(await page.locator('#why').textContent(), /No word in the word list contains it/);
+    assert.equal(await page.locator('#practise').count(), 0);
+    await page.keyboard.press('?');
+    assert.doesNotMatch(await page.locator('#keyhelp').textContent(), /Practise/);
+    await page.keyboard.press('Escape');
+    await find(page, '');
+  });
+
   await step('a sequence judged with its shorter one is found as a row, same as shorter', async () => {
     await nav(page, 'insights/focus');
     await openAllSequences(page);
@@ -686,8 +706,8 @@ async function sequenceTable() {
   });
 
   await step('finding nothing names what was typed, a space as ␣', async () => {
-    await find(page, 'zq_');
-    assert.equal(await page.locator('#seqcount').textContent(), NONE_FOUND('zq␣'));
+    await find(page, 'qx_');
+    assert.equal(await page.locator('#seqcount').textContent(), NONE_FOUND('qx␣'));
     assert.deepEqual(await tableKeys(page), []);
     assert.equal(await page.locator('#seqrows p').count(), 0);
     await find(page, '');
