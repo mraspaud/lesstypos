@@ -1,12 +1,13 @@
 {
-  "sha256": "bb25c40badff88c6662bd843a8ff393cbe3aeced3f54f5c755b381a6a169f52c",
+  "sha256": "3ef978f17d31d1d49b8d017f31864430da02d9e8c7d2021421c76799a0424140",
   "modelVersion": 33,
-  "exercises": 32,
-  "sequences": 4751,
+  "exercises": 41,
+  "sequences": 4226,
   "frontier": 200,
-  "burstTarget": 78.73958592807539,
+  "burstTarget": 81.74765373392412,
   "stages": {
-    "consolidating": 3,
-    "waiting": 1
+    "consolidating": 1,
+    "weak": 3,
+    "waiting": 2
   }
 }

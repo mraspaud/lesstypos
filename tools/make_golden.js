@@ -25,7 +25,7 @@ let wordsTyped = 0, swapAroundDue = null;
 // runs of the first SLIP_DAYS days, so it is confirmed, then typed cleanly
 // until its first consolidation check passes; FT.effect.waits does not draw
 // 'er', so it trains.
-const SLIPPED = 'er', SLIP_DAYS = 2, RUN_DAYS = 9;
+const SLIPPED = 'er', SLIP_DAYS = 2, RUN_DAYS = 12;
 
 // Types the words with a steady rhythm, the occasional slip, a corrected
 // swap, the th key as one input event and space sent late (instant key-up).
