@@ -750,6 +750,20 @@ async function sequenceTable() {
     await find(page, '');
   });
 
+  await step('Esc in a field closes the key list first, and leaves the field at the next press', async () => {
+    await nav(page, 'insights/focus');
+    await openAllSequences(page);
+    await page.locator('h1').focus();
+    await page.keyboard.press('?');
+    await page.locator('#keyhelp').waitFor();
+    await page.locator('#seqfind').focus();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#keyhelp').count(), 0);
+    assert.equal(await activeId(page), 'seqfind');
+    await page.keyboard.press('Escape');
+    assert.notEqual(await activeId(page), 'seqfind');
+  });
+
   await step('phone width: the find field and the sorting headings are at least 44 px tall, the headings 44 px wide', async () => {
     await page.setViewportSize(PHONE);
     try {
