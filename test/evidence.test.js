@@ -116,3 +116,48 @@ test('a session dated before the latest day joins the latest day, so its deficit
   assert.deepEqual(worseDaysOf(ingested(sessions([1, 2, 3, 4])), 'ca'), { errors: 2, latency: 0 });
   assert.deepEqual(worseDaysOf(ingested(sessions([1, 3, 2, 4])), 'ca'), { errors: 2, latency: 0 });
 });
+
+// n words "cat", its a slipped in the first `slipped`, every keystroke with
+// log ratio logRatio, among 3 clean "bat" at log ratio 0.
+const catsAmongBats = (n, { slipped = n, logRatio = 0 } = {}) => [
+  ...Array.from({ length: n }, (_, i) => ['cat', 'random', { errorsAt: i < slipped ? [1] : [], logRatio }]),
+  ...BAT_ONLY];
+// One session a day, the day after them closing the last.
+const onDays = (...days) => ingested([...days.map((words, i) => [i + 1, i + 1, words]), [days.length + 1, days.length + 1, BAT_ONLY]]);
+
+test('a day counts towards replication only with at least 3 occurrences of the sequence that day', () => {
+  assert.deepEqual(worseDaysOf(onDays(catsAmongBats(2), catsAmongBats(2)), 'ca'), { errors: 0, latency: 0 });
+  assert.deepEqual(worseDaysOf(onDays(catsAmongBats(3), catsAmongBats(3)), 'ca'), { errors: 2, latency: 0 });
+});
+
+test('a day counts towards replication in time only with at least 3 clean timed keystrokes of the sequence', () => {
+  const slow = (slipped) => catsAmongBats(3, { slipped, logRatio: 1 });
+  assert.equal(worseDaysOf(onDays(slow(0), slow(0)), 'ca').latency, 2);
+  assert.equal(worseDaysOf(onDays(slow(1), slow(1)), 'ca').latency, 0);   // 2 clean, timed
+});
+
+test('a single character is compared with all the typing of its day, each keystroke counted once', () => {
+  const { state } = ingested([[1, 1, CA_SLIPS]]);
+  assert.equal(E.pooledLastDay(state).count, typed(CA_SLIPS).length);
+});
+
+// Days of n "cat" each, with recentN 5 on recentDays 2.
+const catsOnDays = (...counts) => ingested(counts.map((n, i) => [i + 1, i + 1, catsAmongBats(n)]), { recentN: 5, recentDays: 2 });
+
+test('a context keeps its newest days, as few as hold recentN keystrokes on recentDays days', () => {
+  const daysKept = (...counts) => plain(catsOnDays(...counts).state.contexts.ca.days.map((t) => t.count));
+  assert.deepEqual(daysKept(3, 3, 3), [3, 3]);
+  assert.deepEqual(daysKept(3, 1, 3), [3, 1, 3]);
+  assert.deepEqual(daysKept(1, 6, 6), [6, 6]);
+});
+
+test('recent typing pools the newest days once they hold recentN keystrokes on recentDays days, and is none before', () => {
+  const recent = (...counts) => {
+    const { state, c } = catsOnDays(...counts);
+    const r = E.recentTyping(state, 'ca', c);
+    return r && [r.count, r.errors];
+  };
+  assert.equal(recent(9), null);          // one day only
+  assert.equal(recent(2, 2), null);       // too few keystrokes
+  assert.deepEqual(recent(1, 3, 3), [6, 6]);
+});

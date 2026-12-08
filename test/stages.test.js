@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
 const { syntheticRecords, ownErrorRates } = require('./helpers/model');
+const { near } = require('./helpers/assert');
 
 // Functionality: consolidation and maintenance of trained contexts, in the
 // spirit of spaced repetition. weak -> improving -> consolidating (intervals
@@ -369,4 +370,41 @@ test('a check on a day sloppy on every key passes for a sequence as sloppy as th
 
 test('a check on a day when the sequence alone is sloppy fails', () => {
   assert.deepEqual(plain(checkDue().type(10, [6, 15])), { name: 'improving', regressed: true });
+});
+
+// Functionality: what the stages read (FT.stages.endSession, from
+// FT.judgement's forStages): the probabilities of a deficit of half the
+// flag margin, in errors and in time, in the recent typing, or in all the
+// typing while there is too little recent typing.
+const probs = (errors, time = 0) => ({ errors, time });
+// The stage after a session that typed ab, from `stage`, ab flagged and read so.
+function stageAfterReading(view, stage = { name: 'weak' }) {
+  const state = { contexts: { ab: { buckets: [{ session: 1, count: 12, distinctWords: 4 }], stage } } };
+  const judged = { weak: true, hesitant: false, insufficient: false, redundant: false, state: 'weak' };
+  FT.stages.endSession(state, { get: () => judged, forStages: () => view }, { session: 1, day: 10 }, FT.model.DEFAULTS);
+  return state.contexts.ab.stage.name;
+}
+
+test('without enough recent typing, all the typing shows a sequence fixed or suspects it', () => {
+  assert.equal(stageAfterReading({ all: probs(0.1), recent: null }), 'improving');
+  assert.equal(stageAfterReading({ all: probs(0.5), recent: null }), 'weak');
+  assert.equal(stageAfterReading({ all: probs(0.9), recent: null }, { name: 'improving' }), 'weak');
+});
+
+test('with enough recent typing, it alone suspects a sequence, and it or all the typing shows each measure fixed', () => {
+  assert.equal(stageAfterReading({ all: probs(0.9), recent: probs(0.1) }), 'improving');
+  assert.equal(stageAfterReading({ all: probs(0.9), recent: probs(0.1) }, { name: 'improving' }), 'consolidating');
+  assert.equal(stageAfterReading({ all: probs(0.1), recent: probs(0.9) }), 'weak');
+  assert.equal(stageAfterReading({ all: probs(0.1, 0.1), recent: probs(0.5, 0.1) }), 'improving');
+  assert.equal(stageAfterReading({ all: probs(0.1, 0.5), recent: probs(0.1, 0.5) }), 'weak');
+});
+
+test('the stages read the probability of more errors, and of more time, by at least half the margin that flags a sequence', () => {
+  const typist = poisTyped().typeDays([...POIS_EARLY, [0, 15], [0, 17]]);
+  const ev = typist.m.evaluate({ day: 8 }), j = ev.get('pois'), cfg = typist.m.config, kappa = ev.hyper[4].kappa, m = j.parentErrorRate;
+  const errorsAbove = ({ count, errors }) => 1 - FT.stats.betaCdf(m + cfg.minErrAbs / 2, kappa * m + errors, kappa * (1 - m) + count - errors);
+  const read = ev.forStages('pois');
+  near(read.recent.errors, errorsAbove(FT.evidence.recentTyping(typist.m.state(), 'pois', cfg)), 1e-9);
+  near(read.all.errors, errorsAbove({ count: j.n, errors: j.errors }), 1e-9);
+  near(read.all.time, FT.stats.normCdf((j.mu - j.parentMu - Math.log(1 + (cfg.minLatRel - 1) / 2)) / j.muSd), 1e-9);
 });
