@@ -106,7 +106,7 @@
       { id: 'time', label: 'Time vs shorter', numeric: true, value: function (k) { return all[k].latRel; },
         cell: function (k) { return H.cell('×' + fix(all[k].latRel, 2), 'num'); } },
     ];
-    if (app.layout) columns.push({ id: 'movement', label: 'Movement', value: movement, cell: function (k) { return H.cell(esc(movement(k))); } });
+    if (app.layout) columns.push({ id: 'movement', label: 'Movement', value: function (k) { return movement(k) || null; }, cell: function (k) { return H.cell(esc(movement(k))); } });
     columns.push({ id: 'examples', label: 'Examples', cell: function (k) { return H.cell(esc(ctxs[k].examples.slice(-3).reverse().join(', ')), 'ex'); } });
     return columns;
   }

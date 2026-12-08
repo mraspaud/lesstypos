@@ -277,6 +277,17 @@ export default async function insights() {
     await page.locator('#why h2').waitFor();
   });
 
+  await step('with a layout, sorting by movement puts the sequences without one last', async () => {
+    await nav(page, 'insights/focus');
+    await openAllSequences(page);
+    await page.locator('#seqfind').fill('a');   // fewer than the 200 shown, single letters included
+    await page.locator('#allseq th .sorthead', { hasText: 'Movement' }).click();
+    const named = await page.locator('#allseq tr[data-key] td:nth-child(6)').evaluateAll((tds) => tds.map((td) => td.textContent !== ''));
+    assert.ok(named.includes(false) && named.includes(true), String(named));
+    assert.deepEqual(named, named.slice().sort().reverse(), 'named first');
+    await page.locator('#seqfind').fill('');
+  });
+
   await step('the current section tab looks selected', async () => {
     await page.keyboard.press('q');
     const look = (sel) => page.locator(sel).evaluate((el) => getComputedStyle(el).backgroundColor + getComputedStyle(el).fontWeight + getComputedStyle(el).borderColor);
