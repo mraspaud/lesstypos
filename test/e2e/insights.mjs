@@ -541,6 +541,7 @@ async function sequenceTable() {
   const page = await freshPage();
   await seedExercises(page, { count: 4, words: 150, seed: 9, ago: 120 * 864e5 });   // long ago: weighs less than it counts
   await seedExercises(page, { count: 16, words: 150 });
+  await seedWeakSequences(page, { seed: 12 });   // a focus list of several, in the order of training
   await seedExercises(page, { targets: Array(10).fill({ word: 'qzq', source: 'frontier' }), seed: 11 });   // in no word of the list
 
   await step('Find a sequence keeps the rows that contain it, also one past the 200 shown', async () => {
@@ -619,6 +620,28 @@ async function sequenceTable() {
     assert.deepEqual(await pressedTabs(page), ['Focus list']);
     assert.equal(await page.locator('#allseq th[aria-sort]').count(), 0);   // the order of training
     assert.ok(!(await tableKeys(page)).includes(fine));
+    await page.getByRole('button', { name: 'All with enough evidence' }).click();
+  });
+
+  await step('a sort chosen while finding goes with the find: cleared, the Focus list is back in the order of training', async () => {
+    await page.getByRole('button', { name: 'Focus list' }).click();
+    const training = await tableKeys(page);
+    assert.ok(training.length > 1, training.join('|'));
+    await find(page, 'e');
+    await sortBy(page, 'Errors');
+    assert.equal(await sortedColumn(page), 'Errors descending');
+    await find(page, '');
+    assert.equal(await page.locator('#allseq th[aria-sort]').count(), 0);
+    assert.deepEqual(await tableKeys(page), training);
+  });
+
+  await step('with the Focus list chosen, the sequences found come the most seen first', async () => {
+    await find(page, 'th');
+    assert.equal(await sortedColumn(page), 'Seen descending');
+    const seen = await seenCounts(page);
+    assert.ok(seen.length > 1);
+    assert.deepEqual(seen, seen.slice().sort((a, b) => b - a));
+    await find(page, '');
     await page.getByRole('button', { name: 'All with enough evidence' }).click();
   });
 
