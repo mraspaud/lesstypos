@@ -237,7 +237,7 @@
     state.sessions = Math.max(state.sessions, meta.session);
     if (split) (state.sessionDays || (state.sessionDays = {}))[meta.session] = meta.day;
     // every context, typed this session or not, so all sit at the same
-    // compaction level and per-session comparisons stay matched
+    // compaction level and parent and child buckets stay aligned
     Object.keys(state.contexts).forEach(function (k) { compact(state.contexts[k], state.sessions, cfg); });
     state.lastDay = Math.max(state.lastDay, meta.day);
     if (split) forgetChosenBefore(state, state.lastDay - cfg.measuredDays, cfg);
@@ -299,7 +299,7 @@
       if (merging && mergingBlock === block) mergeInto(merging, bucket, block);
       else {
         if (merging) out.push(merging);
-        merging = Object.assign({}, bucket, { block: block }); mergingBlock = block;
+        merging = Object.assign({}, bucket, { block: block, sessions: sessionsIn(bucket) }); mergingBlock = block;
       }
     }
     if (merging) out.push(merging);
@@ -322,7 +322,7 @@
     return out;
   }
   // The sessions a bucket covers.
-  function sessionsIn(b) { return b.block != null ? b.sessions || 1 : 1; }
+  function sessionsIn(b) { return b.block != null ? b.sessions : 1; }
 
   function mergeInto(merged, b, block) {
     var n = merged.count + b.count || 1;
