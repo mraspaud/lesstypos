@@ -580,6 +580,14 @@ async function sequenceTable() {
     }
   });
 
+  await step('typing in the find field does not pile up click handlers', async () => {
+    const handlers = () => page.evaluate(() => window.FT.ui.activeScreen().actions.length);
+    await find(page, '');
+    const before = await handlers();
+    for (const text of ['t', 'th', 'the', 'th', 't', '']) await find(page, text);
+    assert.equal(await handlers(), before);
+  });
+
   await step('a sort by a column that has gone (Movement, the layout cleared) falls back to the group order', async () => {
     await saveSettings(page, { layoutText: THORNIUM });
     try {

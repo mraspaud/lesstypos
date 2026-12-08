@@ -43,6 +43,7 @@
     U.paint(html);
     seqTable = { all: all, ctxs: ctxs, rows: groupRows(all, ctxs, targets) };
     fillSequenceRows();
+    document.getElementById('seqrows').addEventListener('click', onTableClick);
     document.getElementById('seqfind').addEventListener('input', function (e) { seqFind = e.target.value; fillSequenceRows(); });
     document.getElementById('allseq').addEventListener('toggle', function (e) { allOpen = e.target.open; });
     var movesBox = document.getElementById('moves');
@@ -78,11 +79,11 @@
     var head = columns.map(function (col) {
       if (!col.value) return col.label;
       var sorted = sort && sort.column === col.id ? (sort.descending ? 'descending' : 'ascending') : null;
-      return { label: col.label, id: 'seqsort-' + col.id, sorted: sorted, attrs: U.action(function () { sortSequences(col); }) };
+      return { label: col.label, id: 'seqsort-' + col.id, sorted: sorted, attrs: ' data-sort="' + col.id + '"' };
     });
     return H.table(head, shown.map(function (k) {
       return H.row(columns.map(function (col) { return col.cell(k); }),
-        ' class="clickable' + (seqSel === k ? ' selected' : '') + '" data-key="' + esc(k) + '"' + U.action(selectSequence));
+        ' class="clickable' + (seqSel === k ? ' selected' : '') + '" data-key="' + esc(k) + '"');
     }));
   }
   function noRows() {
@@ -118,9 +119,16 @@
     if (seqSort && columnNamed(columns, seqSort.column)) return seqSort;
     return seqTab === 'focus' ? null : { column: 'seen', descending: true };
   }
+  // One handler for the table, whatever it holds as the find field changes:
+  // a heading sorts, a sequence opens.
+  function onTableClick(e) {
+    var heading = e.target.closest('[data-sort]'), sequence = e.target.closest('[data-key]');
+    if (heading) U.perform(sortSequences, heading.dataset.sort);
+    else if (sequence) U.perform(selectSequence, sequence);
+  }
   // A column's heading sorts by it; pressed again, in reverse.
-  function sortSequences(col) {
-    var now = currentSort(sequenceColumns());
+  function sortSequences(id) {
+    var columns = sequenceColumns(), col = columnNamed(columns, id), now = currentSort(columns);
     seqSort = { column: col.id, descending: now && now.column === col.id ? !now.descending : !!col.numeric };
     fillSequenceRows();
     document.getElementById('seqsort-' + col.id).focus();
@@ -131,7 +139,7 @@
     var k = H.findText(seqFind);
     if (!isSequence(seqTable.all, k) || seqTable.rows.indexOf(k) >= 0) return '';
     var c = seqTable.all[k];
-    return '<p id="seqexact">' + rowButton(k, ' data-key="' + esc(k) + '"' + U.action(selectSequence)) + ': ' + outsideReason(k, c) + '</p>';
+    return '<p id="seqexact">' + rowButton(k, ' data-key="' + esc(k) + '"') + ': ' + outsideReason(k, c) + '</p>';
   }
   function outsideReason(k, c) {
     if (c.state === 'insufficient') return 'not enough evidence yet: ' + fix(c.n) + (fix(c.n) === '1' ? ' occurrence.' : ' occurrences.');
