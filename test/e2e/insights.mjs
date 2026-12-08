@@ -735,13 +735,13 @@ async function sequenceTable() {
     await find(page, '');
   });
 
-  await step('phone width: the find field and the sorting headings are at least 44 px tall', async () => {
+  await step('phone width: the find field and the sorting headings are at least 44 px tall, the headings 44 px wide', async () => {
     await page.setViewportSize(PHONE);
     try {
       await nav(page, 'insights/focus');
       await openAllSequences(page);
       const small = await page.locator('#seqfind, #allseq .sorthead').evaluateAll((els) =>
-        els.filter((el) => el.getBoundingClientRect().height < 44).map((el) => el.id || el.textContent));
+        els.filter((el) => { const box = el.getBoundingClientRect(); return box.height < 44 || box.width < 44; }).map((el) => el.id || el.textContent));
       assert.deepEqual(small, []);
     } finally { await page.setViewportSize(DESKTOP); }
   });

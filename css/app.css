@@ -151,7 +151,7 @@ details.tableview summary, details.about summary { cursor: pointer; color: var(-
 .sorthead:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
 .sorthead .arrow { font-size: 0.8em; }
 input.find { max-width: 16rem; }
-@media (max-width: 480px) { .sorthead, input.find { min-height: 44px; } }   /* touch targets of at least 44 px */
+@media (max-width: 480px) { .sorthead, input.find { min-height: 44px; } .sorthead { min-width: 44px; } }   /* touch targets of at least 44 px */
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .tabs button { border: 1px solid var(--line); background: none; padding: 4px 12px; border-radius: 999px; cursor: pointer; color: var(--muted); }
 .tabs button[aria-pressed="true"], .tabs button[aria-current="page"] { background: var(--surface); color: var(--ink); border-color: var(--muted); }
