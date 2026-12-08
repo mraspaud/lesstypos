@@ -101,10 +101,13 @@
   var SUSPECT_P = 0.8, CLEARED_P = 0.2, MEASURES = ['errors', 'time'];
   function readings(view) {
     var now = view.recent || view.all;
+    var lowest = function (m) { return view.recent ? Math.min(view.all[m], view.recent[m]) : view.all[m]; };
     var suspect = MEASURES.some(function (m) { return now[m] > SUSPECT_P; });
-    var cleared = !suspect && MEASURES.every(function (m) { return Math.min(view.all[m], view.recent ? view.recent[m] : 1) < CLEARED_P; });
-    return { suspect: suspect, cleared: cleared };
+    return { suspect: suspect, cleared: !suspect && MEASURES.every(function (m) { return lowest(m) < CLEARED_P; }) };
   }
+  // A context with too few keystrokes, or none beyond its parent's, is not
+  // judged: it holds nothing back.
+  var UNJUDGED = { suspect: false, cleared: true };
 
   // Updates the stages after a training session, using the overall
   // judgement (evaluation, FT.judgement), the judgement of each context's
@@ -120,7 +123,7 @@
       if (!j) return;
       var seen = observedIn(c, meta.session);
       if (!c.stage && !(j.weak || j.hesitant)) return;
-      var read = !j.insufficient && !j.redundant ? readings(evaluation.forStages(k)) : { suspect: false, cleared: true };
+      var read = j.insufficient || j.redundant ? UNJUDGED : readings(evaluation.forStages(k));
       var nx = next(c.stage, { flagged: j.weak || j.hesitant, suspect: read.suspect, cleared: read.cleared,
         localN: seen.count, localWords: seen.distinctWords, day: meta.day,
         waits: !!meta.drawable && !c.stage && meta.waits(k) }, cfg);
