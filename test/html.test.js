@@ -84,4 +84,5 @@ test('a find field matches the text that contains what was typed, everything whi
 test('a find field takes ␣ and _ for the space that sequences show as ␣', () => {
   for (const typed of ['e a', 'e␣a', 'e_a']) assert.equal(H.findMatches('the at', typed), true, typed);
   assert.equal(H.findMatches('thea', 'e_a'), false);
+  assert.equal(H.findText('␣th_'), ' th ');
 });
