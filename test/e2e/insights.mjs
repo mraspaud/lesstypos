@@ -488,17 +488,23 @@ async function longLog() {
 
 // The sequences of the All sequences table, in their order.
 const tableKeys = (page) => page.locator('#allseq tr[data-key]').evaluateAll((trs) => trs.map((tr) => tr.dataset.key));
-// The sequence with enough evidence seen least often: past the 200 the table shows once there are more.
+// The sequence with enough evidence typed least often: past the 200 the table shows once there are more.
 const rarestJudged = (page) => page.evaluate(() => {
-  const all = window.FT.ui.app.trainer.evaluate().all;
+  const t = window.FT.ui.app.trainer, all = t.evaluate().all, ctxs = t.model.state().contexts;
+  const typed = (k) => ctxs[k].buckets.reduce((n, b) => n + b.count, 0);
   const judged = Object.keys(all).filter((k) => all[k].state !== 'insufficient' && all[k].state !== 'redundant');
-  return { count: judged.length, key: judged.sort((a, b) => all[b].n - all[a].n).pop() };
+  return { count: judged.length, key: judged.sort((a, b) => typed(b) - typed(a)).pop() };
 });
 const sortBy = (page, label) => page.locator('#allseq th .sorthead', { hasText: label }).click();
 // The heading the table is sorted by, and how: 'Seen descending'.
 const sortedColumn = (page) => page.locator('#allseq th[aria-sort]').evaluate((th) => th.querySelector('button').firstChild.textContent.trim() + ' ' + th.getAttribute('aria-sort'));
 const seenCounts = (page) => page.locator('#allseq tr[data-key] td:nth-child(3)').evaluateAll((tds) => tds.map((td) => Number(td.textContent)));
 const find = (page, text) => page.locator('#seqfind').fill(text);
+// How often each sequence was typed: every occurrence kept, old or new.
+const timesTyped = (page, keys) => page.evaluate((ks) => {
+  const ctxs = window.FT.ui.app.trainer.model.state().contexts;
+  return ks.map((k) => ctxs[k].buckets.reduce((n, b) => n + b.count, 0));
+}, keys);
 const explained = (page) => page.locator('#why h2 .seq').textContent();
 const asShown = (key) => key.replace(/ /g, '␣');
 const NONE_FOUND = (typed) => 'No sequence you’ve typed contains ' + typed + '.';
@@ -567,6 +573,16 @@ async function sequenceTable() {
     assert.ok((await tableKeys(page)).length < 200);
     assert.equal(await count.textContent(), '');
     await page.getByRole('button', { name: 'All with enough evidence' }).click();
+  });
+
+  await step('Seen is how often each sequence was typed, old typing in full, in every row, and the table sorts by it', async () => {
+    for (const text of ['', 'e']) {   // the group, then sequences found, those with too few among them
+      await find(page, text);
+      const seen = await seenCounts(page);
+      assert.deepEqual(seen, await timesTyped(page, await tableKeys(page)), text);
+      assert.deepEqual(seen.slice(text.length), seen.slice(text.length).sort((a, b) => b - a), text);   // after the sequence found in full
+    }
+    await find(page, '');
   });
 
   await step('with the Focus list chosen, a fine sequence is found as a row, no group pressed, and Enter opens its evidence', async () => {

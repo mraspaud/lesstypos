@@ -122,15 +122,13 @@
   function sequenceColumns() {
     var all = seqTable.all, ctxs = seqTable.ctxs;
     var stage = function (k) { return ctxs[k].stage; };
-    // Recency-weighted, as it is judged; while too few to judge, how often it was typed.
-    var seen = function (k) { return all[k].state === 'insufficient' ? occurrences(k) : all[k].n; };
     var columns = [
       { id: 'sequence', label: 'Sequence', value: function (k) { return k; },
         cell: function (k) { return H.cell(rowButton(k)); } },
       { id: 'status', label: 'Status', value: function (k) { return statusRank(stage(k), all[k]); },
         cell: function (k) { var st = stage(k); return H.cell(statusPill(st, all[k]) + (st && st.regressed ? ' <span class="muted">returned</span>' : '')); } },
-      { id: 'seen', label: 'Seen', largestFirst: true, value: seen,
-        cell: function (k) { return H.cell(fix(seen(k)), 'num'); } },
+      { id: 'seen', label: 'Seen', largestFirst: true, value: occurrences,
+        cell: function (k) { return H.cell(fix(occurrences(k)), 'num'); } },
       { id: 'errors', label: 'Errors', largestFirst: true, value: function (k) { return all[k].errorRate; },
         cell: function (k) { return H.cell(pct(all[k].errorRate) + ' <span class="muted">vs ' + pct(all[k].parentErrorRate) + '</span>', 'num'); } },
       { id: 'time', label: 'Time vs shorter', largestFirst: true, value: function (k) { return all[k].latRel; },
