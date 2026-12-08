@@ -103,7 +103,7 @@
     var columns = [
       { id: 'sequence', label: 'Sequence', value: function (k) { return k; },
         cell: function (k) { return H.cell(rowButton(k)); } },
-      { id: 'status', label: 'Status', value: function (k) { return stage(k) ? FT.fmt.stageLabel(stage(k).name) : FT.fmt.stateLabel(all[k].state); },
+      { id: 'status', label: 'Status', value: function (k) { return statusRank(stage(k), all[k]); },
         cell: function (k) { var st = stage(k); return H.cell(statusPill(st, all[k]) + (st && st.regressed ? ' <span class="muted">returned</span>' : '')); } },
       { id: 'seen', label: 'Seen', numeric: true, value: function (k) { return all[k].n; },
         cell: function (k) { return H.cell(fix(all[k].n), 'num'); } },
@@ -115,6 +115,14 @@
     if (app.layout) columns.push({ id: 'movement', label: 'Movement', value: function (k) { return movement(k) || null; }, cell: function (k) { return H.cell(esc(movement(k))); } });
     columns.push({ id: 'examples', label: 'Examples', cell: function (k) { return H.cell(esc(ctxs[k].examples.slice(-3).reverse().join(', ')), 'ex'); } });
     return columns;
+  }
+  // Design choice: statuses in order of urgency, as the status column names
+  // them (a training stage, else the judgement): the most urgent first.
+  var STATUS_ORDER = ['state weak', 'state hesitant', 'stage weak', 'stage improving', 'state emerging', 'stage waiting',
+    'stage consolidating', 'stage mastered', 'state ok', 'state insufficient'];
+  function statusRank(stage, c) {
+    var rank = STATUS_ORDER.indexOf(stage ? 'stage ' + stage.name : 'state ' + c.state);
+    return rank < 0 ? STATUS_ORDER.length : rank;
   }
   function columnNamed(columns, id) { return columns.filter(function (col) { return col.id === id; })[0]; }
   // The order of the table: the column chosen, while the table has it (Movement

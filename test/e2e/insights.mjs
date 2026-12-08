@@ -599,6 +599,19 @@ async function sequenceTable() {
     assert.equal(await sortedColumn(page), 'Seen descending');
   });
 
+  await step('Status sorts by meaning, the most urgent first: more errors, slower, in training … fine, too few yet', async () => {
+    const order = await page.evaluate(() => {
+      const f = window.FT.fmt;
+      return [f.stateLabel('weak'), f.stateLabel('hesitant'), f.stageLabel('weak'), f.stageLabel('improving'), f.stateLabel('emerging'),
+        f.stageLabel('waiting'), f.stageLabel('consolidating'), f.stageLabel('mastered'), f.stateLabel('ok'), f.stateLabel('insufficient')];
+    });
+    await sortBy(page, 'Status');
+    assert.equal(await sortedColumn(page), 'Status ascending');
+    const ranks = (await page.locator('#allseq tr[data-key] td:nth-child(2) .pill').allTextContents()).map((label) => order.indexOf(label));
+    assert.ok(!ranks.includes(-1) && new Set(ranks).size >= 2, String(ranks));
+    assert.deepEqual(ranks, ranks.slice().sort((a, b) => a - b));
+  });
+
   await step('finding nothing names what was typed, a space as ␣', async () => {
     await find(page, 'zq_');
     assert.equal(await page.locator('#seqrows p.panel').textContent(), 'No sequence in this group contains zq␣.');
