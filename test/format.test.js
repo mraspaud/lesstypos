@@ -41,10 +41,11 @@ test('stages and judgements have distinct, plain labels', () => {
   for (const w of ['in training', 'improving', 'consolidating', 'mastered', 'slower', 'more errors', 'not yet confirmed']) assert.ok(legend.includes(w), w);
 });
 
-// A sequence worse but not confirmed: seen on 1 day so far, or replicated
-// but outside the posterior FDR set of its kind (FT.judgement).
-test('the legend says a sequence is not yet confirmed when seen on 1 day so far or not yet clearly enough', () => {
-  assert.match(FT.fmt.statusLegend(), /<b>Not yet confirmed<\/b>: worse, but seen on 1 day so far, or not yet clearly enough among the many sequences judged at once\./);
+// A sequence worse but not confirmed: worse on 1 day so far (a day with
+// at least 3 occurrences of it), or replicated but outside the posterior
+// FDR set of its kind (FT.judgement).
+test('the legend says a sequence is not yet confirmed when worse on 1 day with at least 3 occurrences so far or not yet clearly enough', () => {
+  assert.match(FT.fmt.statusLegend(), /<b>Not yet confirmed<\/b>: worse, but on 1 day with at least 3 occurrences so far, or not yet clearly enough among the many sequences judged at once\./);
 });
 
 test('the legend says a flagged sequence is worse on at least 2 separate days', () => {
@@ -108,7 +109,7 @@ test('a focus reason names the comparison', () => {
 // enough days, seen on too few, or left out of the set of its kind with
 // the probability of a deficit that matters, which the set reads.
 const explained = (why) => ({ state: 'emerging', flagged: { errors: false, time: false }, unconfirmed: { errors: null, time: null },
-  errorDays: null, latencyDays: null, minDays: 2, pWorseMatters: 0.5, latency: { pSlowerMatters: 0.5 }, ...why });
+  errorDays: null, latencyDays: null, minDays: 2, minDayN: 3, pWorseMatters: 0.5, latency: { pSlowerMatters: 0.5 }, ...why });
 const AGAINST = FT.fmt.seq('r');
 
 test('a sequence left out of the set for time says so, with the probability that it is slower by enough to matter', () => {
@@ -125,14 +126,19 @@ test('a sequence left out of the set for errors says so, with the probability of
 
 test('an error deficit seen on too few days is said so beside a deficit in time left out of the set', () => {
   const text = FT.fmt.confirmation(explained({ unconfirmed: { errors: 'days', time: 'set' }, errorDays: 1, latencyDays: 2 }), AGAINST);
-  assert.match(text, /More errors than <span class="seq">r<\/span>, seen on 1 day so far; it needs 2 separate days before it is trained, so one unusual day cannot fill the training list\./);
+  assert.match(text, /More errors than <span class="seq">r<\/span> on 1 day with at least 3 occurrences so far; it needs 2 such days before it is trained, so one unusual day cannot fill the training list\./);
   assert.match(text, /Slower than <span class="seq">r<\/span> on 2 separate days, but not yet clearly slower/);
 });
 
 test('a flagged sequence names the days of each measure it is flagged on, and what is not yet confirmed besides', () => {
   const text = FT.fmt.confirmation(explained({ state: 'hesitant', flagged: { errors: false, time: true }, unconfirmed: { errors: 'days', time: null },
     errorDays: 1, latencyDays: 4 }), AGAINST);
-  assert.match(text, /^Slower than <span class="seq">r<\/span> on 4 separate days\. More errors than <span class="seq">r<\/span>, seen on 1 day so far/);
+  assert.match(text, /^Slower than <span class="seq">r<\/span> on 4 separate days\. More errors than <span class="seq">r<\/span> on 1 day with at least 3 occurrences so far/);
+});
+
+test('a deficit on no day yet says a day counts only with 3 or more occurrences of the sequence', () => {
+  const text = FT.fmt.confirmation(explained({ unconfirmed: { errors: 'days', time: null }, errorDays: 0 }), AGAINST);
+  assert.equal(text, 'More errors than <span class="seq">r</span> in all its typing, but not yet on a day with at least 3 occurrences: a day counts only when the sequence comes 3 or more times that day, and it needs 2 such days before it is trained, so one unusual day cannot fill the training list.');
 });
 
 test('a sequence with nothing to confirm has no confirmation line', () => {

@@ -292,7 +292,7 @@
       latency: { n: c.latN, ratio: Math.exp(c.mu), parentRatio: Math.exp(c.parentMu), relative: c.latRel, pSlower: c.pSlower, pSlowerMatters: c.pSlowerMatters },
       explainedBy: c.explainedBy || null, redundant: !!c.redundant, lateKey: !!c.lateKey,
       flagged: { errors: !!c.weak, time: !!c.hesitant }, unconfirmed: pending, outsideFdrSet: pending.errors === 'set' || pending.time === 'set',
-      errorDays: c.errDays, latencyDays: c.latDays, minDays: cfg.minDays,
+      errorDays: c.errDays, latencyDays: c.latDays, minDays: cfg.minDays, minDayN: cfg.minDayN,
       examples: ctx.examples.slice().reverse(),
       sessions: ctx.buckets.reduce(function (n, b) { return n + E.sessionsIn(b); }, 0),
     };

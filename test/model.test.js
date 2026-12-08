@@ -77,7 +77,7 @@ test('explain exposes the evidence behind a judgement', () => {
   const x = plain(m.explain('rn', { day: 0 }));
   assert.equal(x.key, 'rn');
   assert.equal(x.parent, 'n');
-  for (const f of ['n', 'errors', 'errorRate', 'parentErrorRate', 'pWorse', 'pWorseMatters', 'latency', 'state', 'examples', 'flagged', 'unconfirmed', 'errorDays', 'latencyDays']) {
+  for (const f of ['n', 'errors', 'errorRate', 'parentErrorRate', 'pWorse', 'pWorseMatters', 'latency', 'state', 'examples', 'flagged', 'unconfirmed', 'errorDays', 'latencyDays', 'minDays', 'minDayN']) {
     assert.ok(f in x, f);
   }
   assert.ok(x.examples.length && x.examples.every((w) => w.includes('rn')), JSON.stringify(x.examples));

@@ -58,7 +58,7 @@
       '<b>Mastered</b>: passed a check at least ' + FT.stages.DEFAULTS.masterySpanDays + ' days after its first passed check, so on at least 2 separate days; ' +
       'on schedule that is the 4th check, after about two weeks of passed checks. Checked rarely. ' +
       '<b>Slower</b> or <b>more errors</b>: credibly worse than the shorter sequence in other words, on at least ' + model.minDays + ' separate days. ' +
-      '<b>Not yet confirmed</b>: worse, but seen on 1 day so far, or not yet clearly enough among the many sequences judged at once. ' +
+      '<b>Not yet confirmed</b>: worse, but on 1 day with at least ' + model.minDayN + ' occurrences so far, or not yet clearly enough among the many sequences judged at once. ' +
       '<b>Waiting its turn</b>: confirmed, but drawn at random to be not practised for ' + FT.effect.WAITING_DAYS + ' days, so that training can be compared with no training (see Progress: Is training helping?), then joins training (in training, or improving if its recent typing is no longer worse).';
   }
 
@@ -104,12 +104,18 @@
     var worseOn = function (m) { return m.worse + against + ' on ' + m.days(why) + ' separate days'; };
     var flagged = MEASURES.filter(function (m) { return why.flagged[m.name]; }).map(function (m) { return worseOn(m) + '.'; });
     var pending = MEASURES.filter(function (m) { return why.unconfirmed[m.name]; }).map(function (m) {
-      return why.unconfirmed[m.name] === 'days'
-        ? m.worse + against + ', seen on ' + m.days(why) + (m.days(why) === 1 ? ' day' : ' days') + ' so far; it needs ' + why.minDays + ' separate days before it is trained, so one unusual day cannot fill the training list.'
+      return why.unconfirmed[m.name] === 'days' ? unreplicated(m, why, against)
         : worseOn(m) + ', but ' + m.notClearly + ' (probability ' + pct(m.matters(why), 0) + ').';
     });
     var leftOut = MEASURES.some(function (m) { return why.unconfirmed[m.name] === 'set'; });
     return flagged.concat(pending, leftOut ? [LEFT_OUT] : []).join(' ');
+  }
+  // A deficit on too few days: a day counts with at least minDayN
+  // occurrences of the sequence (FT.judgement).
+  function unreplicated(m, why, against) {
+    var days = m.days(why), enough = 'at least ' + why.minDayN + ' occurrences', needs = 'it needs ' + why.minDays + ' such days before it is trained, so one unusual day cannot fill the training list.';
+    if (!days) return m.worse + against + ' in all its typing, but not yet on a day with ' + enough + ': a day counts only when the sequence comes ' + why.minDayN + ' or more times that day, and ' + needs;
+    return m.worse + against + ' on ' + days + (days === 1 ? ' day' : ' days') + ' with ' + enough + ' so far; ' + needs;
   }
   var LEFT_OUT = 'Among the many sequences judged at once, a few look worse by chance, so only the clearest are trained.';
 
