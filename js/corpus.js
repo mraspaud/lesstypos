@@ -31,6 +31,12 @@
       for (var i = 1; i < key.length - 1; i++) if (key[i] === ' ') return [key.slice(0, i) + ' ', ' ' + key.slice(i + 1)];
       return null;
     }
+    // Whether some words carry a context, as the generator's carrier words
+    // (FT.generator) do: words holding it, or across a word boundary, a word
+    // ending as it starts and a word starting as it ends.
+    function hasCarriers(key) {
+      return (split(key) || [key]).every(function (part) { return containing(part).length > 0; });
+    }
     var fcache = new Map();
     // Per million words. Design choice: a context across a word boundary is
     // as frequent as its two halves would be if neighbouring words were
@@ -62,7 +68,7 @@
     return {
       words: words, zipf: zipf || null, size: words.length, lang: lang || null,
       rankOf: function (w) { return rank.has(w) ? rank.get(w) : -1; },
-      containing: containing, split: split, freq: freq, minimalPairs: minimalPairs,
+      containing: containing, split: split, hasCarriers: hasCarriers, freq: freq, minimalPairs: minimalPairs,
       freqWeight: function (key) { return 1 + Math.log10(1 + freq(key)); },
     };
   }

@@ -69,6 +69,17 @@ test('a cross-word target produces a word pair forming the transition', () => {
   assert.ok(pairs > 10);
 });
 
+test('a context has carrier words exactly when the generator can practise it', () => {
+  const c = corpus();
+  const practised = (key) => FT.generator.create({ corpus: c, seed: 5 })
+    .next(200, { frontier: 100, targets: [{ key, priority: 1, stage: 'weak' }] }).some((w) => w.target === key);
+  for (const key of ['str', ' th', 'nd ', 'd th', '?', 'zq', 'qx z', 'd zq', 'q']) {
+    assert.equal(c.hasCarriers(key), practised(key), key);
+  }
+  assert.equal(c.hasCarriers('d th'), true);
+  assert.equal(c.hasCarriers('qx z'), false);
+});
+
 test('due maintenance contexts are tagged as maintenance', () => {
   const g = FT.generator.create({ corpus: corpus(), seed: 5 });
   const out = g.next(500, { frontier: 100, targets: [{ key: 'old', priority: 0.2, stage: 'mastered', due: true }] });
