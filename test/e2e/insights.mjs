@@ -501,6 +501,26 @@ const seenCounts = (page) => page.locator('#allseq tr[data-key] td:nth-child(3)'
 const find = (page, text) => page.locator('#seqfind').fill(text);
 const explained = (page) => page.locator('#why h2 .seq').textContent();
 const asShown = (key) => key.replace(/ /g, '␣');
+const NONE_FOUND = (typed) => 'No sequence you’ve typed contains ' + typed + '.';
+// A row's cell in a column (1-based), as text.
+const cellOf = (page, key, column) => page.locator('#allseq tr[data-key="' + key + '"] td:nth-child(' + column + ')').textContent();
+// The group tabs pressed: none while a find lists every sequence.
+const pressedTabs = (page) => page.locator('#allseq .tabs [aria-pressed="true"]').allTextContents();
+// A sequence of each kind, the most seen (none across a space): fine and
+// outside training (three letters, so that few contain it), too few yet
+// (typed more than once, and once), and the same as shorter.
+const sequencesOfEachKind = (page) => page.evaluate(() => {
+  const t = window.FT.ui.app.trainer, all = t.evaluate().all, ctxs = t.model.state().contexts;
+  const keys = Object.keys(all).filter((k) => !k.includes(' ')).sort((a, b) => all[b].n - all[a].n);
+  const typed = (k) => ctxs[k].buckets.reduce((n, b) => n + b.count, 0);
+  const few = keys.find((k) => all[k].state === 'insufficient' && typed(k) > 1);
+  return {
+    fine: keys.find((k) => all[k].state === 'ok' && !ctxs[k].stage && k.length === 3),
+    few, fewTimes: typed(few),
+    once: keys.find((k) => all[k].state === 'insufficient' && typed(k) === 1),
+    redundant: keys.find((k) => all[k].state === 'redundant'),
+  };
+});
 
 // Finding and sorting in the All sequences table, with more sequences than it shows.
 async function sequenceTable() {
@@ -523,20 +543,24 @@ async function sequenceTable() {
   await step('names objects have built in are no sequences: they find nothing and break nothing', async () => {
     for (const name of ['constructor', 'toString', 'hasOwnProperty']) {
       await find(page, name);
-      assert.equal(await page.locator('#seqexact').count(), 0, name);
-      assert.equal(await page.locator('#seqrows p.panel').textContent(), 'No sequence in this group contains ' + name + '.');
+      assert.deepEqual(await tableKeys(page), [], name);
+      assert.equal(await page.locator('#seqcount').textContent(), NONE_FOUND(name));
     }
     await find(page, '');
   });
 
-  await step('a polite line under the field says how many of the group are shown, while some are not', async () => {
+  await step('a polite line under the field says how many of the group, or of the sequences found, are shown, while some are not', async () => {
     const count = page.locator('#seqcount');
     assert.equal(await count.getAttribute('aria-live'), 'polite');
     const rarest = await rarestJudged(page);
     await find(page, '');
     assert.equal(await count.textContent(), '200 of ' + rarest.count + ' shown');
+    const containingE = await page.evaluate(() => Object.keys(window.FT.ui.app.trainer.evaluate().all).filter((k) => k.includes('e')).length);
+    await find(page, 'e');
+    assert.equal(await count.textContent(), '200 of ' + containingE + ' shown');
     await find(page, rarest.key);
-    assert.equal(await count.textContent(), (await tableKeys(page)).length + ' of ' + rarest.count + ' shown');
+    assert.ok((await tableKeys(page)).length < 200);
+    assert.equal(await count.textContent(), '');
     await page.getByRole('button', { name: 'Focus list' }).click();
     await find(page, '');
     assert.ok((await tableKeys(page)).length < 200);
@@ -544,25 +568,65 @@ async function sequenceTable() {
     await page.getByRole('button', { name: 'All with enough evidence' }).click();
   });
 
-  await step('a sequence found outside the group gets one line with its state, which opens its evidence and practises it with p', async () => {
-    const { insufficient, redundant } = await page.evaluate(() => {
-      const all = window.FT.ui.app.trainer.evaluate().all, keys = Object.keys(all);
-      const most = (state) => keys.filter((k) => all[k].state === state && !k.includes(' ')).sort((a, b) => all[b].n - all[a].n)[0];
-      return { insufficient: most('insufficient'), redundant: most('redundant') };
-    });
-    await find(page, redundant);
-    assert.match(await page.locator('#seqexact').textContent(), /not judged on its own/);
-    await find(page, insufficient);
-    const line = await page.locator('#seqexact').textContent();
-    assert.ok(line.startsWith(insufficient + ': not enough evidence yet: '), line);
-    assert.match(line, /: \d+ occurrences\.$/);
+  await step('with the Focus list chosen, a fine sequence is found as a row, no group pressed, and Enter opens its evidence', async () => {
+    const { fine } = await sequencesOfEachKind(page);
     await page.getByRole('button', { name: 'Focus list' }).click();
-    assert.equal(await page.locator('#seqfind').inputValue(), insufficient);   // the find stays across the groups
-    await page.locator('#seqexact button').click();
-    assert.equal(await explained(page), insufficient);
+    await find(page, fine);
+    assert.equal((await tableKeys(page))[0], fine);
+    assert.equal(await cellOf(page, fine, 2), 'fine');
+    assert.deepEqual(await pressedTabs(page), []);
+    await page.locator('#seqfind').press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'H2');
+    assert.equal(await explained(page), fine);
+  });
+
+  await step('a find says one thing at most: how many are shown, while some are not', async () => {
+    const { fine } = await sequencesOfEachKind(page);
+    await find(page, fine);
+    assert.equal(await page.locator('#seqcount').textContent(), '');
+    assert.equal(await page.locator('#seqrows p').count(), 0);
+    assert.doesNotMatch(await page.locator('#allseq').textContent(), /in this group/);
+  });
+
+  await step('clearing the find brings back the group chosen, in its own order', async () => {
+    const { fine } = await sequencesOfEachKind(page);
+    await find(page, '');
+    assert.deepEqual(await pressedTabs(page), ['Focus list']);
+    assert.equal(await page.locator('#allseq th[aria-sort]').count(), 0);   // the order of training
+    assert.ok(!(await tableKeys(page)).includes(fine));
+    await page.getByRole('button', { name: 'All with enough evidence' }).click();
+  });
+
+  await step('a sequence with too little evidence is found as a row with how often it was typed; its evidence says so plainly, and p practises it', async () => {
+    const { few, fewTimes } = await sequencesOfEachKind(page);
+    await find(page, few);
+    assert.equal((await tableKeys(page))[0], few);
+    assert.equal(await cellOf(page, few, 2), 'too few yet');
+    assert.equal(await cellOf(page, few, 3), String(fewTimes));
+    await page.locator('#allseq tr[data-key="' + few + '"] [data-row]').click();
+    assert.equal(await explained(page), few);
+    assert.match(await page.locator('#why').textContent(), new RegExp(': ' + fewTimes + ' occurrences so far, not enough evidence yet to judge it\\.'));
     await page.keyboard.press('p');
     await page.locator('.w').first().waitFor();
     await page.keyboard.press('Escape');
+  });
+
+  await step('a sequence judged with its shorter one is found as a row, same as shorter', async () => {
+    await nav(page, 'insights/focus');
+    await openAllSequences(page);
+    const { redundant } = await sequencesOfEachKind(page);
+    await find(page, redundant);
+    assert.equal((await tableKeys(page))[0], redundant);
+    assert.equal(await cellOf(page, redundant, 2), 'same as shorter');
+    await find(page, '');
+  });
+
+  await step('choosing a group while finding clears the find and shows the group', async () => {
+    await find(page, 'th');
+    await page.getByRole('button', { name: 'Consolidating and mastered' }).click();
+    assert.equal(await page.locator('#seqfind').inputValue(), '');
+    assert.deepEqual(await pressedTabs(page), ['Consolidating and mastered']);
+    await page.getByRole('button', { name: 'All with enough evidence' }).click();
   });
 
   await step('a column heading sorts the rows by it, again in reverse', async () => {
@@ -585,18 +649,12 @@ async function sequenceTable() {
     assert.ok((await tableKeys(page))[0].localeCompare(first) > 0);
   });
 
-  await step('a sequence with too little evidence says how often it was typed, one occurrence in the singular', async () => {
-    const few = await page.evaluate(() => {
-      const t = window.FT.ui.app.trainer, all = t.evaluate().all, ctxs = t.model.state().contexts;
-      const typed = (k) => ctxs[k].buckets.reduce((n, b) => n + b.count, 0);
-      const keys = Object.keys(all).filter((k) => all[k].state === 'insufficient' && !k.includes(' '));
-      const once = keys.find((k) => typed(k) === 1), more = keys.find((k) => typed(k) > 1);
-      return { once, more, times: typed(more) };
-    });
-    await find(page, few.once);
-    assert.equal(await page.locator('#seqexact').textContent(), few.once + ': not enough evidence yet: 1 occurrence.');
-    await find(page, few.more);
-    assert.equal(await page.locator('#seqexact').textContent(), few.more + ': not enough evidence yet: ' + few.times + ' occurrences.');
+  await step('a sequence typed once says so in the singular', async () => {
+    const { once } = await sequencesOfEachKind(page);
+    await find(page, once);
+    assert.equal(await cellOf(page, once, 3), '1');
+    await page.locator('#seqfind').press('Enter');
+    assert.match(await page.locator('#why').textContent(), /: 1 occurrence so far, not enough evidence yet to judge it\./);
     await find(page, '');
   });
 
@@ -629,27 +687,16 @@ async function sequenceTable() {
 
   await step('finding nothing names what was typed, a space as ␣', async () => {
     await find(page, 'zq_');
-    assert.equal(await page.locator('#seqrows p.panel').textContent(), 'No sequence in this group contains zq␣.');
+    assert.equal(await page.locator('#seqcount').textContent(), NONE_FOUND('zq␣'));
+    assert.deepEqual(await tableKeys(page), []);
+    assert.equal(await page.locator('#seqrows p').count(), 0);
     await find(page, '');
   });
 
-  await step('a sequence found in full in the group is its row, without a line of its own', async () => {
+  await step('a sequence found in full is its row, first', async () => {
     const rarest = await rarestJudged(page);
     await find(page, rarest.key);
     assert.equal((await tableKeys(page))[0], rarest.key);
-    assert.equal(await page.locator('#seqexact').count(), 0);
-  });
-
-  await step('a judged sequence outside the group gets its status and not in this group', async () => {
-    const fine = await page.evaluate(() => {
-      const t = window.FT.ui.app.trainer, all = t.evaluate().all, ctxs = t.model.state().contexts;
-      return Object.keys(all).find((k) => all[k].state === 'ok' && !ctxs[k].stage && !k.includes(' '));
-    });
-    await page.getByRole('button', { name: 'Focus list' }).click();
-    await find(page, fine);
-    assert.equal(await page.locator('#seqexact').textContent(), fine + ': fine, not in this group.');
-    await find(page, '');
-    await page.getByRole('button', { name: 'All with enough evidence' }).click();
   });
 
   await step('the opened row and its evidence stay through a sort', async () => {

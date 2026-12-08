@@ -7,7 +7,7 @@
 
   // ---------- sequences ----------
   var seqTab = 'focus', seqSel = null, allOpen = false, moveOpen = false, seqFind = '', seqSort = null;
-  var seqTable = null;   // the sequences of the chosen group and their statistics, as last drawn
+  var seqTable = null;   // every sequence, those of the chosen group, and their statistics, as last drawn
   var FOCUS_TOP = 8, TABLE_ROWS = 200;
   function viewSequences() { U.screen('insights/focus', { render: renderSequences }); }
   function renderSequences() {
@@ -33,7 +33,7 @@
       '<p class="muted">Each sequence is the last one to four characters you typed, spaces included. It is flagged only when it is credibly worse than its shorter version in other words (for example ' + seq('str') + ' against ' + seq('tr') + '), so a single slip never flags anything.</p>' +
       '<div class="tabs" role="group">' +
       [['focus', 'Focus list'], ['kept', 'Consolidating and mastered'], ['all', 'All with enough evidence']].map(function (tab) {
-        return '<button type="button" id="seqtab-' + tab[0] + '" data-tab="' + tab[0] + '" aria-pressed="' + (seqTab === tab[0]) + '"' + U.action(chooseTab) + '>' + esc(tab[1]) + '</button>';
+        return '<button type="button" id="seqtab-' + tab[0] + '" data-tab="' + tab[0] + '" aria-pressed="' + groupApplies(tab[0]) + '"' + U.action(chooseTab) + '>' + esc(tab[1]) + '</button>';
       }).join('') + '</div>' +
       '<p class="muted num">' + keys.length + ' sequences observed; ' + counts.insufficient + ' do not have enough observations yet.</p>' +
       '<div class="row"><label for="seqfind">Find a sequence ' + U.shortcut({ key: '/', label: 'Find a sequence', act: findSequence }) + '</label><input type="text" id="seqfind" class="find" autocomplete="off" spellcheck="false" value="' + esc(seqFind) + '"></div>' +
@@ -41,11 +41,11 @@
     var movements = movementTable(evaluation);
     if (movements) html += '<details id="moves" class="stack"' + (moveOpen ? ' open' : '') + '><summary>By movement type</summary>' + movements + '</details>';
     U.paint(html);
-    seqTable = { all: all, ctxs: ctxs, rows: groupRows(all, ctxs, targets) };
+    seqTable = { all: all, ctxs: ctxs, group: groupRows(all, ctxs, targets) };
     fillSequenceRows();
     document.getElementById('seqrows').addEventListener('click', onTableClick);
     var field = document.getElementById('seqfind');
-    field.addEventListener('input', function (e) { seqFind = e.target.value; fillSequenceRows(); });
+    field.addEventListener('input', function (e) { findAnew(e.target.value); });
     field.addEventListener('keydown', onFindKey);
     document.getElementById('allseq').addEventListener('toggle', function (e) { allOpen = e.target.open; });
     var movesBox = document.getElementById('moves');
@@ -68,15 +68,29 @@
       return all[b].n - all[a].n;
     });
   }
-  // The rows of the chosen group that contain what was typed in the find
-  // field, in the order chosen, up to TABLE_ROWS of them.
+  // The group's tabs choose the rows while nothing is sought: a find searches
+  // every sequence typed.
+  function groupApplies(tab) { return !seqFind && seqTab === tab; }
+  // Cleared, the find gives the group back in its own order.
+  function findAnew(text) {
+    seqFind = text;
+    if (!seqFind) seqSort = null;
+    fillSequenceRows();
+  }
+  // The sequences that contain what was typed in the find field (with it
+  // empty, the chosen group's), in the order chosen, up to TABLE_ROWS of them.
   function fillSequenceRows() {
     var columns = sequenceColumns(), sort = currentSort(columns);
-    var found = seqTable.rows.filter(function (k) { return R.findMatches(k, seqFind); });
+    var found = (seqFind ? Object.keys(seqTable.all) : seqTable.group).filter(function (k) { return R.findMatches(k, seqFind); });
     if (sort) found = R.sort(found, columnNamed(columns, sort.column).value, sort.descending);
-    var shown = exactFirst(found).slice(0, TABLE_ROWS), total = seqTable.rows.length;
-    document.getElementById('seqcount').textContent = shown.length < total ? shown.length + ' of ' + total + ' shown' : '';
-    U.fill(document.getElementById('seqrows'), outsideLine() + (shown.length ? sequenceTableHtml(columns, sort, shown) : '<p class="panel">' + noRows() + '</p>'));
+    var shown = exactFirst(found).slice(0, TABLE_ROWS);
+    U.fill(document.getElementById('seqcount'), countLine(shown.length, found.length));
+    app.$view.querySelectorAll('#allseq [data-tab]').forEach(function (b) { b.setAttribute('aria-pressed', groupApplies(b.dataset.tab)); });
+    U.fill(document.getElementById('seqrows'), shown.length ? sequenceTableHtml(columns, sort, shown) : seqFind ? '' : '<p class="panel">' + emptyGroup() + '</p>');
+  }
+  function countLine(shown, found) {
+    if (seqFind && !found) return 'No sequence you’ve typed contains ' + seq(R.findText(seqFind)) + '.';
+    return shown < found ? shown + ' of ' + found + ' shown' : '';
   }
   // The sequence typed in full first, so neither the order nor the rows cut off hide it.
   function exactFirst(found) {
@@ -94,8 +108,7 @@
         ' class="clickable' + (seqSel === k ? ' selected' : '') + '" data-key="' + esc(k) + '"');
     }));
   }
-  function noRows() {
-    if (seqFind) return 'No sequence in this group contains ' + seq(R.findText(seqFind)) + '.';
+  function emptyGroup() {
     return seqTab === 'focus' ? 'Nothing needs extra practice yet. Sequences appear here once the evidence shows they cost errors or time.' : 'No sequences in this group yet.';
   }
   // The table's columns: id, heading, the value it sorts by (none: it does
@@ -103,13 +116,15 @@
   function sequenceColumns() {
     var all = seqTable.all, ctxs = seqTable.ctxs;
     var stage = function (k) { return ctxs[k].stage; };
+    // Recency-weighted, as it is judged; while too few to judge, how often it was typed.
+    var seen = function (k) { return all[k].state === 'insufficient' ? occurrences(k) : all[k].n; };
     var columns = [
       { id: 'sequence', label: 'Sequence', value: function (k) { return k; },
         cell: function (k) { return H.cell(rowButton(k)); } },
       { id: 'status', label: 'Status', value: function (k) { return statusRank(stage(k), all[k]); },
         cell: function (k) { var st = stage(k); return H.cell(statusPill(st, all[k]) + (st && st.regressed ? ' <span class="muted">returned</span>' : '')); } },
-      { id: 'seen', label: 'Seen', largestFirst: true, value: function (k) { return all[k].n; },
-        cell: function (k) { return H.cell(fix(all[k].n), 'num'); } },
+      { id: 'seen', label: 'Seen', largestFirst: true, value: seen,
+        cell: function (k) { return H.cell(fix(seen(k)), 'num'); } },
       { id: 'errors', label: 'Errors', largestFirst: true, value: function (k) { return all[k].errorRate; },
         cell: function (k) { return H.cell(pct(all[k].errorRate) + ' <span class="muted">vs ' + pct(all[k].parentErrorRate) + '</span>', 'num'); } },
       { id: 'time', label: 'Time vs shorter', largestFirst: true, value: function (k) { return all[k].latRel; },
@@ -130,10 +145,11 @@
   function columnNamed(columns, id) { return columns.filter(function (col) { return col.id === id; })[0]; }
   // The order of the table: the column chosen, while the table has it (Movement
   // goes with the layout), else the group's own order (the order of training
-  // for the focus list, the most seen first otherwise).
+  // for the focus list, the most seen first otherwise), the most seen first
+  // while finding.
   function currentSort(columns) {
     if (seqSort && columnNamed(columns, seqSort.column)) return seqSort;
-    return seqTab === 'focus' ? null : { column: 'seen', descending: true };
+    return groupApplies('focus') ? null : { column: 'seen', descending: true };
   }
   // One handler for the table, whatever it holds as the find field changes:
   // a heading sorts, a sequence opens.
@@ -149,19 +165,6 @@
     fillSequenceRows();
     document.getElementById('seqsort-' + col.id).focus();
   }
-  // One line for the sequence typed in full when the chosen group leaves it
-  // out: its state, and the way to its evidence.
-  function outsideLine() {
-    var k = R.findText(seqFind);
-    if (!isSequence(seqTable.all, k) || seqTable.rows.indexOf(k) >= 0) return '';
-    var c = seqTable.all[k];
-    return '<p id="seqexact">' + rowButton(k, ' data-key="' + esc(k) + '"') + ': ' + outsideReason(k, c) + '</p>';
-  }
-  function outsideReason(k, c) {
-    if (c.state === 'insufficient') return 'not enough evidence yet: ' + timesTyped(occurrences(k)) + '.';
-    if (c.state === 'redundant') return 'not judged on its own: every occurrence also belongs to ' + seq(c.parent) + '.';
-    return statusPill(seqTable.ctxs[k].stage, c) + ', not in this group.';
-  }
   // Whether the evaluation has sequence k, as its own (not a name like constructor that every object has).
   function isSequence(all, k) { return Object.prototype.hasOwnProperty.call(all, k); }
   // How often sequence k was typed: its raw count over the sessions kept, not
@@ -170,8 +173,8 @@
   function timesTyped(n) { return n + (n === 1 ? ' occurrence' : ' occurrences'); }
   // A sequence's training stage, or its judgement before it has one.
   function statusPill(stage, c) { return stage ? FT.fmt.stagePill(stage.name) : FT.fmt.statePill(c.state); }
-  // A sequence that the list keys reach and that opens it (attrs: markup, where its row does not).
-  function rowButton(k, attrs) { return '<button type="button" class="rowbtn" data-row' + (attrs || '') + '>' + seq(k) + '</button>'; }
+  // A sequence that the list keys reach and that opens it.
+  function rowButton(k) { return '<button type="button" class="rowbtn" data-row>' + seq(k) + '</button>'; }
   // In the find field, ↓ moves to the first result and Enter opens the
   // sequence typed in full, else the first result.
   function onFindKey(e) {
@@ -195,7 +198,8 @@
   }
   // A click on a sequence (in the focus list, the table or the movements) explains it.
   function selectSequence(el) { seqSel = el.dataset.key; showWhy(seqSel, true); markSel(); }
-  function chooseTab(button) { seqTab = button.dataset.tab; seqSort = null; U.redraw(); }
+  // A group chosen while finding takes the place of the find.
+  function chooseTab(button) { seqTab = button.dataset.tab; seqSort = null; seqFind = ''; U.redraw(); }
   // Letter pairs grouped by movement type on the declared layout (descriptive).
   var MOVEMENT = { alternate: 'alternation (other hand)', 'roll-in': 'inward roll', 'roll-out': 'outward roll',
     sfb: 'same finger', repeat: 'same key twice', 'full-scissor': 'full scissor', 'half-scissor': 'half scissor', lsb: 'lateral stretch' };
@@ -238,7 +242,7 @@
     lines.push(['Evidence', fix(why.n) + ' recency-weighted observations across ' + why.sessions + ' session' + (why.sessions === 1 ? '' : 's') + '.']);
     var confirmation = FT.fmt.confirmation(why, parent);
     if (confirmation) lines.push(['Confirmation', confirmation]);
-    lines.push(['Judgement', FT.fmt.statePill(why.state) + (why.redundant ? ': every occurrence also belongs to ' + parent + ', so it is judged there.' : '') +
+    lines.push(['Judgement', FT.fmt.statePill(why.state) + (why.state === 'insufficient' ? ': ' + timesTyped(occurrences(k)) + ' so far, not enough evidence yet to judge it.' : '') + (why.redundant ? ': every occurrence also belongs to ' + parent + ', so it is judged there.' : '') +
       (why.explainedBy ? ': the difficulty is explained by ' + why.explainedBy.map(seq).join(', ') + '.' : '')]);
     var nextCheck = why.stage && FT.fmt.nextCheck(why.stage, U.today());
     if (why.stage) lines.push(['Training', FT.fmt.stagePill(why.stage.name) + (why.stage.joins ? ' until ' + esc(joinDate(why.stage.joins)) + ', then trained. If you practise it yourself before then, it stays in the comparison under Progress: Is training helping?, counted as practised by you.' : '') +
