@@ -714,6 +714,27 @@ async function sequenceTable() {
     await page.keyboard.press('Escape');
   });
 
+  await step('in the find field, ↓ moves to the first result and Enter opens the sequence typed in full', async () => {
+    await nav(page, 'insights/focus');
+    await openAllSequences(page);
+    const focusedKey = () => page.evaluate(() => document.activeElement.closest('[data-key]').dataset.key);
+    await find(page, '');   // and the focus in the field
+    await page.keyboard.type('h');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await focusedKey(), 'h');
+    await page.keyboard.press('/');
+    await page.keyboard.type('th');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'H2');
+    assert.equal(await explained(page), 'th');
+    const few = await page.evaluate(() => { const all = window.FT.ui.app.trainer.evaluate().all; return Object.keys(all).find((k) => all[k].state === 'insufficient' && !k.includes(' ')); });
+    await page.keyboard.press('/');
+    await page.keyboard.type(few);
+    await page.keyboard.press('Enter');
+    assert.equal(await explained(page), few);
+    await find(page, '');
+  });
+
   await step('phone width: the find field and the sorting headings are at least 44 px tall', async () => {
     await page.setViewportSize(PHONE);
     try {

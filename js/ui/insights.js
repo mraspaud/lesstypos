@@ -44,7 +44,9 @@
     seqTable = { all: all, ctxs: ctxs, rows: groupRows(all, ctxs, targets) };
     fillSequenceRows();
     document.getElementById('seqrows').addEventListener('click', onTableClick);
-    document.getElementById('seqfind').addEventListener('input', function (e) { seqFind = e.target.value; fillSequenceRows(); });
+    var field = document.getElementById('seqfind');
+    field.addEventListener('input', function (e) { seqFind = e.target.value; fillSequenceRows(); });
+    field.addEventListener('keydown', onFindKey);
     document.getElementById('allseq').addEventListener('toggle', function (e) { allOpen = e.target.open; });
     var movesBox = document.getElementById('moves');
     if (movesBox) movesBox.addEventListener('toggle', function (e) { moveOpen = e.target.open; });
@@ -168,6 +170,20 @@
   function statusPill(stage, c) { return stage ? FT.fmt.stagePill(stage.name) : FT.fmt.statePill(c.state); }
   // A sequence that the list keys reach and that opens it (attrs: markup, where its row does not).
   function rowButton(k, attrs) { return '<button type="button" class="rowbtn" data-row' + (attrs || '') + '>' + seq(k) + '</button>'; }
+  // In the find field, ↓ moves to the first result and Enter opens the
+  // sequence typed in full, else the first result.
+  function onFindKey(e) {
+    var results = Array.prototype.slice.call(document.querySelectorAll('#seqrows [data-key]'));
+    if (!results.length || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      (results[0].matches('[data-row]') ? results[0] : results[0].querySelector('[data-row]')).focus();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      var exact = H.findText(seqFind);
+      selectSequence(results.filter(function (el) { return el.dataset.key === exact; })[0] || results[0]);
+    }
+  }
   // The find field, in the fold opened, its text selected to type anew.
   function findSequence() {
     var field = document.getElementById('seqfind');
