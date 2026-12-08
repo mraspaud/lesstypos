@@ -12,10 +12,18 @@
     opts = opts || {};
     return attributes(opts.id ? { id: opts.id } : null) + attributes(opts.className ? { class: opts.className } : null);
   }
-  // head: heading texts; rows: <tr> markup (see row).
+  // head: heading texts, or sort headings (see heading); rows: <tr> markup (see row).
   function table(head, rows, opts) {
     return '<div class="tablewrap"><table' + idAndClass(opts) + '><thead><tr>' +
-      head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
+      head.map(heading).join('') + '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
+  }
+  var ARROWS = { ascending: '▲', descending: '▼' };
+  // A heading text, or a button that sorts its column: { label (text),
+  // sorted ('ascending' or 'descending' while its column is sorted), id, attrs (markup binding the press) }.
+  function heading(h) {
+    if (typeof h === 'string') return '<th>' + esc(h) + '</th>';
+    return '<th' + attributes(h.sorted ? { 'aria-sort': h.sorted } : null) + '><button type="button" class="sorthead"' + attributes(h.id ? { id: h.id } : null) + (h.attrs || '') + '>' +
+      esc(h.label) + (h.sorted ? ' <span class="arrow" aria-hidden="true">' + ARROWS[h.sorted] + '</span>' : '') + '</button></th>';
   }
   function row(cells, attrs) { return '<tr' + (attrs || '') + '>' + cells.join('') + '</tr>'; }
   function cell(html, cls) { return '<td' + (cls ? ' class="' + cls + '"' : '') + '>' + html + '</td>'; }

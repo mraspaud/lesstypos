@@ -74,3 +74,11 @@ test('progress dots mark the steps done out of all, and name the count for assis
   assert.equal(H.progressDots(1, 3), '<span class="dots" role="img" aria-label="1 of 3 done"><i class="on"></i><i></i><i></i></span>');
   assert.equal(H.progressDots(4, 3), '<span class="dots" role="img" aria-label="3 of 3 done"><i class="on"></i><i class="on"></i><i class="on"></i></span>');
 });
+
+test('a table heading can be a button that sorts its column, marked with aria-sort and an arrow while sorted', () => {
+  assert.equal(H.table([{ label: 'Seen', sorted: 'descending', id: 'sort-seen', attrs: ' data-action="3"' }, { label: 'Errors', sorted: 'ascending', attrs: '' }, { label: 'Time', attrs: '' }, 'Examples'], []),
+    '<div class="tablewrap"><table><thead><tr>' +
+    '<th aria-sort="descending"><button type="button" class="sorthead" id="sort-seen" data-action="3">Seen <span class="arrow" aria-hidden="true">▼</span></button></th>' +
+    '<th aria-sort="ascending"><button type="button" class="sorthead">Errors <span class="arrow" aria-hidden="true">▲</span></button></th>' +
+    '<th><button type="button" class="sorthead">Time</button></th><th>Examples</th></tr></thead><tbody></tbody></table></div>');
+});

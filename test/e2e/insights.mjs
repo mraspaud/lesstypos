@@ -1,7 +1,7 @@
 // Insights: the focus list and a sequence's evidence, errors and the
 // keyboard heatmap, progress charts and the exercise log; by keyboard and mouse.
 import assert from 'node:assert/strict';
-import { step, freshPage, closePage, shots, nav, reload, saveSettings, seedExercises, seedWeakSequences, practise, THORNIUM, isOpen } from './harness.mjs';
+import { step, freshPage, closePage, shots, nav, reload, saveSettings, seedExercises, seedWeakSequences, practise, THORNIUM, isOpen, activeId, PHONE, DESKTOP } from './harness.mjs';
 
 const SEEDED = 7;
 // The rows of a list that are not folded away, and where the focus is among them.
@@ -277,6 +277,17 @@ export default async function insights() {
     await page.locator('#why h2').waitFor();
   });
 
+  await step('with a layout, sorting by movement puts the sequences without one last', async () => {
+    await nav(page, 'insights/focus');
+    await openAllSequences(page);
+    const unnamed = () => page.locator('#allseq tr[data-key] td:nth-child(6)').evaluateAll((tds) => tds.filter((td) => td.textContent === '').length);
+    assert.ok(await unnamed() > 0, 'single letters have no movement type');
+    for (let i = 0; i < 2; i++) {
+      await sortBy(page, 'Movement');   // either way, past the 200 shown
+      assert.equal(await unnamed(), 0);
+    }
+  });
+
   await step('the current section tab looks selected', async () => {
     await page.keyboard.press('q');
     const look = (sel) => page.locator(sel).evaluate((el) => getComputedStyle(el).backgroundColor + getComputedStyle(el).fontWeight + getComputedStyle(el).borderColor);
@@ -289,6 +300,7 @@ export default async function insights() {
   await longLog();
   await effectMeasure();
   await improvingHeadline();
+  await sequenceTable();
 }
 
 // "Am I improving?" at the top of Progress: relaxed practice on 6 days, no
@@ -469,6 +481,298 @@ async function longLog() {
     await nav(page, 'insights/progress');
     await page.getByRole('heading', { name: 'Recent exercises' }).waitFor();
     assert.equal(await rows(page), 8);
+  });
+
+  await closePage(page);
+}
+
+// The sequences of the All sequences table, in their order.
+const tableKeys = (page) => page.locator('#allseq tr[data-key]').evaluateAll((trs) => trs.map((tr) => tr.dataset.key));
+// The sequence with enough evidence seen least often: past the 200 the table shows once there are more.
+const rarestJudged = (page) => page.evaluate(() => {
+  const all = window.FT.ui.app.trainer.evaluate().all;
+  const judged = Object.keys(all).filter((k) => all[k].state !== 'insufficient' && all[k].state !== 'redundant');
+  return { count: judged.length, key: judged.sort((a, b) => all[b].n - all[a].n).pop() };
+});
+const sortBy = (page, label) => page.locator('#allseq th .sorthead', { hasText: label }).click();
+// The heading the table is sorted by, and how: 'Seen descending'.
+const sortedColumn = (page) => page.locator('#allseq th[aria-sort]').evaluate((th) => th.querySelector('button').firstChild.textContent.trim() + ' ' + th.getAttribute('aria-sort'));
+const seenCounts = (page) => page.locator('#allseq tr[data-key] td:nth-child(3)').evaluateAll((tds) => tds.map((td) => Number(td.textContent)));
+const find = (page, text) => page.locator('#seqfind').fill(text);
+const explained = (page) => page.locator('#why h2 .seq').textContent();
+const asShown = (key) => key.replace(/ /g, '␣');
+
+// Finding and sorting in the All sequences table, with more sequences than it shows.
+async function sequenceTable() {
+  const page = await freshPage();
+  await seedExercises(page, { count: 4, words: 150, seed: 9, ago: 120 * 864e5 });   // long ago: weighs less than it counts
+  await seedExercises(page, { count: 16, words: 150 });
+
+  await step('Find a sequence keeps the rows that contain it, also one past the 200 shown', async () => {
+    await nav(page, 'insights/focus');
+    await openAllSequences(page);
+    const rarest = await rarestJudged(page);
+    assert.ok(rarest.count > 200, 'judged: ' + rarest.count);
+    assert.ok(!(await tableKeys(page)).includes(rarest.key));
+    await find(page, rarest.key);
+    const found = await tableKeys(page);
+    assert.ok(found.includes(rarest.key), found.join('|'));
+    assert.ok(found.every((k) => k.includes(rarest.key)), found.join('|'));
+  });
+
+  await step('names objects have built in are no sequences: they find nothing and break nothing', async () => {
+    for (const name of ['constructor', 'toString', 'hasOwnProperty']) {
+      await find(page, name);
+      assert.equal(await page.locator('#seqexact').count(), 0, name);
+      assert.equal(await page.locator('#seqrows p.panel').textContent(), 'No sequence in this group contains ' + name + '.');
+    }
+    await find(page, '');
+  });
+
+  await step('a polite line under the field says how many of the group are shown, while some are not', async () => {
+    const count = page.locator('#seqcount');
+    assert.equal(await count.getAttribute('aria-live'), 'polite');
+    const rarest = await rarestJudged(page);
+    await find(page, '');
+    assert.equal(await count.textContent(), '200 of ' + rarest.count + ' shown');
+    await find(page, rarest.key);
+    assert.equal(await count.textContent(), (await tableKeys(page)).length + ' of ' + rarest.count + ' shown');
+    await page.getByRole('button', { name: 'Focus list' }).click();
+    await find(page, '');
+    assert.ok((await tableKeys(page)).length < 200);
+    assert.equal(await count.textContent(), '');
+    await page.getByRole('button', { name: 'All with enough evidence' }).click();
+  });
+
+  await step('a sequence found outside the group gets one line with its state, which opens its evidence and practises it with p', async () => {
+    const { insufficient, redundant } = await page.evaluate(() => {
+      const all = window.FT.ui.app.trainer.evaluate().all, keys = Object.keys(all);
+      const most = (state) => keys.filter((k) => all[k].state === state && !k.includes(' ')).sort((a, b) => all[b].n - all[a].n)[0];
+      return { insufficient: most('insufficient'), redundant: most('redundant') };
+    });
+    await find(page, redundant);
+    assert.match(await page.locator('#seqexact').textContent(), /not judged on its own/);
+    await find(page, insufficient);
+    const line = await page.locator('#seqexact').textContent();
+    assert.ok(line.startsWith(insufficient + ': not enough evidence yet: '), line);
+    assert.match(line, /: \d+ occurrences\.$/);
+    await page.getByRole('button', { name: 'Focus list' }).click();
+    assert.equal(await page.locator('#seqfind').inputValue(), insufficient);   // the find stays across the groups
+    await page.locator('#seqexact button').click();
+    assert.equal(await explained(page), insufficient);
+    await page.keyboard.press('p');
+    await page.locator('.w').first().waitFor();
+    await page.keyboard.press('Escape');
+  });
+
+  await step('a column heading sorts the rows by it, again in reverse', async () => {
+    await nav(page, 'insights/focus');
+    await openAllSequences(page);
+    await find(page, '');
+    assert.equal(await sortedColumn(page), 'Seen descending');
+    const seen = await seenCounts(page);
+    assert.deepEqual(seen, seen.slice().sort((a, b) => b - a));
+    await sortBy(page, 'Seen');
+    assert.equal(await sortedColumn(page), 'Seen ascending');
+    const rarest = await seenCounts(page);
+    assert.deepEqual(rarest, rarest.slice().sort((a, b) => a - b));
+    assert.ok(rarest[0] < seen[seen.length - 1], 'the rarest come first, past the 200 shown before');
+    await sortBy(page, 'Sequence');
+    assert.equal(await sortedColumn(page), 'Sequence ascending');
+    const first = (await tableKeys(page))[0];
+    await sortBy(page, 'Sequence');
+    assert.equal(await sortedColumn(page), 'Sequence descending');
+    assert.ok((await tableKeys(page))[0].localeCompare(first) > 0);
+  });
+
+  await step('a sequence with too little evidence says how often it was typed, one occurrence in the singular', async () => {
+    const few = await page.evaluate(() => {
+      const t = window.FT.ui.app.trainer, all = t.evaluate().all, ctxs = t.model.state().contexts;
+      const typed = (k) => ctxs[k].buckets.reduce((n, b) => n + b.count, 0);
+      const keys = Object.keys(all).filter((k) => all[k].state === 'insufficient' && !k.includes(' '));
+      const once = keys.find((k) => typed(k) === 1), more = keys.find((k) => typed(k) > 1);
+      return { once, more, times: typed(more) };
+    });
+    await find(page, few.once);
+    assert.equal(await page.locator('#seqexact').textContent(), few.once + ': not enough evidence yet: 1 occurrence.');
+    await find(page, few.more);
+    assert.equal(await page.locator('#seqexact').textContent(), few.more + ': not enough evidence yet: ' + few.times + ' occurrences.');
+    await find(page, '');
+  });
+
+  await step('a number column sorts the largest first at its first press; another group starts from its own order', async () => {
+    await nav(page, 'insights/focus');
+    await openAllSequences(page);
+    await find(page, '');
+    await sortBy(page, 'Errors');
+    assert.equal(await sortedColumn(page), 'Errors descending');
+    await sortBy(page, 'Seen');
+    assert.equal(await sortedColumn(page), 'Seen descending');
+    await sortBy(page, 'Seen');
+    await page.getByRole('button', { name: 'Consolidating and mastered' }).click();
+    await page.getByRole('button', { name: 'All with enough evidence' }).click();
+    assert.equal(await sortedColumn(page), 'Seen descending');
+  });
+
+  await step('Status sorts by meaning, the most urgent first: more errors, slower, in training … fine, too few yet', async () => {
+    const order = await page.evaluate(() => {
+      const f = window.FT.fmt;
+      return [f.stateLabel('weak'), f.stateLabel('hesitant'), f.stageLabel('weak'), f.stageLabel('improving'), f.stateLabel('emerging'),
+        f.stageLabel('waiting'), f.stageLabel('consolidating'), f.stageLabel('mastered'), f.stateLabel('ok'), f.stateLabel('insufficient')];
+    });
+    await sortBy(page, 'Status');
+    assert.equal(await sortedColumn(page), 'Status ascending');
+    const ranks = (await page.locator('#allseq tr[data-key] td:nth-child(2) .pill').allTextContents()).map((label) => order.indexOf(label));
+    assert.ok(!ranks.includes(-1) && new Set(ranks).size >= 2, String(ranks));
+    assert.deepEqual(ranks, ranks.slice().sort((a, b) => a - b));
+  });
+
+  await step('finding nothing names what was typed, a space as ␣', async () => {
+    await find(page, 'zq_');
+    assert.equal(await page.locator('#seqrows p.panel').textContent(), 'No sequence in this group contains zq␣.');
+    await find(page, '');
+  });
+
+  await step('a sequence found in full in the group is its row, without a line of its own', async () => {
+    const rarest = await rarestJudged(page);
+    await find(page, rarest.key);
+    assert.equal((await tableKeys(page))[0], rarest.key);
+    assert.equal(await page.locator('#seqexact').count(), 0);
+  });
+
+  await step('a judged sequence outside the group gets its status and not in this group', async () => {
+    const fine = await page.evaluate(() => {
+      const t = window.FT.ui.app.trainer, all = t.evaluate().all, ctxs = t.model.state().contexts;
+      return Object.keys(all).find((k) => all[k].state === 'ok' && !ctxs[k].stage && !k.includes(' '));
+    });
+    await page.getByRole('button', { name: 'Focus list' }).click();
+    await find(page, fine);
+    assert.equal(await page.locator('#seqexact').textContent(), fine + ': fine, not in this group.');
+    await find(page, '');
+    await page.getByRole('button', { name: 'All with enough evidence' }).click();
+  });
+
+  await step('the opened row and its evidence stay through a sort', async () => {
+    await find(page, 'th');
+    await page.locator('tr[data-key]').nth(1).click();
+    const opened = await page.locator('tr.selected').getAttribute('data-key');
+    for (let i = 0; i < 2; i++) {
+      await sortBy(page, 'Errors');
+      assert.equal(await page.locator('tr.selected').getAttribute('data-key'), opened);
+      assert.equal(await explained(page), asShown(opened));
+    }
+  });
+
+  await step('the sequence found in full comes first, whatever the order and the 200 shown', async () => {
+    await nav(page, 'insights/focus');
+    await openAllSequences(page);
+    await find(page, 'e');
+    await sortBy(page, 'Seen');   // the rarest first: e, the most seen, would be past the 200 shown
+    assert.equal(await sortedColumn(page), 'Seen ascending');
+    const keys = await tableKeys(page);
+    assert.equal(keys.length, 200);
+    assert.equal(keys[0], 'e');
+    assert.deepEqual(await seenCounts(page).then((seen) => seen.slice(1)), (await seenCounts(page)).slice(1).sort((a, b) => a - b));
+    await find(page, '');
+  });
+
+  await step('typing in the find field does not pile up click handlers', async () => {
+    const handlers = () => page.evaluate(() => window.FT.ui.activeScreen().actions.length);
+    await find(page, '');
+    const before = await handlers();
+    for (const text of ['t', 'th', 'the', 'th', 't', '']) await find(page, text);
+    assert.equal(await handlers(), before);
+  });
+
+  await step('a sort by a column that has gone (Movement, the layout cleared) falls back to the group order', async () => {
+    await saveSettings(page, { layoutText: THORNIUM });
+    try {
+      await nav(page, 'insights/focus');
+      await openAllSequences(page);
+      await sortBy(page, 'Movement');
+    } finally { await saveSettings(page, { layoutText: '' }); }
+    await nav(page, 'home');
+    await nav(page, 'insights/focus');
+    assert.equal(await sortedColumn(page), 'Seen descending');
+  });
+
+  await step('by keyboard only: / finds, Esc leaves the field, j and Enter open a row, Enter and Space on a heading sort', async () => {
+    await nav(page, 'insights/focus');
+    if (await isOpen(page, 'allseq')) await page.locator('#allseq > summary').click();
+    await page.locator('h1').focus();
+    const rarest = await rarestJudged(page);
+    await page.keyboard.press('/');
+    assert.equal(await activeId(page), 'seqfind');
+    await page.keyboard.type(rarest.key);
+    await page.keyboard.press('Escape');
+    assert.notEqual(await activeId(page), 'seqfind');
+    assert.ok((await tableKeys(page)).every((k) => k.includes(rarest.key)));
+    const inTable = () => page.evaluate(() => !!document.activeElement.closest('#allseq tr[data-key]'));
+    for (let i = 0; i < 12 && !(await inTable()); i++) await page.keyboard.press('j');   // past the focus list above
+    const row = await page.evaluate(() => document.activeElement.closest('tr').dataset.key);
+    assert.ok(row.includes(rarest.key), row);
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'H2');
+    assert.equal(await explained(page), asShown(row));
+    await page.keyboard.press('/');
+    await page.keyboard.type(rarest.key);   // in place of the text there, selected
+    assert.equal(await page.locator('#seqfind').inputValue(), rarest.key);
+    await page.keyboard.press('Tab');
+    assert.equal(await activeId(page), 'seqsort-sequence');
+    await page.keyboard.press('Enter');
+    assert.equal(await sortedColumn(page), 'Sequence ascending');
+    assert.equal(await activeId(page), 'seqsort-sequence');
+    await page.keyboard.press(' ');
+    assert.equal(await sortedColumn(page), 'Sequence descending');
+    await page.keyboard.press('?');
+    assert.match(await page.locator('#keyhelp').textContent(), /\/Find a sequence/);
+    await page.keyboard.press('Escape');
+  });
+
+  await step('in the find field, ↓ moves to the first result and Enter opens the sequence typed in full', async () => {
+    await nav(page, 'insights/focus');
+    await openAllSequences(page);
+    const focusedKey = () => page.evaluate(() => document.activeElement.closest('[data-key]').dataset.key);
+    await find(page, '');   // and the focus in the field
+    await page.keyboard.type('h');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await focusedKey(), 'h');
+    await page.keyboard.press('/');
+    await page.keyboard.type('th');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'H2');
+    assert.equal(await explained(page), 'th');
+    const few = await page.evaluate(() => { const all = window.FT.ui.app.trainer.evaluate().all; return Object.keys(all).find((k) => all[k].state === 'insufficient' && !k.includes(' ')); });
+    await page.keyboard.press('/');
+    await page.keyboard.type(few);
+    await page.keyboard.press('Enter');
+    assert.equal(await explained(page), few);
+    await find(page, '');
+  });
+
+  await step('Esc in a field closes the key list first, and leaves the field at the next press', async () => {
+    await nav(page, 'insights/focus');
+    await openAllSequences(page);
+    await page.locator('h1').focus();
+    await page.keyboard.press('?');
+    await page.locator('#keyhelp').waitFor();
+    await page.locator('#seqfind').focus();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#keyhelp').count(), 0);
+    assert.equal(await activeId(page), 'seqfind');
+    await page.keyboard.press('Escape');
+    assert.notEqual(await activeId(page), 'seqfind');
+  });
+
+  await step('phone width: the find field and the sorting headings are at least 44 px tall, the headings 44 px wide', async () => {
+    await page.setViewportSize(PHONE);
+    try {
+      await nav(page, 'insights/focus');
+      await openAllSequences(page);
+      const small = await page.locator('#seqfind, #allseq .sorthead').evaluateAll((els) =>
+        els.filter((el) => { const box = el.getBoundingClientRect(); return box.height < 44 || box.width < 44; }).map((el) => el.id || el.textContent));
+      assert.deepEqual(small, []);
+    } finally { await page.setViewportSize(DESKTOP); }
   });
 
   await closePage(page);

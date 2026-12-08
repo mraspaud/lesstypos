@@ -101,11 +101,15 @@
     return true;
   }
 
-  // In a form field: Esc leaves it (shortcuts work again), Ctrl+Enter submits
-  // its form or presses the main button next to it.
+  // In a form field: Esc closes the key list if it is open, else leaves the
+  // field (shortcuts work again); Ctrl+Enter submits its form or presses the
+  // main button next to it.
   function fieldKey(e) {
     var el = e.target;
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && document.getElementById('keyhelp')) {
+      e.preventDefault();
+      closeKeyHelp();
+    } else if (e.key === 'Escape') {
       e.preventDefault();
       el.blur();
       var h = app.$view.querySelector('h1');
