@@ -47,7 +47,7 @@
     document.getElementById('allseq').addEventListener('toggle', function (e) { allOpen = e.target.open; });
     var movesBox = document.getElementById('moves');
     if (movesBox) movesBox.addEventListener('toggle', function (e) { moveOpen = e.target.open; });
-    if (seqSel && all[seqSel]) showWhy(seqSel);
+    if (seqSel && isSequence(all, seqSel)) showWhy(seqSel);
   }
   // The sequences of the chosen group, in its own order: the order of
   // training for the focus list, the most seen first otherwise.
@@ -124,8 +124,9 @@
   // One line for the sequence typed in full when the chosen group leaves it
   // out: its state, and the way to its evidence.
   function outsideLine() {
-    var k = H.findText(seqFind), c = seqTable.all[k];
-    if (!c || seqTable.rows.indexOf(k) >= 0) return '';
+    var k = H.findText(seqFind);
+    if (!isSequence(seqTable.all, k) || seqTable.rows.indexOf(k) >= 0) return '';
+    var c = seqTable.all[k];
     return '<p id="seqexact">' + rowButton(k, ' data-key="' + esc(k) + '"' + U.action(selectSequence)) + ': ' + outsideReason(k, c) + '</p>';
   }
   function outsideReason(k, c) {
@@ -133,6 +134,8 @@
     if (c.state === 'redundant') return 'not judged on its own: every occurrence also belongs to ' + seq(c.parent) + '.';
     return statusPill(seqTable.ctxs[k].stage, c) + ', not in this group.';
   }
+  // Whether the evaluation has sequence k, as its own (not a name like constructor that every object has).
+  function isSequence(all, k) { return Object.prototype.hasOwnProperty.call(all, k); }
   // A sequence's training stage, or its judgement before it has one.
   function statusPill(stage, c) { return stage ? FT.fmt.stagePill(stage.name) : FT.fmt.statePill(c.state); }
   // A sequence that the list keys reach and that opens it (attrs: markup, where its row does not).

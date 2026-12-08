@@ -519,6 +519,15 @@ async function sequenceTable() {
     assert.ok(found.every((k) => k.includes(rarest.key)), found.join('|'));
   });
 
+  await step('names objects have built in are no sequences: they find nothing and break nothing', async () => {
+    for (const name of ['constructor', 'toString', 'hasOwnProperty']) {
+      await find(page, name);
+      assert.equal(await page.locator('#seqexact').count(), 0, name);
+      assert.equal(await page.locator('#seqrows p.panel').textContent(), 'No sequence in this group contains ' + name + '.');
+    }
+    await find(page, '');
+  });
+
   await step('a sequence found outside the group gets one line with its state, which opens its evidence and practises it with p', async () => {
     const { insufficient, redundant } = await page.evaluate(() => {
       const all = window.FT.ui.app.trainer.evaluate().all, keys = Object.keys(all);
