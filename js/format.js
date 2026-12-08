@@ -53,13 +53,13 @@
   }
   function statusLegend() {
     var model = FT.model.DEFAULTS;
-    return '<b>In training</b>: practised often. <b>Improving</b>: no longer worse in its recent typing (its last ' + model.recentN + ' or more occurrences, on at least ' + model.recentDays + ' days), still practised. ' +
+    return '<b>In training</b>: practised often. <b>Improving</b>: shown fixed by its recent typing (its last ' + model.recentN + ' or more occurrences, on at least ' + model.recentDays + ' days; all its typing while it has less), still practised. ' +
       '<b>Consolidating</b>: checked again after ' + checkIntervals() + '… days: each passed check doubles the days since the last check, so a check passed after a break waits twice that break; several exercises on one day count as one day. ' +
       '<b>Mastered</b>: passed a check at least ' + FT.stages.DEFAULTS.masterySpanDays + ' days after its first passed check, so on at least 2 separate days; ' +
       'on schedule that is the 4th check, after about two weeks of passed checks. Checked rarely. ' +
       '<b>Slower</b> or <b>more errors</b>: credibly worse than the shorter sequence in other words, on at least ' + model.minDays + ' separate days. ' +
       '<b>Not yet confirmed</b>: worse, but on 1 day with at least ' + model.minDayN + ' occurrences so far, or not yet clearly enough among the many sequences judged at once. ' +
-      '<b>Waiting its turn</b>: confirmed, but drawn at random to be not practised for ' + FT.effect.WAITING_DAYS + ' days, so that training can be compared with no training (see Progress: Is training helping?), then joins training (in training, or improving if its recent typing is no longer worse).';
+      '<b>Waiting its turn</b>: confirmed, but drawn at random to be not practised for ' + FT.effect.WAITING_DAYS + ' days, so that training can be compared with no training (see Progress: Is training helping?), then joins training (in training, or improving if its recent typing shows it fixed).';
   }
 
   // One sentence on the vocabulary decision of an exercise (difficulty.update).

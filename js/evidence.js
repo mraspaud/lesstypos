@@ -55,7 +55,8 @@
         if (b.block != null) fields.push(b.block, b.sessions);
         if (b.chosen) fields.push(packChosen(b));
         return fields;
-      }), d: c.days.map(packDay), w: c.worseDays, ex: c.examples, stage: c.stage };
+      }), d: c.days.map(packDay), ex: c.examples, stage: c.stage };
+      if (c.worseDays[0] || c.worseDays[1]) contexts[k].w = c.worseDays;
     });
     return Object.assign({}, state, { contexts: contexts, packed: 1 });
   }

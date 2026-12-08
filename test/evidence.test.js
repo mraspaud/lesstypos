@@ -161,3 +161,11 @@ test('recent typing pools the newest days once they hold recentN keystrokes on r
   assert.equal(recent(2, 2), null);       // too few keystrokes
   assert.deepEqual(recent(1, 3, 3), [6, 6]);
 });
+
+test('a context never worse than its parent on a past day stores no count of such days', () => {
+  const { state } = onDays(catsAmongBats(3), catsAmongBats(3));
+  const stored = E.pack(state).contexts;
+  assert.equal(stored.ba.w, undefined);
+  assert.deepEqual(plain(stored.ca.w), [2, 0]);
+  assert.deepEqual(plain(E.unpack(plain(E.pack(state))).contexts.ba.worseDays), [0, 0]);
+});
