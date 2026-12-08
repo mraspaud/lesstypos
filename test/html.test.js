@@ -74,3 +74,14 @@ test('progress dots mark the steps done out of all, and name the count for assis
   assert.equal(H.progressDots(1, 3), '<span class="dots" role="img" aria-label="1 of 3 done"><i class="on"></i><i></i><i></i></span>');
   assert.equal(H.progressDots(4, 3), '<span class="dots" role="img" aria-label="3 of 3 done"><i class="on"></i><i class="on"></i><i class="on"></i></span>');
 });
+
+test('a find field matches the text that contains what was typed, everything while it is empty', () => {
+  assert.equal(H.findMatches('beau', 'eau'), true);
+  assert.equal(H.findMatches('eat', 'eau'), false);
+  assert.equal(H.findMatches('eat', ''), true);
+});
+
+test('a find field takes ␣ and _ for the space that sequences show as ␣', () => {
+  for (const typed of ['e a', 'e␣a', 'e_a']) assert.equal(H.findMatches('the at', typed), true, typed);
+  assert.equal(H.findMatches('thea', 'e_a'), false);
+});

@@ -51,5 +51,10 @@
     return '<span class="dots" role="img" aria-label="' + done + ' of ' + total + ' done">' + dots + '</span>';
   }
 
-  FT.html = { table: table, row: row, cell: cell, tiles: tiles, select: select, panel: panel, disclosure: disclosure, foldedPanel: foldedPanel, tableView: tableView, progressDots: progressDots };
+  // Whether text contains what was typed in a find field; ␣ and _ stand for
+  // the space, as sequences show it (FT.fmt.seq).
+  function findMatches(text, typed) { return text.indexOf(typed.replace(/[␣_]/g, ' ')) >= 0; }
+
+  FT.html = { table: table, row: row, cell: cell, tiles: tiles, select: select, panel: panel, disclosure: disclosure, foldedPanel: foldedPanel, tableView: tableView, progressDots: progressDots,
+    findMatches: findMatches };
 })(globalThis.FT);
