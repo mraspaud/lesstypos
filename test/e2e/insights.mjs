@@ -569,6 +569,45 @@ async function sequenceTable() {
     assert.ok((await tableKeys(page))[0].localeCompare(first) > 0);
   });
 
+  await step('a number column sorts the largest first at its first press; another group starts from its own order', async () => {
+    await nav(page, 'insights/focus');
+    await openAllSequences(page);
+    await find(page, '');
+    await sortBy(page, 'Errors');
+    assert.equal(await sortedColumn(page), 'Errors descending');
+    await sortBy(page, 'Seen');
+    assert.equal(await sortedColumn(page), 'Seen descending');
+    await sortBy(page, 'Seen');
+    await page.getByRole('button', { name: 'Consolidating and mastered' }).click();
+    await page.getByRole('button', { name: 'All with enough evidence' }).click();
+    assert.equal(await sortedColumn(page), 'Seen descending');
+  });
+
+  await step('finding nothing names what was typed, a space as ␣', async () => {
+    await find(page, 'zq_');
+    assert.equal(await page.locator('#seqrows p.panel').textContent(), 'No sequence in this group contains zq␣.');
+    await find(page, '');
+  });
+
+  await step('a sequence found in full in the group is its row, without a line of its own', async () => {
+    const rarest = await rarestJudged(page);
+    await find(page, rarest.key);
+    assert.equal((await tableKeys(page))[0], rarest.key);
+    assert.equal(await page.locator('#seqexact').count(), 0);
+  });
+
+  await step('a judged sequence outside the group gets its status and not in this group', async () => {
+    const fine = await page.evaluate(() => {
+      const t = window.FT.ui.app.trainer, all = t.evaluate().all, ctxs = t.model.state().contexts;
+      return Object.keys(all).find((k) => all[k].state === 'ok' && !ctxs[k].stage && !k.includes(' '));
+    });
+    await page.getByRole('button', { name: 'Focus list' }).click();
+    await find(page, fine);
+    assert.equal(await page.locator('#seqexact').textContent(), fine + ': fine, not in this group.');
+    await find(page, '');
+    await page.getByRole('button', { name: 'All with enough evidence' }).click();
+  });
+
   await step('the opened row and its evidence stay through a sort', async () => {
     await find(page, 'th');
     await page.locator('tr[data-key]').nth(1).click();
@@ -632,6 +671,8 @@ async function sequenceTable() {
     assert.equal(await page.evaluate(() => document.activeElement.tagName), 'H2');
     assert.equal(await explained(page), asShown(row));
     await page.keyboard.press('/');
+    await page.keyboard.type(rarest.key);   // in place of the text there, selected
+    assert.equal(await page.locator('#seqfind').inputValue(), rarest.key);
     await page.keyboard.press('Tab');
     assert.equal(await activeId(page), 'seqsort-sequence');
     await page.keyboard.press('Enter');
