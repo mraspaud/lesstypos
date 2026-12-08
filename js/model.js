@@ -3,8 +3,8 @@
 // one object that the trainer keeps in the profile.
 (function (FT) {
   'use strict';
-  // Design choices, except minDays (user decision, 8 Dec: replicated on 2
-  // separate days):
+  // Design choices, except minDays and minDayN (user decision, 8 Dec:
+  // replicated on 2 separate days, with at least 3 occurrences each):
   //   stabilityDays, halfLifeObs     recency weighting (FT.evidence);
   //   minN, minDayN                  keystrokes to judge a context, and to count
   //                                  a day towards replication;
