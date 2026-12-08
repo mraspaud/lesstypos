@@ -82,7 +82,20 @@
           ' class="clickable' + (seqSel === k ? ' selected' : '') + '" data-key="' + esc(k) + '"' + U.action(selectSequence));
       }));
     }
-    U.fill(document.getElementById('seqrows'), html);
+    U.fill(document.getElementById('seqrows'), outsideLine() + html);
+  }
+  // One line for the sequence typed in full when the chosen group leaves it
+  // out: its state, and the way to its evidence.
+  function outsideLine() {
+    var k = H.findText(seqFind), c = seqTable.all[k];
+    if (!c || seqTable.rows.indexOf(k) >= 0) return '';
+    return '<p id="seqexact"><button type="button" class="rowbtn" data-row data-key="' + esc(k) + '"' + U.action(selectSequence) + '>' + seq(k) + '</button>: ' + outsideReason(k, c) + '</p>';
+  }
+  function outsideReason(k, c) {
+    if (c.state === 'insufficient') return 'not enough evidence yet: ' + fix(c.n) + (fix(c.n) === '1' ? ' occurrence.' : ' occurrences.');
+    if (c.state === 'redundant') return 'not judged on its own: every occurrence also belongs to ' + seq(c.parent) + '.';
+    var st = seqTable.ctxs[k].stage;
+    return (st ? FT.fmt.stagePill(st.name) : FT.fmt.statePill(c.state)) + ', not in this group.';
   }
   // A click on a sequence (in the focus list, the table or the movements) explains it.
   function selectSequence(el) { seqSel = el.dataset.key; showWhy(seqSel, true); markSel(); }

@@ -501,5 +501,24 @@ async function sequenceTable() {
     assert.ok(found.every((k) => k.includes(rarest.key)), found.join('|'));
   });
 
+  await step('a sequence found outside the group gets one line with its state, which opens its evidence and practises it with p', async () => {
+    const { insufficient, redundant } = await page.evaluate(() => {
+      const all = window.FT.ui.app.trainer.evaluate().all, keys = Object.keys(all);
+      const most = (state) => keys.filter((k) => all[k].state === state && !k.includes(' ')).sort((a, b) => all[b].n - all[a].n)[0];
+      return { insufficient: most('insufficient'), redundant: most('redundant') };
+    });
+    await page.locator('#seqfind').fill(redundant);
+    assert.match(await page.locator('#seqexact').textContent(), /not judged on its own/);
+    await page.locator('#seqfind').fill(insufficient);
+    assert.match(await page.locator('#seqexact').textContent(), new RegExp('^' + insufficient + ': not enough evidence yet: \\d+ occurrences'));
+    await page.getByRole('button', { name: 'Focus list' }).click();
+    assert.equal(await page.locator('#seqfind').inputValue(), insufficient);   // the find stays across the groups
+    await page.locator('#seqexact button').click();
+    assert.match(await page.locator('#why h2').textContent(), new RegExp('^' + insufficient + ':'));
+    await page.keyboard.press('p');
+    await page.locator('.w').first().waitFor();
+    await page.keyboard.press('Escape');
+  });
+
   await closePage(page);
 }
