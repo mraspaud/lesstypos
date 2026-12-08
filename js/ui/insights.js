@@ -12,29 +12,17 @@
   function viewSequences() { U.screen('insights/focus', { render: renderSequences }); }
   function renderSequences() {
     var t = app.trainer, evaluation = t.evaluate(), all = evaluation.all, ctxs = t.model.state().contexts;
-    var targets = t.targets(), trainedAt = {};
-    targets.forEach(function (target, i) { trainedAt[target.key] = i; });
-    var trainingOrder = function (k) { return k in trainedAt ? trainedAt[k] : targets.length; };
+    var targets = t.targets();
     var keys = Object.keys(all);
     var counts = { insufficient: 0 };
     keys.forEach(function (k) { if (all[k].state === 'insufficient') counts.insufficient++; });
-    var rows = keys.filter(function (k) {
-      var c = all[k], st = ctxs[k].stage && ctxs[k].stage.name;
-      if (seqTab === 'focus') return st === 'weak' || st === 'improving' || c.weak || c.hesitant || c.state === 'emerging';
-      if (seqTab === 'kept') return st === 'consolidating' || st === 'mastered';
-      return c.state !== 'insufficient' && c.state !== 'redundant';
-    });
-    rows.sort(function (a, b) {
-      if (seqTab === 'focus') return trainingOrder(a) - trainingOrder(b) || all[b].latRel - all[a].latRel;
-      return all[b].n - all[a].n;
-    });
     var top = targets.slice(0, FOCUS_TOP);
     var html = '<section class="stack">' + U.sectionHead('insights') +
       (top.length
         ? '<p class="muted">What LessTypos is training now, most useful first. These sequences appear inside ordinary words in your exercises.</p>' +
           '<ol class="focuslist">' + top.map(function (target) {
             var c = all[target.key] || {};
-            return '<li data-key="' + esc(target.key) + '"' + (seqSel === target.key ? ' class="selected"' : '') + U.action(selectSequence) + '><button type="button" class="rowbtn" data-row>' + seq(target.key) + '</button> ' +
+            return '<li data-key="' + esc(target.key) + '"' + (seqSel === target.key ? ' class="selected"' : '') + U.action(selectSequence) + '>' + rowButton(target.key) + ' ' +
               FT.fmt.stagePill(target.stage) + ' <span class="muted">' + FT.fmt.focusReason(c, target.stage) + '</span></li>';
           }).join('') + '</ol>' +
           '<details><summary>What the statuses mean</summary><p class="muted">' + FT.fmt.statusLegend() + '</p></details>'
@@ -53,7 +41,7 @@
     var movements = movementTable(evaluation);
     if (movements) html += '<details id="moves" class="stack"' + (moveOpen ? ' open' : '') + '><summary>By movement type</summary>' + movements + '</details>';
     U.paint(html);
-    seqTable = { all: all, ctxs: ctxs, rows: rows };
+    seqTable = { all: all, ctxs: ctxs, rows: groupRows(all, ctxs, targets) };
     fillSequenceRows();
     document.getElementById('seqfind').addEventListener('input', function (e) { seqFind = e.target.value; fillSequenceRows(); });
     document.getElementById('allseq').addEventListener('toggle', function (e) { allOpen = e.target.open; });
@@ -61,29 +49,45 @@
     if (movesBox) movesBox.addEventListener('toggle', function (e) { moveOpen = e.target.open; });
     if (seqSel && all[seqSel]) showWhy(seqSel);
   }
+  // The sequences of the chosen group, in its own order: the order of
+  // training for the focus list, the most seen first otherwise.
+  function groupRows(all, ctxs, targets) {
+    var trainedAt = {};
+    targets.forEach(function (target, i) { trainedAt[target.key] = i; });
+    var trainingOrder = function (k) { return k in trainedAt ? trainedAt[k] : targets.length; };
+    return Object.keys(all).filter(function (k) {
+      var c = all[k], st = ctxs[k].stage && ctxs[k].stage.name;
+      if (seqTab === 'focus') return st === 'weak' || st === 'improving' || c.weak || c.hesitant || c.state === 'emerging';
+      if (seqTab === 'kept') return st === 'consolidating' || st === 'mastered';
+      return c.state !== 'insufficient' && c.state !== 'redundant';
+    }).sort(function (a, b) {
+      if (seqTab === 'focus') return trainingOrder(a) - trainingOrder(b) || all[b].latRel - all[a].latRel;
+      return all[b].n - all[a].n;
+    });
+  }
   // The rows of the chosen group that contain what was typed in the find
-  // field, in the order chosen.
+  // field, in the order chosen, up to TABLE_ROWS of them.
   function fillSequenceRows() {
     var columns = sequenceColumns(), sort = currentSort();
     var found = seqTable.rows.filter(function (k) { return H.findMatches(k, seqFind); });
     if (sort) found = H.sortRows(found, columnNamed(columns, sort.column).value, sort.descending);
     var shown = found.slice(0, TABLE_ROWS);
-    var html;
-    if (!shown.length) {
-      html = '<p class="panel">' + (seqFind ? 'No sequence in this group contains ' + seq(seqFind) + '.'
-        : seqTab === 'focus' ? 'Nothing needs extra practice yet. Sequences appear here once the evidence shows they cost errors or time.' : 'No sequences in this group yet.') + '</p>';
-    } else {
-      var head = columns.map(function (col) {
-        if (!col.value) return col.label;
-        var sorted = sort && sort.column === col.id ? (sort.descending ? 'descending' : 'ascending') : null;
-        return { label: col.label, id: 'seqsort-' + col.id, sorted: sorted, attrs: U.action(function () { sortSequences(col); }) };
-      });
-      html = H.table(head, shown.map(function (k) {
-        return H.row(columns.map(function (col) { return col.cell(k); }),
-          ' class="clickable' + (seqSel === k ? ' selected' : '') + '" data-key="' + esc(k) + '"' + U.action(selectSequence));
-      }));
-    }
-    U.fill(document.getElementById('seqrows'), outsideLine() + html);
+    U.fill(document.getElementById('seqrows'), outsideLine() + (shown.length ? sequenceTableHtml(columns, sort, shown) : '<p class="panel">' + noRows() + '</p>'));
+  }
+  function sequenceTableHtml(columns, sort, shown) {
+    var head = columns.map(function (col) {
+      if (!col.value) return col.label;
+      var sorted = sort && sort.column === col.id ? (sort.descending ? 'descending' : 'ascending') : null;
+      return { label: col.label, id: 'seqsort-' + col.id, sorted: sorted, attrs: U.action(function () { sortSequences(col); }) };
+    });
+    return H.table(head, shown.map(function (k) {
+      return H.row(columns.map(function (col) { return col.cell(k); }),
+        ' class="clickable' + (seqSel === k ? ' selected' : '') + '" data-key="' + esc(k) + '"' + U.action(selectSequence));
+    }));
+  }
+  function noRows() {
+    if (seqFind) return 'No sequence in this group contains ' + seq(H.findText(seqFind)) + '.';
+    return seqTab === 'focus' ? 'Nothing needs extra practice yet. Sequences appear here once the evidence shows they cost errors or time.' : 'No sequences in this group yet.';
   }
   // The table's columns: id, heading, the value it sorts by (none: it does
   // not sort), numeric (sorted largest first at first), and its cell.
@@ -92,9 +96,9 @@
     var stage = function (k) { return ctxs[k].stage; };
     var columns = [
       { id: 'sequence', label: 'Sequence', value: function (k) { return k; },
-        cell: function (k) { return H.cell('<button type="button" class="rowbtn" data-row>' + seq(k) + '</button>'); } },
+        cell: function (k) { return H.cell(rowButton(k)); } },
       { id: 'status', label: 'Status', value: function (k) { return stage(k) ? FT.fmt.stageLabel(stage(k).name) : FT.fmt.stateLabel(all[k].state); },
-        cell: function (k) { var st = stage(k); return H.cell((st ? FT.fmt.stagePill(st.name) : FT.fmt.statePill(all[k].state)) + (st && st.regressed ? ' <span class="muted">returned</span>' : '')); } },
+        cell: function (k) { var st = stage(k); return H.cell(statusPill(st, all[k]) + (st && st.regressed ? ' <span class="muted">returned</span>' : '')); } },
       { id: 'seen', label: 'Seen', numeric: true, value: function (k) { return all[k].n; },
         cell: function (k) { return H.cell(fix(all[k].n), 'num'); } },
       { id: 'errors', label: 'Errors', numeric: true, value: function (k) { return all[k].errorRate; },
@@ -122,14 +126,17 @@
   function outsideLine() {
     var k = H.findText(seqFind), c = seqTable.all[k];
     if (!c || seqTable.rows.indexOf(k) >= 0) return '';
-    return '<p id="seqexact"><button type="button" class="rowbtn" data-row data-key="' + esc(k) + '"' + U.action(selectSequence) + '>' + seq(k) + '</button>: ' + outsideReason(k, c) + '</p>';
+    return '<p id="seqexact">' + rowButton(k, ' data-key="' + esc(k) + '"' + U.action(selectSequence)) + ': ' + outsideReason(k, c) + '</p>';
   }
   function outsideReason(k, c) {
     if (c.state === 'insufficient') return 'not enough evidence yet: ' + fix(c.n) + (fix(c.n) === '1' ? ' occurrence.' : ' occurrences.');
     if (c.state === 'redundant') return 'not judged on its own: every occurrence also belongs to ' + seq(c.parent) + '.';
-    var st = seqTable.ctxs[k].stage;
-    return (st ? FT.fmt.stagePill(st.name) : FT.fmt.statePill(c.state)) + ', not in this group.';
+    return statusPill(seqTable.ctxs[k].stage, c) + ', not in this group.';
   }
+  // A sequence's training stage, or its judgement before it has one.
+  function statusPill(stage, c) { return stage ? FT.fmt.stagePill(stage.name) : FT.fmt.statePill(c.state); }
+  // A sequence that the list keys reach and that opens it (attrs: markup, where its row does not).
+  function rowButton(k, attrs) { return '<button type="button" class="rowbtn" data-row' + (attrs || '') + '>' + seq(k) + '</button>'; }
   // The find field, in the fold opened, its text selected to type anew.
   function findSequence() {
     var field = document.getElementById('seqfind');

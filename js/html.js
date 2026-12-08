@@ -1,5 +1,6 @@
 // Markup shared by the views: tables, tiles, selects, panels and disclosures. Pure string
-// builders; the stylesheet and the end-to-end checks rely on this markup.
+// builders; the stylesheet and the end-to-end checks rely on this markup. Also the
+// sorting and finding of table rows, pure as well.
 (function (FT) {
   'use strict';
   var esc = FT.fmt.esc;
@@ -24,18 +25,6 @@
     if (typeof h === 'string') return '<th>' + esc(h) + '</th>';
     return '<th' + attributes(h.sorted ? { 'aria-sort': h.sorted } : null) + '><button type="button" class="sorthead"' + attributes(h.id ? { id: h.id } : null) + h.attrs + '>' +
       esc(h.label) + (h.sorted ? ' <span class="arrow" aria-hidden="true">' + ARROWS[h.sorted] + '</span>' : '') + '</button></th>';
-  }
-  // The rows in the order of value(row): numbers numerically, text
-  // alphabetically; descending reverses it. Rows with equal values keep their
-  // order, and rows without a value come last.
-  function sortRows(rows, value, descending) {
-    var missing = function (v) { return v == null || v !== v; };
-    return rows.slice().sort(function (a, b) {
-      var x = value(a), y = value(b);
-      if (missing(x) || missing(y)) return missing(x) - missing(y);
-      var order = typeof x === 'number' ? x - y : String(x).localeCompare(String(y));
-      return descending ? -order : order;
-    });
   }
   function row(cells, attrs) { return '<tr' + (attrs || '') + '>' + cells.join('') + '</tr>'; }
   function cell(html, cls) { return '<td' + (cls ? ' class="' + cls + '"' : '') + '>' + html + '</td>'; }
@@ -71,6 +60,19 @@
     return '<span class="dots" role="img" aria-label="' + done + ' of ' + total + ' done">' + dots + '</span>';
   }
 
+  // The rows in the order of value(row): numbers numerically, text
+  // alphabetically; descending reverses it. Rows with equal values keep their
+  // order, and rows without a value come last.
+  function sortRows(rows, value, descending) {
+    var missing = function (v) { return v == null || v !== v; };
+    var valued = rows.map(function (r) { return { row: r, value: value(r) }; });   // each value worked out once
+    return valued.sort(function (a, b) {
+      var x = a.value, y = b.value;
+      if (missing(x) || missing(y)) return missing(x) - missing(y);
+      var order = typeof x === 'number' ? x - y : String(x).localeCompare(String(y));
+      return descending ? -order : order;
+    }).map(function (v) { return v.row; });
+  }
   // The text sought by what was typed in a find field: ␣ and _ stand for the
   // space, as sequences show it (FT.fmt.seq).
   function findText(typed) { return typed.replace(/[␣_]/g, ' '); }

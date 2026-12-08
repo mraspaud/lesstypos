@@ -487,6 +487,9 @@ const sortBy = (page, label) => page.locator('#allseq th .sorthead', { hasText: 
 // The heading the table is sorted by, and how: 'Seen descending'.
 const sortedColumn = (page) => page.locator('#allseq th[aria-sort]').evaluate((th) => th.querySelector('button').firstChild.textContent.trim() + ' ' + th.getAttribute('aria-sort'));
 const seenCounts = (page) => page.locator('#allseq tr[data-key] td:nth-child(3)').evaluateAll((tds) => tds.map((td) => Number(td.textContent)));
+const find = (page, text) => page.locator('#seqfind').fill(text);
+const explained = (page) => page.locator('#why h2 .seq').textContent();
+const asShown = (key) => key.replace(/ /g, '␣');
 
 // Finding and sorting in the All sequences table, with more sequences than it shows.
 async function sequenceTable() {
@@ -499,7 +502,7 @@ async function sequenceTable() {
     const rarest = await rarestJudged(page);
     assert.ok(rarest.count > 200, 'judged: ' + rarest.count);
     assert.ok(!(await tableKeys(page)).includes(rarest.key));
-    await page.locator('#seqfind').fill(rarest.key);
+    await find(page, rarest.key);
     const found = await tableKeys(page);
     assert.ok(found.includes(rarest.key), found.join('|'));
     assert.ok(found.every((k) => k.includes(rarest.key)), found.join('|'));
@@ -511,14 +514,16 @@ async function sequenceTable() {
       const most = (state) => keys.filter((k) => all[k].state === state && !k.includes(' ')).sort((a, b) => all[b].n - all[a].n)[0];
       return { insufficient: most('insufficient'), redundant: most('redundant') };
     });
-    await page.locator('#seqfind').fill(redundant);
+    await find(page, redundant);
     assert.match(await page.locator('#seqexact').textContent(), /not judged on its own/);
-    await page.locator('#seqfind').fill(insufficient);
-    assert.match(await page.locator('#seqexact').textContent(), new RegExp('^' + insufficient + ': not enough evidence yet: \\d+ occurrences'));
+    await find(page, insufficient);
+    const line = await page.locator('#seqexact').textContent();
+    assert.ok(line.startsWith(insufficient + ': not enough evidence yet: '), line);
+    assert.match(line, /: \d+ occurrences\.$/);
     await page.getByRole('button', { name: 'Focus list' }).click();
     assert.equal(await page.locator('#seqfind').inputValue(), insufficient);   // the find stays across the groups
     await page.locator('#seqexact button').click();
-    assert.match(await page.locator('#why h2').textContent(), new RegExp('^' + insufficient + ':'));
+    assert.equal(await explained(page), insufficient);
     await page.keyboard.press('p');
     await page.locator('.w').first().waitFor();
     await page.keyboard.press('Escape');
@@ -527,7 +532,7 @@ async function sequenceTable() {
   await step('a column heading sorts the rows by it, again in reverse', async () => {
     await nav(page, 'insights/focus');
     await openAllSequences(page);
-    await page.locator('#seqfind').fill('');
+    await find(page, '');
     assert.equal(await sortedColumn(page), 'Seen descending');
     const seen = await seenCounts(page);
     assert.deepEqual(seen, seen.slice().sort((a, b) => b - a));
@@ -545,13 +550,13 @@ async function sequenceTable() {
   });
 
   await step('the opened row and its evidence stay through a sort', async () => {
-    await page.locator('#seqfind').fill('th');
+    await find(page, 'th');
     await page.locator('tr[data-key]').nth(1).click();
     const opened = await page.locator('tr.selected').getAttribute('data-key');
     for (let i = 0; i < 2; i++) {
       await sortBy(page, 'Errors');
       assert.equal(await page.locator('tr.selected').getAttribute('data-key'), opened);
-      assert.equal(await page.locator('#why h2 .seq').textContent(), opened.replace(/ /g, '␣'));
+      assert.equal(await explained(page), asShown(opened));
     }
   });
 
@@ -566,9 +571,13 @@ async function sequenceTable() {
     await page.keyboard.press('Escape');
     assert.notEqual(await activeId(page), 'seqfind');
     assert.ok((await tableKeys(page)).every((k) => k.includes(rarest.key)));
-    await page.keyboard.press('j');
+    const inTable = () => page.evaluate(() => !!document.activeElement.closest('#allseq tr[data-key]'));
+    for (let i = 0; i < 12 && !(await inTable()); i++) await page.keyboard.press('j');   // past the focus list above
+    const row = await page.evaluate(() => document.activeElement.closest('tr').dataset.key);
+    assert.ok(row.includes(rarest.key), row);
     await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(() => document.activeElement.tagName), 'H2');
+    assert.equal(await explained(page), asShown(row));
     await page.keyboard.press('/');
     await page.keyboard.press('Tab');
     assert.equal(await activeId(page), 'seqsort-sequence');
