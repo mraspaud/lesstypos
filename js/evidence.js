@@ -55,8 +55,7 @@
         if (b.block != null) fields.push(b.block, b.sessions);
         if (b.chosen) fields.push(packChosen(b));
         return fields;
-      }), d: c.days.map(function (t) { return [t.day, t.count, t.errors, t.latencyCount, sig9(t.latencySum)]; }), w: c.worseDays,
-      ex: c.examples, stage: c.stage };
+      }), d: c.days.map(packDay), w: c.worseDays, ex: c.examples, stage: c.stage };
     });
     return Object.assign({}, state, { contexts: contexts, packed: 1 });
   }
@@ -69,6 +68,7 @@
     }
     return b;
   }
+  function packDay(t) { return [t.day, t.count, t.errors, t.latencyCount, sig9(t.latencySum)]; }
   function unpackDay(fields) {
     var t = {};
     DAY_FIELDS.forEach(function (f, i) { t[f] = fields[i]; });

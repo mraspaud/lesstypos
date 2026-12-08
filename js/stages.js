@@ -45,20 +45,10 @@
     var c = Object.assign({}, STAGE_CFG, cfg && cfg.stages);
     var name = stage ? stage.name : null;
     if (name === 'waiting') return obs.day < stage.joins ? stage : next({ name: 'weak' }, obs, cfg);
-    if (!stage && obs.flagged && obs.waits) return { name: 'waiting', joins: obs.day + FT.effect.WAITING_DAYS };
-    if (!stage) return obs.flagged ? { name: 'weak' } : null;
-    if (obs.flagged && obs.suspect && name !== 'weak') {
-      var out = { name: 'weak' };
-      if (scheduled(name) || stage.regressed) out.regressed = true;
-      return out;
-    }
+    if (!stage) return !obs.flagged ? null : obs.waits ? { name: 'waiting', joins: obs.day + FT.effect.WAITING_DAYS } : { name: 'weak' };
+    if (obs.flagged && obs.suspect && name !== 'weak') return stageNamed('weak', scheduled(name) || stage.regressed);
+    if (name === 'weak') return obs.suspect ? stage : stageNamed('improving', stage.regressed);
     var reviewed = obs.localN >= c.reviewN && obs.localWords >= c.reviewWords;
-    if (name === 'weak') {
-      if (obs.suspect) return stage;
-      var imp = { name: 'improving' };
-      if (stage.regressed) imp.regressed = true;
-      return imp;
-    }
     if (name === 'improving') {
       if (!reviewed || obs.suspect) return stage;
       return { name: 'consolidating', interval: c.firstIntervalDays, due: obs.day + c.firstIntervalDays };
@@ -67,6 +57,9 @@
     if (obs.suspect) return { name: 'improving', regressed: true };
     return passedCheck(stage, obs.day, c);
   }
+
+  // A stage without a schedule, marked when the context came back to it.
+  function stageNamed(name, regressed) { return regressed ? { name: name, regressed: true } : { name: name }; }
 
   // A context that passed its check on day: due again after twice the days
   // since its last check (or since consolidation started), at least twice
