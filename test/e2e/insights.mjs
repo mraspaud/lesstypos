@@ -501,6 +501,14 @@ const sortedColumn = (page) => page.locator('#allseq th[aria-sort]').evaluate((t
 const seenCounts = (page) => page.locator('#allseq tr[data-key] td:nth-child(3)').evaluateAll((tds) => tds.map((td) => Number(td.textContent)));
 const find = (page, text) => page.locator('#seqfind').fill(text);
 // How often each sequence was typed: every occurrence kept, old or new.
+// The why panel's line on the evidence, as text.
+const evidenceLine = (page) => page.locator('#why dt', { hasText: 'Evidence' }).locator('xpath=following-sibling::dd[1]').textContent();
+// The evidence a sequence with too few has, as the why panel should give it:
+// its recency-weighted count to one decimal, never rounded up to the bar.
+const evidenceNeeded = (page, key) => page.evaluate((k) => {
+  const t = window.FT.ui.app.trainer;
+  return { has: (Math.floor(t.evaluate().all[k].n * 10) / 10).toFixed(1), needed: t.model.config.minN };
+}, key);
 const timesTyped = (page, keys) => page.evaluate((ks) => {
   const ctxs = window.FT.ui.app.trainer.model.state().contexts;
   return ks.map((k) => ctxs[k].buckets.reduce((n, b) => n + b.count, 0));
@@ -622,7 +630,10 @@ async function sequenceTable() {
     assert.equal(await cellOf(page, few, 3), String(fewTimes));
     await page.locator('#allseq tr[data-key="' + few + '"] [data-row]').click();
     assert.equal(await explained(page), few);
-    assert.match(await page.locator('#why').textContent(), new RegExp(': ' + fewTimes + ' occurrences so far, not enough evidence yet to judge it\\.'));
+    const { has, needed } = await evidenceNeeded(page, few);
+    assert.ok(Number(has) < needed, has);
+    assert.equal(await evidenceLine(page), has + ' of the ' + needed + ' recency-weighted observations needed (typed ' + fewTimes + ' times; older typing counts less).');
+    assert.match(await page.locator('#why').textContent(), /too few yet: not enough evidence yet to judge it\./);
     await page.keyboard.press('p');
     await page.locator('.w').first().waitFor();
     await page.keyboard.press('Escape');
@@ -690,7 +701,7 @@ async function sequenceTable() {
     await find(page, once);
     assert.equal(await cellOf(page, once, 3), '1');
     await page.locator('#seqfind').press('Enter');
-    assert.match(await page.locator('#why').textContent(), /: 1 occurrence so far, not enough evidence yet to judge it\./);
+    assert.match(await evidenceLine(page), /\(typed 1 time; older typing counts less\)\.$/);
     await find(page, '');
   });
 

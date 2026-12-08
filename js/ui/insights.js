@@ -174,7 +174,7 @@
   // How often sequence k was typed: its raw count over the sessions kept, not
   // the recency-weighted one it is judged on.
   function occurrences(k) { return seqTable.ctxs[k].buckets.reduce(function (n, b) { return n + b.count; }, 0); }
-  function timesTyped(n) { return n + (n === 1 ? ' occurrence' : ' occurrences'); }
+  function typedTimes(n) { return 'typed ' + n + (n === 1 ? ' time' : ' times'); }
   // A sequence's training stage, or its judgement before it has one.
   function statusPill(stage, c) { return stage ? FT.fmt.stagePill(stage.name) : FT.fmt.statePill(c.state); }
   // A sequence that the list keys reach and that opens it.
@@ -243,7 +243,8 @@
       ? 'Not judged: your keyboard sends ' + seq(k) + ' late (a tap-hold key), so its time against all your typing is shifted by the keyboard, not by you.'
       : 'Typed in ×' + fix(why.latency.relative, 2) + ' the time of ' + parent + ' elsewhere (' + fix(why.latency.n) + ' timed keystrokes). ' +
         'Probability that it is genuinely slower: ' + pct(why.latency.pSlower, 0) + '.']);
-    lines.push(['Evidence', fix(why.n) + ' recency-weighted observations across ' + why.sessions + ' session' + (why.sessions === 1 ? '' : 's') + '.']);
+    lines.push(['Evidence', why.state === 'insufficient' ? evidenceShort(why)
+      : fix(why.n) + ' recency-weighted observations across ' + why.sessions + ' session' + (why.sessions === 1 ? '' : 's') + '.']);
     var confirmation = FT.fmt.confirmation(why, parent);
     if (confirmation) lines.push(['Confirmation', confirmation]);
     lines.push(['Judgement', FT.fmt.statePill(why.state) + judgementReason(why, parent)]);
@@ -260,9 +261,15 @@
     if (focus) heading.focus();
   }
 
+  // The evidence of a sequence with too little, against the bar to judge it.
+  // Rounded down, so a count short of the bar never reads as reaching it.
+  function evidenceShort(why) {
+    return fix(Math.floor(why.n * 10) / 10, 1) + ' of the ' + app.trainer.model.config.minN + ' recency-weighted observations needed (' +
+      typedTimes(occurrences(why.key)) + '; older typing counts less).';
+  }
   // Why a sequence is judged as it is, where its state alone does not say (parent: its shorter sequence, as shown).
   function judgementReason(why, parent) {
-    if (why.state === 'insufficient') return ': ' + timesTyped(occurrences(why.key)) + ' so far, not enough evidence yet to judge it.';
+    if (why.state === 'insufficient') return ': not enough evidence yet to judge it.';
     if (why.redundant) return ': every occurrence also belongs to ' + parent + ', so it is judged there.';
     return why.explainedBy ? ': the difficulty is explained by ' + why.explainedBy.map(seq).join(', ') + '.' : '';
   }
