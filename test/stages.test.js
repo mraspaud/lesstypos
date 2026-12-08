@@ -36,6 +36,14 @@ test('a weak context shown fixed starts improving', () => {
   assert.equal(next({ name: 'weak' }, CLEARED).name, 'improving');
 });
 
+// Functionality: graduation is never later than before recent typing
+// judged it: a weak context no longer flagged nor suspected worse on all
+// its typing starts improving, whatever its recent typing shows.
+test('a weak context no longer worse on all its typing starts improving, typed this session or not', () => {
+  assert.equal(next({ name: 'weak' }, { noLongerWorse: true }).name, 'improving');
+  assert.deepEqual(next({ name: 'weak', regressed: true }, { noLongerWorse: true }), { name: 'improving', regressed: true });
+});
+
 // Functionality: graduation by recent typing (user decision, 8 Dec), with
 // hysteresis (design choice). obs.cleared and obs.suspect judge the recent
 // typing when there is enough of it (FT.stages.endSession), so a weak
@@ -318,7 +326,7 @@ test('the stages rest on the stored evidence alone: stored and loaded after ever
 // Functionality: a key the keyboard sends late (FT.keyevents.lateKeys) is
 // not judged on its time as a single key, so its time does not keep it in
 // training either: only its errors move its stage.
-test('a late key in training for its errors starts improving once its recent errors are clean, whatever the keyboard adds to its time', () => {
+test('a late key in training for its errors leaves it once its errors are clean, whatever the keyboard adds to its time', () => {
   const m = FT.model.create(), late = { chars: ['e'], judged: ['e'] };
   const lateE = (p) => (ctx, ch) => (ch === 'e' ? { log: Math.log(1.6), p } : null);
   const stages = [0.15, 0.15, 0.15, 0.01, 0.01].map((p, i) => {
@@ -326,7 +334,8 @@ test('a late key in training for its errors starts improving once its recent err
     m.endSession({ session: i + 1, day: i + 1 });
     return m.state().contexts.e.stage?.name;
   });
-  assert.deepEqual(plain(stages.slice(2)), ['weak', 'weak', 'improving']);
+  assert.equal(stages[2], 'weak');
+  assert.notEqual(stages[4], 'weak');
 });
 
 // Functionality: graduation needs positive evidence (design choice,
@@ -377,10 +386,14 @@ test('a check on a day when the sequence alone is sloppy fails', () => {
 // flag margin, in errors and in time, in the recent typing, or in all the
 // typing while there is too little recent typing.
 const probs = (errors, time = 0) => ({ errors, time });
+const FLAGGED_WEAK = { weak: true, hesitant: false, insufficient: false, redundant: false, state: 'weak' };
+// Judged on all its typing as its parent, not flagged: pWorse and pSlower 0.5.
+const AS_PARENT = { weak: false, hesitant: false, insufficient: false, redundant: false, state: 'ok',
+  errorRate: 0.02, parentErrorRate: 0.02, pWorse: 0.5, latRel: 1, pSlower: 0.5 };
 // The stage after a session that typed ab, from `stage`, ab flagged and read so.
-function stageAfterReading(view, stage = { name: 'weak' }) {
+// judged: its judgement on all its typing, flagged weak unless given.
+function stageAfterReading(view, stage = { name: 'weak' }, judged = FLAGGED_WEAK) {
   const state = { contexts: { ab: { buckets: [{ session: 1, count: 12, distinctWords: 4 }], stage } } };
-  const judged = { weak: true, hesitant: false, insufficient: false, redundant: false, state: 'weak' };
   FT.stages.endSession(state, { get: () => judged, forStages: () => view }, { session: 1, day: 10 }, FT.model.DEFAULTS);
   return state.contexts.ab.stage.name;
 }
@@ -407,4 +420,28 @@ test('the stages read the probability of more errors, and of more time, by at le
   near(read.recent.errors, errorsAbove(FT.evidence.recentTyping(typist.m.state(), 'pois', cfg)), 1e-9);
   near(read.all.errors, errorsAbove({ count: j.n, errors: j.errors }), 1e-9);
   near(read.all.time, FT.stats.normCdf((j.mu - j.parentMu - Math.log(1 + (cfg.minLatRel - 1) / 2)) / j.muSd), 1e-9);
+});
+
+test('a weak sequence no longer flagged nor suspected on all its typing starts improving, though its recent typing does not show it fixed', () => {
+  assert.equal(stageAfterReading({ all: probs(0.5), recent: probs(0.5) }, { name: 'weak' }, AS_PARENT), 'improving');
+  const suspectedOnAll = { ...AS_PARENT, state: 'emerging', errorRate: 0.04, pWorse: 0.9 };
+  assert.equal(stageAfterReading({ all: probs(0.5), recent: probs(0.5) }, { name: 'weak' }, suspectedOnAll), 'weak');
+});
+
+// The rule that graduated a weak sequence before recent typing judged it:
+// no longer flagged, nor suspected worse on all its typing (a probability
+// over 0.8 of more errors or more time, by at least half the flag margin).
+const graduatedBefore = (j, cfg) => !(j.weak || j.hesitant) &&
+  !((j.pWorse > 0.8 && j.errorRate - j.parentErrorRate >= cfg.minErrAbs / 2) || (j.pSlower > 0.8 && j.latRel >= 1 + (cfg.minLatRel - 1) / 2));
+
+test('a weak sequence leaves intensive practice no later than it did before recent typing judged it', () => {
+  const typist = poisTyped().typeDays(POIS_EARLY);
+  let before = null, now = null;
+  for (let day = POIS_EARLY.length + 1; day <= POIS_EARLY.length + 12 && before === null; day++) {
+    const stage = typist.type(day, [0, 6]).name;
+    if (now === null && stage !== 'weak') now = day;
+    if (graduatedBefore(typist.m.evaluate({ day }).get('pois'), typist.m.config)) before = day;
+  }
+  assert.ok(before !== null, 'the rule before graduates it');
+  assert.ok(now !== null && now <= before, JSON.stringify({ before, now }));
 });

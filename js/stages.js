@@ -34,20 +34,23 @@
   function scheduled(name) { return name === 'consolidating' || name === 'mastered'; }
 
   // obs: { flagged (on all its typing), suspect (suspected worse on its
-  // recent typing; see endSession), localN, localWords, day (the session's
-  // local day, FT.days.number), waits (drawn for the waiting list) }
+  // recent typing; see endSession), cleared (shown fixed by it),
+  // noLongerWorse (neither flagged nor suspected on all its typing),
+  // localN, localWords, day (the session's local day, FT.days.number),
+  // waits (drawn for the waiting list) }
   // A flagged context enters training; once in training, its recent typing
-  // moves it (user decision, 8 Dec): a weak one starts improving when its
-  // recent typing is not suspect, even while all its typing still flags it,
-  // and only a deficit that is flagged and also suspected in its recent
-  // typing sends a later stage back to weak.
+  // moves it too (user decision, 8 Dec): a weak one starts improving when
+  // it is no longer worse on all its typing, or when its recent typing
+  // shows it fixed, even while all its typing still flags it (graduates);
+  // only a deficit that is flagged and also suspected in its recent typing
+  // sends a later stage back to weak.
   function next(stage, obs, cfg) {
     var c = Object.assign({}, STAGE_CFG, cfg && cfg.stages);
     var name = stage ? stage.name : null;
     if (name === 'waiting') return obs.day < stage.joins ? stage : next({ name: 'weak' }, obs, cfg);
     if (!stage) return !obs.flagged ? null : obs.waits ? { name: 'waiting', joins: obs.day + FT.effect.WAITING_DAYS } : { name: 'weak' };
     if (obs.flagged && obs.suspect && name !== 'weak') return stageNamed('weak', scheduled(name) || stage.regressed);
-    if (name === 'weak') return obs.cleared && obs.localN > 0 ? stageNamed('improving', stage.regressed) : stage;
+    if (name === 'weak') return graduates(obs) ? stageNamed('improving', stage.regressed) : stage;
     var reviewed = obs.localN >= c.reviewN && obs.localWords >= c.reviewWords;
     if (name === 'improving') {
       if (!reviewed || obs.suspect) return stage;
@@ -57,6 +60,12 @@
     if (obs.suspect) return { name: 'improving', regressed: true };
     return passedCheck(stage, obs.day, c);
   }
+
+  // A weak context leaves intensive practice once it is no longer worse on
+  // all its typing (as before recent typing was judged), or once its recent
+  // typing shows it fixed in a session that typed it (user decision, 8 Dec:
+  // sooner, never later).
+  function graduates(obs) { return obs.noLongerWorse || (obs.cleared && obs.localN > 0); }
 
   // A stage without a schedule, marked when the context came back to it.
   function stageNamed(name, regressed) { return regressed ? { name: name, regressed: true } : { name: name }; }
@@ -108,6 +117,13 @@
   // A context with too few keystrokes, or none beyond its parent's, is not
   // judged: it holds nothing back.
   var UNJUDGED = { suspect: false, cleared: true };
+  // Suspected worse on all its typing, as the stages read it before recent
+  // typing was judged: a probability over SUSPECT_P of more errors, or of
+  // more time, with an estimated excess of at least half the flag margin.
+  function suspectedOnAll(j, cfg) {
+    return (j.pWorse > SUSPECT_P && j.errorRate - j.parentErrorRate >= cfg.minErrAbs / 2) ||
+      (!j.lateKey && j.pSlower > SUSPECT_P && j.latRel >= 1 + (cfg.minLatRel - 1) / 2);
+  }
 
   // Updates the stages after a training session, using the overall
   // judgement (evaluation, FT.judgement), the judgement of each context's
@@ -123,8 +139,10 @@
       if (!j) return;
       var seen = observedIn(c, meta.session);
       if (!c.stage && !(j.weak || j.hesitant)) return;
-      var read = j.insufficient || j.redundant ? UNJUDGED : readings(evaluation.forStages(k));
-      var nx = next(c.stage, { flagged: j.weak || j.hesitant, suspect: read.suspect, cleared: read.cleared,
+      var unjudged = j.insufficient || j.redundant, flagged = j.weak || j.hesitant;
+      var read = unjudged ? UNJUDGED : readings(evaluation.forStages(k));
+      var nx = next(c.stage, { flagged: flagged, suspect: read.suspect, cleared: read.cleared,
+        noLongerWorse: !flagged && (unjudged || !suspectedOnAll(j, cfg)),
         localN: seen.count, localWords: seen.distinctWords, day: meta.day,
         waits: !!meta.drawable && !c.stage && meta.waits(k) }, cfg);
       var from = c.stage ? c.stage.name : null, to = nx ? nx.name : null;
