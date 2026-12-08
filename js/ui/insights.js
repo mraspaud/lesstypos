@@ -3,7 +3,7 @@
   'use strict';
   if (typeof document === 'undefined') return;
   var U = FT.ui, app = U.app, EFFORT = U.EFFORT;
-  var esc = FT.fmt.esc, seq = FT.fmt.seq, pct = FT.fmt.pct, fix = FT.fmt.fix, H = FT.html;
+  var esc = FT.fmt.esc, seq = FT.fmt.seq, pct = FT.fmt.pct, fix = FT.fmt.fix, H = FT.html, R = FT.rows;
 
   // ---------- sequences ----------
   var seqTab = 'focus', seqSel = null, allOpen = false, moveOpen = false, seqFind = '', seqSort = null;
@@ -72,15 +72,15 @@
   // field, in the order chosen, up to TABLE_ROWS of them.
   function fillSequenceRows() {
     var columns = sequenceColumns(), sort = currentSort(columns);
-    var found = seqTable.rows.filter(function (k) { return H.findMatches(k, seqFind); });
-    if (sort) found = H.sortRows(found, columnNamed(columns, sort.column).value, sort.descending);
+    var found = seqTable.rows.filter(function (k) { return R.findMatches(k, seqFind); });
+    if (sort) found = R.sort(found, columnNamed(columns, sort.column).value, sort.descending);
     var shown = exactFirst(found).slice(0, TABLE_ROWS), total = seqTable.rows.length;
     document.getElementById('seqcount').textContent = shown.length < total ? shown.length + ' of ' + total + ' shown' : '';
     U.fill(document.getElementById('seqrows'), outsideLine() + (shown.length ? sequenceTableHtml(columns, sort, shown) : '<p class="panel">' + noRows() + '</p>'));
   }
   // The sequence typed in full first, so neither the order nor the rows cut off hide it.
   function exactFirst(found) {
-    var exact = H.findText(seqFind);
+    var exact = R.findText(seqFind);
     return found.indexOf(exact) > 0 ? [exact].concat(found.filter(function (k) { return k !== exact; })) : found;
   }
   function sequenceTableHtml(columns, sort, shown) {
@@ -95,11 +95,11 @@
     }));
   }
   function noRows() {
-    if (seqFind) return 'No sequence in this group contains ' + seq(H.findText(seqFind)) + '.';
+    if (seqFind) return 'No sequence in this group contains ' + seq(R.findText(seqFind)) + '.';
     return seqTab === 'focus' ? 'Nothing needs extra practice yet. Sequences appear here once the evidence shows they cost errors or time.' : 'No sequences in this group yet.';
   }
   // The table's columns: id, heading, the value it sorts by (none: it does
-  // not sort), numeric (sorted largest first at first), and its cell.
+  // not sort), largestFirst (at its first press; else smallest or A first), and its cell.
   function sequenceColumns() {
     var all = seqTable.all, ctxs = seqTable.ctxs;
     var stage = function (k) { return ctxs[k].stage; };
@@ -108,11 +108,11 @@
         cell: function (k) { return H.cell(rowButton(k)); } },
       { id: 'status', label: 'Status', value: function (k) { return statusRank(stage(k), all[k]); },
         cell: function (k) { var st = stage(k); return H.cell(statusPill(st, all[k]) + (st && st.regressed ? ' <span class="muted">returned</span>' : '')); } },
-      { id: 'seen', label: 'Seen', numeric: true, value: function (k) { return all[k].n; },
+      { id: 'seen', label: 'Seen', largestFirst: true, value: function (k) { return all[k].n; },
         cell: function (k) { return H.cell(fix(all[k].n), 'num'); } },
-      { id: 'errors', label: 'Errors', numeric: true, value: function (k) { return all[k].errorRate; },
+      { id: 'errors', label: 'Errors', largestFirst: true, value: function (k) { return all[k].errorRate; },
         cell: function (k) { return H.cell(pct(all[k].errorRate) + ' <span class="muted">vs ' + pct(all[k].parentErrorRate) + '</span>', 'num'); } },
-      { id: 'time', label: 'Time vs shorter', numeric: true, value: function (k) { return all[k].latRel; },
+      { id: 'time', label: 'Time vs shorter', largestFirst: true, value: function (k) { return all[k].latRel; },
         cell: function (k) { return H.cell('×' + fix(all[k].latRel, 2), 'num'); } },
     ];
     if (app.layout) columns.push({ id: 'movement', label: 'Movement', value: function (k) { return movement(k) || null; }, cell: function (k) { return H.cell(esc(movement(k))); } });
@@ -145,20 +145,20 @@
   // A column's heading sorts by it; pressed again, in reverse.
   function sortSequences(id) {
     var columns = sequenceColumns(), col = columnNamed(columns, id), now = currentSort(columns);
-    seqSort = { column: col.id, descending: now && now.column === col.id ? !now.descending : !!col.numeric };
+    seqSort = { column: col.id, descending: now && now.column === col.id ? !now.descending : !!col.largestFirst };
     fillSequenceRows();
     document.getElementById('seqsort-' + col.id).focus();
   }
   // One line for the sequence typed in full when the chosen group leaves it
   // out: its state, and the way to its evidence.
   function outsideLine() {
-    var k = H.findText(seqFind);
+    var k = R.findText(seqFind);
     if (!isSequence(seqTable.all, k) || seqTable.rows.indexOf(k) >= 0) return '';
     var c = seqTable.all[k];
     return '<p id="seqexact">' + rowButton(k, ' data-key="' + esc(k) + '"') + ': ' + outsideReason(k, c) + '</p>';
   }
   function outsideReason(k, c) {
-    if (c.state === 'insufficient') { var typed = occurrences(k); return 'not enough evidence yet: ' + typed + (typed === 1 ? ' occurrence.' : ' occurrences.'); }
+    if (c.state === 'insufficient') return 'not enough evidence yet: ' + timesTyped(occurrences(k)) + '.';
     if (c.state === 'redundant') return 'not judged on its own: every occurrence also belongs to ' + seq(c.parent) + '.';
     return statusPill(seqTable.ctxs[k].stage, c) + ', not in this group.';
   }
@@ -167,6 +167,7 @@
   // How often sequence k was typed: its raw count over the sessions kept, not
   // the recency-weighted one it is judged on.
   function occurrences(k) { return seqTable.ctxs[k].buckets.reduce(function (n, b) { return n + b.count; }, 0); }
+  function timesTyped(n) { return n + (n === 1 ? ' occurrence' : ' occurrences'); }
   // A sequence's training stage, or its judgement before it has one.
   function statusPill(stage, c) { return stage ? FT.fmt.stagePill(stage.name) : FT.fmt.statePill(c.state); }
   // A sequence that the list keys reach and that opens it (attrs: markup, where its row does not).
@@ -178,10 +179,10 @@
     if (!results.length || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      (results[0].matches('[data-row]') ? results[0] : results[0].querySelector('[data-row]')).focus();
+      document.querySelector('#seqrows [data-row]').focus();
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      var exact = H.findText(seqFind);
+      var exact = R.findText(seqFind);
       selectSequence(results.filter(function (el) { return el.dataset.key === exact; })[0] || results[0]);
     }
   }

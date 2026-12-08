@@ -75,35 +75,6 @@ test('progress dots mark the steps done out of all, and name the count for assis
   assert.equal(H.progressDots(4, 3), '<span class="dots" role="img" aria-label="3 of 3 done"><i class="on"></i><i class="on"></i><i class="on"></i></span>');
 });
 
-test('a find field matches the text that contains what was typed, everything while it is empty', () => {
-  assert.equal(H.findMatches('beau', 'eau'), true);
-  assert.equal(H.findMatches('eat', 'eau'), false);
-  assert.equal(H.findMatches('eat', ''), true);
-});
-
-test('a find field takes ␣ and _ for the space that sequences show as ␣', () => {
-  for (const typed of ['e a', 'e␣a', 'e_a']) assert.equal(H.findMatches('the at', typed), true, typed);
-  assert.equal(H.findMatches('thea', 'e_a'), false);
-  assert.equal(H.findText('␣th_'), ' th ');
-});
-
-const byValue = (r) => r.value;
-const names = (rows) => rows.map((r) => r.name).join(' ');
-
-test('rows sort by a column: numbers numerically, text alphabetically, descending in reverse', () => {
-  const numbers = [{ name: 'ten', value: 10 }, { name: 'nine', value: 9 }, { name: 'hundred', value: 100 }];
-  assert.equal(names(H.sortRows(numbers, byValue)), 'nine ten hundred');
-  assert.equal(names(H.sortRows(numbers, byValue, true)), 'hundred ten nine');
-  assert.deepEqual([...H.sortRows(['the', 'an', 'b'], (k) => k)], ['an', 'b', 'the']);
-});
-
-test('sorted rows keep their order among equal values, with missing values last either way', () => {
-  const rows = [{ name: 'x', value: 1 }, { name: 'none', value: null }, { name: 'y', value: 1 }, { name: 'nan', value: NaN }, { name: 'z', value: 2 }];
-  assert.equal(names(H.sortRows(rows, byValue)), 'x y z none nan');
-  assert.equal(names(H.sortRows(rows, byValue, true)), 'z x y none nan');
-  assert.equal(names(rows), 'x none y nan z');
-});
-
 test('a table heading can be a button that sorts its column, marked with aria-sort and an arrow while sorted', () => {
   assert.equal(H.table([{ label: 'Seen', sorted: 'descending', id: 'sort-seen', attrs: ' data-action="3"' }, { label: 'Errors', sorted: 'ascending', attrs: '' }, { label: 'Time', attrs: '' }, 'Examples'], []),
     '<div class="tablewrap"><table><thead><tr>' +
