@@ -147,12 +147,15 @@
     return '<p id="seqexact">' + rowButton(k, ' data-key="' + esc(k) + '"') + ': ' + outsideReason(k, c) + '</p>';
   }
   function outsideReason(k, c) {
-    if (c.state === 'insufficient') return 'not enough evidence yet: ' + fix(c.n) + (fix(c.n) === '1' ? ' occurrence.' : ' occurrences.');
+    if (c.state === 'insufficient') { var typed = occurrences(k); return 'not enough evidence yet: ' + typed + (typed === 1 ? ' occurrence.' : ' occurrences.'); }
     if (c.state === 'redundant') return 'not judged on its own: every occurrence also belongs to ' + seq(c.parent) + '.';
     return statusPill(seqTable.ctxs[k].stage, c) + ', not in this group.';
   }
   // Whether the evaluation has sequence k, as its own (not a name like constructor that every object has).
   function isSequence(all, k) { return Object.prototype.hasOwnProperty.call(all, k); }
+  // How often sequence k was typed: its raw count over the sessions kept, not
+  // the recency-weighted one it is judged on.
+  function occurrences(k) { return seqTable.ctxs[k].buckets.reduce(function (n, b) { return n + b.count; }, 0); }
   // A sequence's training stage, or its judgement before it has one.
   function statusPill(stage, c) { return stage ? FT.fmt.stagePill(stage.name) : FT.fmt.statePill(c.state); }
   // A sequence that the list keys reach and that opens it (attrs: markup, where its row does not).

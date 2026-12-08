@@ -505,6 +505,7 @@ const asShown = (key) => key.replace(/ /g, '␣');
 // Finding and sorting in the All sequences table, with more sequences than it shows.
 async function sequenceTable() {
   const page = await freshPage();
+  await seedExercises(page, { count: 4, words: 150, seed: 9, ago: 120 * 864e5 });   // long ago: weighs less than it counts
   await seedExercises(page, { count: 16, words: 150 });
 
   await step('Find a sequence keeps the rows that contain it, also one past the 200 shown', async () => {
@@ -567,6 +568,21 @@ async function sequenceTable() {
     await sortBy(page, 'Sequence');
     assert.equal(await sortedColumn(page), 'Sequence descending');
     assert.ok((await tableKeys(page))[0].localeCompare(first) > 0);
+  });
+
+  await step('a sequence with too little evidence says how often it was typed, one occurrence in the singular', async () => {
+    const few = await page.evaluate(() => {
+      const t = window.FT.ui.app.trainer, all = t.evaluate().all, ctxs = t.model.state().contexts;
+      const typed = (k) => ctxs[k].buckets.reduce((n, b) => n + b.count, 0);
+      const keys = Object.keys(all).filter((k) => all[k].state === 'insufficient' && !k.includes(' '));
+      const once = keys.find((k) => typed(k) === 1), more = keys.find((k) => typed(k) > 1);
+      return { once, more, times: typed(more) };
+    });
+    await find(page, few.once);
+    assert.equal(await page.locator('#seqexact').textContent(), few.once + ': not enough evidence yet: 1 occurrence.');
+    await find(page, few.more);
+    assert.equal(await page.locator('#seqexact').textContent(), few.more + ': not enough evidence yet: ' + few.times + ' occurrences.');
+    await find(page, '');
   });
 
   await step('a number column sorts the largest first at its first press; another group starts from its own order', async () => {
