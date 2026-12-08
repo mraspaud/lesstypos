@@ -529,6 +529,21 @@ async function sequenceTable() {
     await find(page, '');
   });
 
+  await step('a polite line under the field says how many of the group are shown, while some are not', async () => {
+    const count = page.locator('#seqcount');
+    assert.equal(await count.getAttribute('aria-live'), 'polite');
+    const rarest = await rarestJudged(page);
+    await find(page, '');
+    assert.equal(await count.textContent(), '200 of ' + rarest.count + ' shown');
+    await find(page, rarest.key);
+    assert.equal(await count.textContent(), (await tableKeys(page)).length + ' of ' + rarest.count + ' shown');
+    await page.getByRole('button', { name: 'Focus list' }).click();
+    await find(page, '');
+    assert.ok((await tableKeys(page)).length < 200);
+    assert.equal(await count.textContent(), '');
+    await page.getByRole('button', { name: 'All with enough evidence' }).click();
+  });
+
   await step('a sequence found outside the group gets one line with its state, which opens its evidence and practises it with p', async () => {
     const { insufficient, redundant } = await page.evaluate(() => {
       const all = window.FT.ui.app.trainer.evaluate().all, keys = Object.keys(all);

@@ -37,7 +37,7 @@
       }).join('') + '</div>' +
       '<p class="muted num">' + keys.length + ' sequences observed; ' + counts.insufficient + ' do not have enough observations yet.</p>' +
       '<div class="row"><label for="seqfind">Find a sequence ' + U.shortcut({ key: '/', label: 'Find a sequence', act: findSequence }) + '</label><input type="text" id="seqfind" class="find" autocomplete="off" spellcheck="false" value="' + esc(seqFind) + '"></div>' +
-      '<div id="seqrows" class="stack"></div></details>';
+      '<p id="seqcount" class="muted" aria-live="polite"></p><div id="seqrows" class="stack"></div></details>';
     var movements = movementTable(evaluation);
     if (movements) html += '<details id="moves" class="stack"' + (moveOpen ? ' open' : '') + '><summary>By movement type</summary>' + movements + '</details>';
     U.paint(html);
@@ -74,7 +74,8 @@
     var columns = sequenceColumns(), sort = currentSort(columns);
     var found = seqTable.rows.filter(function (k) { return H.findMatches(k, seqFind); });
     if (sort) found = H.sortRows(found, columnNamed(columns, sort.column).value, sort.descending);
-    var shown = exactFirst(found).slice(0, TABLE_ROWS);
+    var shown = exactFirst(found).slice(0, TABLE_ROWS), total = seqTable.rows.length;
+    document.getElementById('seqcount').textContent = shown.length < total ? shown.length + ' of ' + total + ' shown' : '';
     U.fill(document.getElementById('seqrows'), outsideLine() + (shown.length ? sequenceTableHtml(columns, sort, shown) : '<p class="panel">' + noRows() + '</p>'));
   }
   // The sequence typed in full first, so neither the order nor the rows cut off hide it.
