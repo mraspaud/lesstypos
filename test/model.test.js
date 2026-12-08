@@ -64,8 +64,8 @@ test('consistently easy contexts are reported as ok', () => {
 test('old weakness fades when recent practice is good (recency weighting)', () => {
   const m = FT.model.create();
   m.ingest(records(RN_WORDS, 750, errRn, 7), { session: 1, day: 0 });
-  m.ingest(records(RN_WORDS, 750, errRn, 17), { session: 2, day: 0 });
-  assert.equal(m.evaluate({ day: 0 }).get('rn').weak, true);
+  m.ingest(records(RN_WORDS, 750, errRn, 17), { session: 2, day: 1 });
+  assert.equal(m.evaluate({ day: 1 }).get('rn').weak, true);
   train(m, { words: RN_WORDS, count: 300, seed: 71, sessions: 6, first: 3, dayOf: (i) => 31 + i });
   assert.equal(m.evaluate({ day: 36 }).get('rn').weak, false);
 });
@@ -77,7 +77,7 @@ test('explain exposes the evidence behind a judgement', () => {
   const x = plain(m.explain('rn', { day: 0 }));
   assert.equal(x.key, 'rn');
   assert.equal(x.parent, 'n');
-  for (const f of ['n', 'errors', 'errorRate', 'parentErrorRate', 'pWorse', 'pWorseMatters', 'latency', 'state', 'examples', 'flagged', 'unconfirmed', 'errorSessions', 'latencySessions']) {
+  for (const f of ['n', 'errors', 'errorRate', 'parentErrorRate', 'pWorse', 'pWorseMatters', 'latency', 'state', 'examples', 'flagged', 'unconfirmed', 'errorDays', 'latencyDays']) {
     assert.ok(f in x, f);
   }
   assert.ok(x.examples.length && x.examples.every((w) => w.includes('rn')), JSON.stringify(x.examples));
@@ -88,6 +88,14 @@ test('the model state survives serialisation', () => {
   m.ingest(records(RN_WORDS, 800, errRn, 9), { session: 1, day: 0 });
   const m2 = FT.model.fromJSON(JSON.parse(JSON.stringify(m.toJSON())));
   deepClose(plain(m2.explain('rn', { day: 0 })), plain(m.explain('rn', { day: 0 })), 1e-6);   // to the stored precision (9 significant digits on log sums)
+});
+
+test('a model stored after one day of a deficit confirms it on the next day once loaded', () => {
+  const m = FT.model.create();
+  m.ingest(records(RN_WORDS, 1500, errRn, 300), { session: 1, day: 0 });
+  const loaded = FT.model.fromJSON(JSON.parse(JSON.stringify(m.toJSON())));
+  loaded.ingest(records(RN_WORDS, 400, errRn, 301), { session: 2, day: 1 });
+  assert.equal(loaded.explain('rn', { day: 1 }).errorDays, 2);
 });
 
 test('a longer context carrying no data beyond its parent is marked redundant', () => {
@@ -118,10 +126,10 @@ test('long histories are compacted without changing judgements materially', () =
   assert.equal(a.state, b.state);
   near(a.errorRate, b.errorRate, 0.01);
   assert.equal(a.sessions, b.sessions);   // fewer buckets, the same sessions behind them
-  assert.equal(a.errorSessions, b.errorSessions);
+  assert.equal(a.errorDays, b.errorDays);
 });
 
-test('a deficit seen in only one session is emerging, and is confirmed by a second session', () => {
+test('a deficit seen on only one day is emerging, and is confirmed on a second day', () => {
   const m = FT.model.create();
   const words = RN_WORDS;
   m.ingest(records(words, 1500, errRn, 300), { session: 1, day: 0 });
@@ -131,7 +139,42 @@ test('a deficit seen in only one session is emerging, and is confirmed by a seco
   m.ingest(records(words, 400, errRn, 301), { session: 2, day: 1 });
   const two = m.evaluate({ day: 1 }).get('rn');
   assert.equal(two.weak, true);
-  assert.ok(two.errSessions >= 2);
+  assert.equal(two.errDays, 2);
+});
+
+// Functionality: replication by day (user decision, 8 Dec). A deficit is
+// replicated on a day when that day's occurrences, pooled over its
+// sessions, are worse than the parent's that day; it needs 2 such days.
+// Several sessions on one day count as one day.
+const AU_WORDS = [...FILLER, 'because', 'cause', 'pause', 'author'];
+const errEau = (ctx, ch) => (ch === 'u' && ctx.endsWith('ea') ? { p: 0.75 } : null);
+// A typist's letter pairs differ: each has its own error rate, around 3%.
+function ownErrorRates(seed) {
+  const rng = FT.rng(seed), rates = {};
+  return (ctx, ch) => {
+    const pair = ctx.slice(-1) + ch;
+    return { p: rates[pair] ?? (rates[pair] = Math.min(0.03 * Math.exp(0.7 * gauss(rng)), 0.5)) };
+  };
+}
+// One session on each day of `days`: ordinary typing, and "beauty" typed
+// `beauty` times among it, its eau error-prone.
+function beautyTypedOn(days, beauty) {
+  const m = FT.model.create(), ordinary = ownErrorRates(77);
+  days.forEach((day, i) => m.ingest([...records(AU_WORDS, 300, ordinary, 700 + i), ...records(['beauty'], beauty, errEau, 800 + i)], { session: i + 1, day }));
+  return m;
+}
+
+test('a rare sequence typed twice in each of several sessions over 2 days is replicated and flagged', () => {
+  const eau = beautyTypedOn([1, 1, 1, 2, 2, 2], 2).explain('eau', { day: 2 });
+  assert.equal(eau.state, 'weak', JSON.stringify(eau));
+  assert.equal(eau.errorDays, 2);
+});
+
+test('a deficit seen in many sessions on one single day is not replicated', () => {
+  const eau = beautyTypedOn([1, 1, 1, 1, 1, 1, 1, 1], 5).explain('eau', { day: 1 });
+  assert.equal(eau.state, 'emerging', JSON.stringify(eau));
+  assert.equal(eau.unconfirmed.errors, 'days');
+  assert.equal(eau.errorDays, 1);
 });
 
 test('a deficit in one session that is absent in the next is never confirmed', () => {
@@ -148,9 +191,10 @@ test('a deficit in one session that is absent in the next is never confirmed', (
 // not worse by enough to matter is at most 5% (posterior FDR; Müller,
 // Parmigiani & Rice 2006), as the slip pairs are (FT.subs).
 const NOISE_WORDS = randomWords(FT, 300, 5), NOISE_SESSIONS = 10;
-// NOISE_SESSIONS sessions of 400 noise words (and of extra words, timed by rule).
-const noisy = (seed, { extra = [], rule } = {}) =>
-  train(FT.model.create(), { words: [...NOISE_WORDS, ...extra], count: 400, rule, seed, sessions: NOISE_SESSIONS });
+// NOISE_SESSIONS sessions of 400 noise words (and of extra words, timed by
+// rule), one a day unless dayOf says otherwise.
+const noisy = (seed, { extra = [], rule, dayOf } = {}) =>
+  train(FT.model.create(), { words: [...NOISE_WORDS, ...extra], count: 400, rule, seed, sessions: NOISE_SESSIONS, dayOf });
 const judgedAtEnd = (m) => Object.values(m.evaluate({ day: NOISE_SESSIONS }).all);
 const hesitantKeys = (m) => judgedAtEnd(m).filter((c) => c.hesitant).map((c) => c.key);
 const weakKeys = (m) => judgedAtEnd(m).filter((c) => c.weak).map((c) => c.key);
@@ -167,7 +211,7 @@ test('a replicated slower context left out of the set is emerging, and its expla
   assert.ok(left.length > 0);
   left.forEach((x) => {
     assert.equal(x.state, 'emerging');
-    assert.ok(x.latencySessions >= x.minSessions, x.key);
+    assert.ok(x.latencyDays >= x.minDays, x.key);
   });
 });
 
@@ -241,7 +285,7 @@ test('a context slower in every session and with more errors in one only is said
   train(m, { words: STR_WORDS, count: 400, rule: slowStr, seed: 11, first: 2, sessions: 2, dayOf: (i) => i + 1 });
   const str = m.explain('str', { day: 2 });
   assert.deepEqual(plain(str.flagged), { errors: false, time: true });
-  assert.deepEqual(plain(str.unconfirmed), { errors: 'sessions', time: null });
+  assert.deepEqual(plain(str.unconfirmed), { errors: 'days', time: null });
 });
 
 test('a context left out of the set is said to be so for that kind, with the probability its set read', () => {
@@ -264,13 +308,19 @@ test('pure noise in errors over thousands of contexts flags no context as weak',
   assert.deepEqual(plain([1000, 2000, 3000].flatMap((seed) => weakKeys(noisy(seed, { rule: errorNoise })))), []);
 });
 
+test('pure noise typed in several sessions a day, pooled by day, flags no context', () => {
+  const threeADay = (i) => Math.floor(i / 3);
+  const models = [1000, 2000].map((seed) => noisy(seed, { rule: errorNoise, dayOf: threeADay }));
+  assert.deepEqual(plain(models.flatMap((m) => [...weakKeys(m), ...hesitantKeys(m)])), []);
+});
+
 test('a replicated context with more errors left out of the set is emerging, and its explanation says why', () => {
   const m = noisy(2000, { rule: errorNoise });
   const left = judgedAtEnd(m).map((c) => m.explain(c.key, { day: NOISE_SESSIONS })).filter((x) => x.outsideFdrSet);
   assert.ok(left.length > 0);
   left.forEach((x) => {
     assert.equal(x.state, 'emerging');
-    assert.ok(x.errorSessions >= x.minSessions, x.key);
+    assert.ok(x.errorDays >= x.minDays, x.key);
   });
 });
 
@@ -395,7 +445,7 @@ test('after 400 sessions a context keeps a bounded number of buckets and judgeme
   assert.ok(b.some((x) => typeof x.block === 'string')); // 64-session blocks exist
   const ev = m.evaluate({ day: 400 });
   assert.equal(ev.get('str').state, 'hesitant');
-  assert.ok(ev.get('str').latSessions >= 2);
+  assert.ok(ev.get('str').latDays >= 2);
   assert.notEqual(ev.get('tr').state, 'hesitant');
   // parent and child buckets stay aligned: same block keys
   const keys = (k) => m.state().contexts[k].buckets.filter((x) => typeof x.block === 'string').map((x) => x.block);
@@ -418,13 +468,13 @@ test('a deficit replicated long ago and recently is still confirmed after years 
   const st = m.state().contexts;
   const levels = (k) => st[k].buckets.filter((b) => b.session <= 64).map((b) => typeof b.block);
   assert.deepEqual(plain(levels('q')), plain(levels('e'))); // same level for the same old sessions
-  assert.ok(m.evaluate({ day: 250 }).get('q').errSessions >= 2);
+  assert.ok(m.evaluate({ day: 250 }).get('q').errDays >= 2);
 });
 
-// Functionality: the replication rule (user decision: 2 sessions) and the
-// count of sessions behind a judgement survive compaction: a block keeps how
-// many sessions it merges and in how many of them the deficit showed.
-function qTypedInTwoSessionsThenMerged() {
+// Functionality: the replication rule (user decision: 2 separate days) and
+// the count of sessions behind a judgement survive compaction: the days are
+// counted as they pass, and a block keeps how many sessions it merges.
+function qTypedOnTwoDaysThenMerged() {
   const errQ = (ctx, ch) => (ch === 'q' ? { p: 0.3 } : null);
   const m = FT.model.create({ exactSessions: 2 });
   train(m, { words: [...FILLER, 'quiet', 'quick', 'queen', 'equal', 'quote'], count: 300, rule: errQ, seed: 500, sessions: 2 });
@@ -433,15 +483,15 @@ function qTypedInTwoSessionsThenMerged() {
   return { m, before, after: m.explain('q', { day: 4 }) };
 }
 
-test('a deficit seen in two sessions stays replicated once they are merged into one block', () => {
-  const { m, before, after } = qTypedInTwoSessionsThenMerged();
+test('a deficit seen on two days stays replicated once their sessions are merged into one block', () => {
+  const { m, before, after } = qTypedOnTwoDaysThenMerged();
   assert.equal(m.state().contexts.q.buckets.length, 1);   // sessions 1 and 2, merged
-  assert.equal(before.errorSessions, 2);
-  assert.equal(after.errorSessions, 2);
+  assert.equal(before.errorDays, 2);
+  assert.equal(after.errorDays, 2);
 });
 
 test('a judgement counts the sessions behind it, also those inside a merged block', () => {
-  const { before, after } = qTypedInTwoSessionsThenMerged();
+  const { before, after } = qTypedOnTwoDaysThenMerged();
   assert.equal(before.sessions, 2);
   assert.equal(after.sessions, 2);
 });

@@ -28,7 +28,7 @@
 
 ## Product decisions (from the user; don't change without asking)
 - The goal is effortless speed. Accuracy gates vocabulary difficulty, there is no WPM floor, and only relaxed practice changes difficulty.
-- A sequence is flagged only when the deficit is credible and replicated in 2 sessions.
+- A sequence is flagged only when the deficit is credible and replicated on 2 separate days.
 - About 20% of words are an unbiased random sample, kept separate in the statistics.
 - Speed bursts never feed the sequence model or difficulty.
 - Effort is rated after each exercise. Benchmark trials are the exception: they are measurement only, so no rating.

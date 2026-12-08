@@ -12,11 +12,12 @@
 // centred on the parent, prior variance by method of moments.
 // Explaining away (design choice): if a flagged child accounts for its
 // parent's deficit, the parent is not flagged.
-// Replication (design choice, user decision): a context is flagged only when
-// the deficit also shows in at least `minSessions` separate sessions (each with
-// >= minSessionN observations, compared with the parent in the same session).
-// Credible but unreplicated deficits are reported as 'emerging', for each
-// measure apart (unconfirmed: 'sessions').
+// Replication (user decision, 8 Dec): a context is flagged only when the
+// deficit also shows on at least `minDays` separate local days, each day's
+// sessions pooled (each day with >= minDayN observations, compared with the
+// parent on the same day; FT.evidence.daysWorse). Credible but unreplicated
+// deficits are reported as 'emerging', for each measure apart (unconfirmed:
+// 'days').
 // Multiplicity: thousands of contexts are judged at once, so the weak and
 // the hesitant ones are each flagged only as a posterior FDR set (Newton et
 // al. 2004; Müller, Parmigiani & Rice 2006; FT.stats.posteriorFdrSet) at
@@ -119,7 +120,7 @@
 
   // Judgement of every context on `day`, in steps:
   //   aggregate evidence -> global prior -> judge each order against its
-  //   parent -> confirm across sessions -> keep a posterior FDR set of each
+  //   parent -> confirm across days -> keep a posterior FDR set of each
   //   kind -> explain parents away -> keep the sets again -> label.
   // Explaining away can remove the most probable parents, so the selection
   // runs again on what is still flagged (it can only shrink), and the bound
@@ -131,7 +132,7 @@
     var agg = aggregateAll(state, cfg, day);
     var prior = globalPrior(agg);
     var j = judgeByOrder(state, cfg, agg, prior, day);
-    confirmAcrossSessions(state, cfg, j.out);
+    confirmAcrossDays(state, cfg, j.out);
     var bars = keepFdrSets(j.out);
     explainAway(state, cfg, j.out, agg, j.hypers, day, bars);
     keepFdrSets(j.out);
@@ -188,58 +189,27 @@
     return item;
   }
 
-  // Sessions in which the context did worse than its parent in that same
-  // session (parent without the context's own data, FT.evidence.deficit):
-  // judged now for the recent sessions, counted when merged for the older
-  // ones.
-  function replication(state, cfg, k, parentKey, globalByBucket) {
-    var parentByKey = {};
-    if (parentKey) state.contexts[parentKey].buckets.forEach(function (b) { parentByKey[E.bucketKey(b)] = b; });
-    var err = 0, lat = 0;
-    state.contexts[k].buckets.forEach(function (b) {
-      if (b.block != null) { err += b.errorDeficits || 0; lat += b.latencyDeficits || 0; return; }
-      var p = parentKey ? E.parentBucket(parentByKey, b, cfg) : globalByBucket[E.bucketKey(b)];
-      if (!p) return;
-      var d = E.deficit(b, p, cfg);
-      err += +d.errors; lat += +d.latency;
-    });
-    return { err: err, lat: lat };
-  }
-
-  // All typing per bucket: the unigram buckets pooled.
-  function globalByBucket(state) {
-    var pooled = {};
-    Object.keys(state.contexts).forEach(function (k) {
-      if (k.length !== 1) return;
-      state.contexts[k].buckets.forEach(function (b) {
-        var key = E.bucketKey(b);
-        E.addSums(pooled[key] || (pooled[key] = E.emptySums()), b);
-      });
-    });
-    return pooled;
-  }
-
   // Each kind of flag, the measure it is on and the probability its
   // posterior FDR set reads.
   var KINDS = [{ flag: 'weak', measure: 'errors', matters: 'pWorseMatters' }, { flag: 'hesitant', measure: 'time', matters: 'pSlowerMatters' }];
-  // A deficit credible on its own but not confirmed: seen in too few
-  // sessions, or outside its kind's set.
+  // A deficit credible on its own but not confirmed: seen on too few days,
+  // or outside its kind's set.
   function unconfirmed(c, kind, why) {
     c.unconfirmed = c.unconfirmed || { errors: null, time: null };
     c.unconfirmed[kind.measure] = why;
   }
 
-  function confirmAcrossSessions(state, cfg, out) {
-    var pooled = globalByBucket(state);
+  function confirmAcrossDays(state, cfg, out) {
+    var pooled = E.pooledLastDay(state);
     Object.keys(out).forEach(function (k) {
       var c = out[k];
-      if (!(c.weak || c.hesitant)) { c.errSessions = c.latSessions = null; return; }
-      var r = replication(state, cfg, k, c.parent, pooled);
-      c.errSessions = r.err; c.latSessions = r.lat;
-      var replicated = { errors: r.err >= cfg.minSessions, time: r.lat >= cfg.minSessions };
+      if (!(c.weak || c.hesitant)) { c.errDays = c.latDays = null; return; }
+      var worse = E.daysWorse(state, k, cfg, pooled);
+      c.errDays = worse.errors; c.latDays = worse.latency;
+      var replicated = { errors: worse.errors >= cfg.minDays, time: worse.latency >= cfg.minDays };
       KINDS.forEach(function (kind) {
         if (!c[kind.flag] || replicated[kind.measure]) return;
-        c[kind.flag] = false; unconfirmed(c, kind, 'sessions');
+        c[kind.flag] = false; unconfirmed(c, kind, 'days');
       });
     });
   }
@@ -313,7 +283,7 @@
       latency: { n: c.latN, ratio: Math.exp(c.mu), parentRatio: Math.exp(c.parentMu), relative: c.latRel, pSlower: c.pSlower, pSlowerMatters: c.pSlowerMatters },
       explainedBy: c.explainedBy || null, redundant: !!c.redundant, lateKey: !!c.lateKey,
       flagged: { errors: !!c.weak, time: !!c.hesitant }, unconfirmed: pending, outsideFdrSet: pending.errors === 'set' || pending.time === 'set',
-      errorSessions: c.errSessions, latencySessions: c.latSessions, minSessions: cfg.minSessions,
+      errorDays: c.errDays, latencyDays: c.latDays, minDays: cfg.minDays,
       examples: ctx.examples.slice().reverse(),
       sessions: ctx.buckets.reduce(function (n, b) { return n + E.sessionsIn(b); }, 0),
     };

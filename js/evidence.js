@@ -1,6 +1,7 @@
 // Evidence per typing context: one bucket per session of what was typed in
 // that context (keystrokes, errors, and sums of log interval ratios), merged
-// into blocks as the sessions age, weighted for recency and aggregated.
+// into blocks as the sessions age, weighted for recency and aggregated; and
+// the tallies of its recent days, for replication by day.
 //
 // Context: the 1..MAX_ORDER characters ending at a target character (spaces
 // included).
@@ -25,11 +26,7 @@
   //   distinctWords      the most distinct words seen in one session;
   //   block              absent for one session, else the block it merges
   //                      (a number, or 'C<n>' for a big block);
-  //   sessions, errorDeficits, latencyDeficits
-  //                      a block only: the sessions it merges, and in how
-  //                      many of them the context did worse than its parent
-  //                      (in errors, in time; see deficit), counted before
-  //                      merging so replication survives compaction;
+  //   sessions           a block only: the sessions it merges;
   //   chosen             the measured split (see ingest): [keystrokes,
   //                      errors, clean intervals, sum of their log ratios]
   //                      not in measured words, absent when there are none
@@ -39,9 +36,11 @@
   // part last, when there is one: 1 for the whole bucket, else its array
   // with its log sum to CHOSEN_DECIMALS places.
   var STORED_FIELDS = ['session', 'day', 'count', 'errors', 'latencyCount', 'latencySum', 'latencySquares', 'distinctWords',
-    'block', 'sessions', 'errorDeficits', 'latencyDeficits'];
+    'block', 'sessions'];
   function sig9(x) { return x === 0 ? 0 : +x.toPrecision(9); }
-  var CHOSEN_DECIMALS = 1e4, BLOCK_FIELDS = 12, SESSION_FIELDS = 8;
+  var CHOSEN_DECIMALS = 1e4, BLOCK_FIELDS = 10, SESSION_FIELDS = 8;
+  // A day's tally (see addToDay), stored as an array in this order.
+  var DAY_FIELDS = ['day', 'count', 'errors', 'latencyCount', 'latencySum'];
   function packChosen(b) {
     var ch = b.chosen;
     if (ch[0] === b.count && ch[1] === b.errors && ch[2] === b.latencyCount && ch[3] === b.latencySum) return 1;
@@ -53,10 +52,11 @@
       var c = state.contexts[k];
       contexts[k] = { b: c.buckets.map(function (b) {
         var fields = [b.session, b.day, b.count, b.errors, b.latencyCount, sig9(b.latencySum), sig9(b.latencySquares), b.distinctWords];
-        if (b.block != null) fields.push(b.block, b.sessions, b.errorDeficits, b.latencyDeficits);
+        if (b.block != null) fields.push(b.block, b.sessions);
         if (b.chosen) fields.push(packChosen(b));
         return fields;
-      }), ex: c.examples, stage: c.stage };
+      }), d: c.days.map(function (t) { return [t.day, t.count, t.errors, t.latencyCount, sig9(t.latencySum)]; }), w: c.worseDays,
+      ex: c.examples, stage: c.stage };
     });
     return Object.assign({}, state, { contexts: contexts, packed: 1 });
   }
@@ -69,20 +69,25 @@
     }
     return b;
   }
+  function unpackDay(fields) {
+    var t = {};
+    DAY_FIELDS.forEach(function (f, i) { t[f] = fields[i]; });
+    return t;
+  }
   function unpack(stored) {
     if (!stored || !stored.packed) return stored;
     var state = Object.assign({}, stored, { contexts: {} });
     delete state.packed;
     Object.keys(stored.contexts).forEach(function (k) {
       var c = stored.contexts[k];
-      state.contexts[k] = { buckets: c.b.map(unpackBucket), examples: c.ex, stage: c.stage };
+      state.contexts[k] = { buckets: c.b.map(unpackBucket), days: (c.d || []).map(unpackDay), worseDays: c.w || [0, 0], examples: c.ex, stage: c.stage };
     });
     return state;
   }
   function emptyState() { return { contexts: {}, sessions: 0, lastDay: 0 }; }
 
   function contextOf(state, key) {
-    return state.contexts[key] || (state.contexts[key] = { buckets: [], examples: [], stage: null });
+    return state.contexts[key] || (state.contexts[key] = { buckets: [], days: [], worseDays: [0, 0], examples: [], stage: null });
   }
 
   function contextsOf(rec) {
@@ -143,6 +148,7 @@
   }
   function addToContext(c, counted, session, day, cfg, measured) {
     var lat = latencyStats(counted.latencies), words = Object.keys(counted.words);
+    addToDay(c, day, { count: counted.count, errors: counted.errors, latencyCount: lat.count, latencySum: lat.sum });
     var last = c.buckets[c.buckets.length - 1];
     if (last && last.session === session && last.block == null) {
       // another exercise of the same session (programme run): one bucket
@@ -162,6 +168,49 @@
     if (c.examples.length > cfg.maxExamples) c.examples.splice(0, c.examples.length - cfg.maxExamples);
   }
 
+  // Replication by day (user decision, 8 Dec): a context keeps the tally of
+  // its latest day, all that day's sessions pooled (days: [{ day, count,
+  // errors, latencyCount, latencySum }]), and the past days on which it did
+  // worse than its parent that day (worseDays: [in errors, in time]). A day
+  // is settled, and counted there, once a session on a later day comes. A
+  // session dated before the latest day joins it: days only move forward.
+  function addToDay(c, day, sums) {
+    var latest = c.days[c.days.length - 1];
+    if (!latest || latest.day < day) c.days = [latest = { day: day, count: 0, errors: 0, latencyCount: 0, latencySum: 0 }];
+    addSums(latest, sums);
+  }
+  // A context's tally of the latest day typed (state.lastDay), if it was typed then.
+  function lastDayTally(state, key) {
+    var days = state.contexts[key].days || [], latest = days[days.length - 1];
+    return latest && latest.day === state.lastDay ? latest : null;
+  }
+  // All typing on the latest day: the single characters' tallies pooled.
+  function pooledLastDay(state) {
+    var pooled = emptySums();
+    Object.keys(state.contexts).forEach(function (k) {
+      var t = k.length === 1 && lastDayTally(state, k);
+      if (t) addSums(pooled, t);
+    });
+    return pooled;
+  }
+  // On how many days a context did worse than its parent that day (the
+  // parent's tally without the context's own; all typing for a single
+  // character): { errors, latency }, the latest day included. pooled:
+  // pooledLastDay(state).
+  function daysWorse(state, key, cfg, pooled) {
+    var settled = state.contexts[key].worseDays || [0, 0], latest = lastDayTally(state, key);
+    var parent = latest && (key.length > 1 ? lastDayTally(state, key.slice(1)) : pooled);
+    var d = parent ? deficit(latest, parent, cfg) : { errors: false, latency: false };
+    return { errors: settled[0] + d.errors, latency: settled[1] + d.latency };
+  }
+  function settleLastDay(state, cfg) {
+    var pooled = pooledLastDay(state);
+    Object.keys(state.contexts).forEach(function (k) {
+      var worse = daysWorse(state, k, cfg, pooled);
+      state.contexts[k].worseDays = [worse.errors, worse.latency];
+    });
+  }
+
   // A bucket's part outside the measured words, summed; none when all of it
   // was measured.
   function addChosen(b, part) {
@@ -177,6 +226,7 @@
   // ratios] }, chosen: { context: keystrokes not in measured words } }.
   function ingest(state, records, meta, cfg) {
     updateLateKeys(state, meta.late);
+    if (meta.day > state.lastDay) settleLastDay(state, cfg);
     var byContext = tally(records, meta.measured), split = meta.measured ? { measured: {}, chosen: {} } : undefined;
     Object.keys(byContext).forEach(function (key) {
       var counted = byContext[key], measured = split && measuredPart(counted);
@@ -188,7 +238,6 @@
     if (split) (state.sessionDays || (state.sessionDays = {}))[meta.session] = meta.day;
     // every context, typed this session or not, so all sit at the same
     // compaction level and per-session comparisons stay matched
-    countDeficitsBeforeMerging(state, cfg);
     Object.keys(state.contexts).forEach(function (k) { compact(state.contexts[k], state.sessions, cfg); });
     state.lastDay = Math.max(state.lastDay, meta.day);
     if (split) forgetChosenBefore(state, state.lastDay - cfg.measuredDays, cfg);
@@ -256,42 +305,20 @@
     if (merging) out.push(merging);
     c.buckets = out;
   }
-  // A one-session bucket about to be merged keeps whether the context did
-  // worse than its parent in that session (the parent's bucket for the same
-  // session, without the context's own data; all typing for one character).
-  function countDeficitsBeforeMerging(state, cfg) {
-    var bySession = {}, pooled = {};
-    Object.keys(state.contexts).forEach(function (k) {
-      var own = bySession[k] = {};
-      state.contexts[k].buckets.forEach(function (b) {
-        if (b.block != null) return;
-        own[b.session] = b;
-        if (k.length === 1) addSums(pooled[b.session] || (pooled[b.session] = emptySums()), b);
-      });
-    });
-    Object.keys(state.contexts).forEach(function (k) {
-      state.contexts[k].buckets.forEach(function (b) {
-        if (b.block != null || blockOf(b, state.sessions, cfg) === null) return;
-        var parent = k.length > 1 ? bySession[k.slice(1)][b.session] : pooled[b.session];
-        var d = parent ? deficit(b, parent, cfg) : { errors: false, latency: false };
-        b.sessions = 1; b.errorDeficits = +d.errors; b.latencyDeficits = +d.latency;
-      });
-    });
-  }
   function emptySums() { return { count: 0, errors: 0, latencyCount: 0, latencySum: 0 }; }
   function addSums(sum, b) {
     sum.count += b.count; sum.errors += b.errors; sum.latencyCount += b.latencyCount; sum.latencySum += b.latencySum;
     return sum;
   }
-  // Whether a context's bucket did worse than the rest of its parent's
-  // bucket for the same sessions: in errors, in time.
+  // Whether a context's tally did worse than the rest of its parent's tally
+  // for the same typing: in errors, in time.
   function deficit(b, parent, cfg) {
     var out = { errors: false, latency: false };
-    if (b.count < cfg.minSessionN) return out;
+    if (b.count < cfg.minDayN) return out;
     var restCount = parent.count - b.count, restErrors = parent.errors - b.errors;
     var restTimed = parent.latencyCount - b.latencyCount, restLatencySum = parent.latencySum - b.latencySum;
     out.errors = restCount > 0 && b.errors / b.count > Math.max(restErrors, 0) / restCount;
-    out.latency = b.latencyCount >= cfg.minSessionN && restTimed > 0 && b.latencySum / b.latencyCount > restLatencySum / restTimed;
+    out.latency = b.latencyCount >= cfg.minDayN && restTimed > 0 && b.latencySum / b.latencyCount > restLatencySum / restTimed;
     return out;
   }
   // The sessions a bucket covers.
@@ -300,8 +327,6 @@
   function mergeInto(merged, b, block) {
     var n = merged.count + b.count || 1;
     merged.sessions = sessionsIn(merged) + sessionsIn(b);
-    merged.errorDeficits = (merged.errorDeficits || 0) + (b.errorDeficits || 0);
-    merged.latencyDeficits = (merged.latencyDeficits || 0) + (b.latencyDeficits || 0);
     merged.session = (merged.session * merged.count + b.session * b.count) / n; merged.day = (merged.day * merged.count + b.day * b.count) / n;
     merged.count += b.count; merged.errors += b.errors;
     merged.latencyCount += b.latencyCount; merged.latencySum += b.latencySum; merged.latencySquares += b.latencySquares;
@@ -346,15 +371,7 @@
       latencySum: latencyCount > 0 ? a.latencySum - b.latencySum : 0, latencySquares: latencyCount > 0 ? a.latencySquares - b.latencySquares : 0 };
   }
 
-  function bucketKey(b) { return typeof b.block === 'string' ? b.block : b.block != null ? 'B' + b.block : 'S' + b.session; }
-  // The parent's bucket for a child's bucket: same key, else the parent's
-  // coarser block containing it (a parent is never less compacted).
-  function parentBucket(parentByKey, b, cfg) {
-    return parentByKey[bucketKey(b)] || parentByKey['B' + Math.floor((b.session - 1) / cfg.block)] ||
-      parentByKey['C' + Math.floor((b.session - 1) / cfg.bigBlock)];
-  }
-
   FT.evidence = { MAX_ORDER: MAX_ORDER, emptyState: emptyState, pack: pack, unpack: unpack, ingest: ingest, measuredWithin: measuredWithin,
     weightsFor: weightsFor, aggregate: aggregate, aggregateWith: aggregateWith, minus: minus,
-    bucketKey: bucketKey, parentBucket: parentBucket, deficit: deficit, sessionsIn: sessionsIn, emptySums: emptySums, addSums: addSums };
+    pooledLastDay: pooledLastDay, daysWorse: daysWorse, sessionsIn: sessionsIn };
 })(globalThis.FT);

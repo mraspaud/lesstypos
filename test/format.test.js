@@ -41,10 +41,14 @@ test('stages and judgements have distinct, plain labels', () => {
   for (const w of ['in training', 'improving', 'consolidating', 'mastered', 'slower', 'more errors', 'not yet confirmed']) assert.ok(legend.includes(w), w);
 });
 
-// A sequence worse so far but not confirmed: seen in 1 session only, or
-// replicated but outside the posterior FDR set of the slower ones (FT.judgement).
-test('the legend says a sequence is not yet confirmed when seen in 1 session only or not yet clearly enough', () => {
-  assert.match(FT.fmt.statusLegend(), /<b>Not yet confirmed<\/b>: worse so far, but seen in 1 session only, or not yet clearly enough among the many sequences judged at once\./);
+// A sequence worse but not confirmed: seen on 1 day so far, or replicated
+// but outside the posterior FDR set of its kind (FT.judgement).
+test('the legend says a sequence is not yet confirmed when seen on 1 day so far or not yet clearly enough', () => {
+  assert.match(FT.fmt.statusLegend(), /<b>Not yet confirmed<\/b>: worse, but seen on 1 day so far, or not yet clearly enough among the many sequences judged at once\./);
+});
+
+test('the legend says a flagged sequence is worse on at least 2 separate days', () => {
+  assert.match(FT.fmt.statusLegend(), /<b>Slower<\/b> or <b>more errors<\/b>: credibly worse than the shorter sequence in other words, on at least 2 separate days\./);
 });
 
 test('a sequence on the waiting list is labelled waiting its turn, and the legend says why and what follows', () => {
@@ -96,35 +100,35 @@ test('a focus reason names the comparison', () => {
 });
 
 // Functionality: why a sequence is, or is not yet, confirmed (the Sequences
-// page), for errors and time apart (FT.judgement.explain): replicated in
-// enough sessions, seen in too few, or left out of the set of its kind with
+// page), for errors and time apart (FT.judgement.explain): replicated on
+// enough days, seen on too few, or left out of the set of its kind with
 // the probability of a deficit that matters, which the set reads.
 const explained = (why) => ({ state: 'emerging', flagged: { errors: false, time: false }, unconfirmed: { errors: null, time: null },
-  errorSessions: null, latencySessions: null, minSessions: 2, pWorseMatters: 0.5, latency: { pSlowerMatters: 0.5 }, ...why });
+  errorDays: null, latencyDays: null, minDays: 2, pWorseMatters: 0.5, latency: { pSlowerMatters: 0.5 }, ...why });
 const AGAINST = FT.fmt.seq('r');
 
 test('a sequence left out of the set for time says so, with the probability that it is slower by enough to matter', () => {
-  const text = FT.fmt.confirmation(explained({ unconfirmed: { errors: null, time: 'set' }, latencySessions: 3, latency: { pSlowerMatters: 0.62 } }), AGAINST);
-  assert.match(text, /^Slower than <span class="seq">r<\/span> in 3 separate sessions, but not yet clearly slower by enough to matter \(probability 62%\)\./);
+  const text = FT.fmt.confirmation(explained({ unconfirmed: { errors: null, time: 'set' }, latencyDays: 3, latency: { pSlowerMatters: 0.62 } }), AGAINST);
+  assert.match(text, /^Slower than <span class="seq">r<\/span> on 3 separate days, but not yet clearly slower by enough to matter \(probability 62%\)\./);
   assert.match(text, /among the many sequences judged at once/i);
   assert.doesNotMatch(text, /thousands/);
 });
 
 test('a sequence left out of the set for errors says so, with the probability of enough more errors to matter', () => {
-  const text = FT.fmt.confirmation(explained({ unconfirmed: { errors: 'set', time: null }, errorSessions: 2, pWorseMatters: 0.81 }), AGAINST);
-  assert.match(text, /^More errors than <span class="seq">r<\/span> in 2 separate sessions, but not yet clearly enough more to matter \(probability 81%\)\./);
+  const text = FT.fmt.confirmation(explained({ unconfirmed: { errors: 'set', time: null }, errorDays: 2, pWorseMatters: 0.81 }), AGAINST);
+  assert.match(text, /^More errors than <span class="seq">r<\/span> on 2 separate days, but not yet clearly enough more to matter \(probability 81%\)\./);
 });
 
-test('an error deficit seen in too few sessions is said so beside a deficit in time left out of the set', () => {
-  const text = FT.fmt.confirmation(explained({ unconfirmed: { errors: 'sessions', time: 'set' }, errorSessions: 1, latencySessions: 2 }), AGAINST);
-  assert.match(text, /More errors than <span class="seq">r<\/span> in 1 session so far; it needs 2 separate sessions before it is trained/);
-  assert.match(text, /Slower than <span class="seq">r<\/span> in 2 separate sessions, but not yet clearly slower/);
+test('an error deficit seen on too few days is said so beside a deficit in time left out of the set', () => {
+  const text = FT.fmt.confirmation(explained({ unconfirmed: { errors: 'days', time: 'set' }, errorDays: 1, latencyDays: 2 }), AGAINST);
+  assert.match(text, /More errors than <span class="seq">r<\/span>, seen on 1 day so far; it needs 2 separate days before it is trained, so one unusual day cannot fill the training list\./);
+  assert.match(text, /Slower than <span class="seq">r<\/span> on 2 separate days, but not yet clearly slower/);
 });
 
-test('a flagged sequence names the sessions of each measure it is flagged on, and what is not yet confirmed besides', () => {
-  const text = FT.fmt.confirmation(explained({ state: 'hesitant', flagged: { errors: false, time: true }, unconfirmed: { errors: 'sessions', time: null },
-    errorSessions: 1, latencySessions: 4 }), AGAINST);
-  assert.match(text, /^Slower than <span class="seq">r<\/span> in 4 separate sessions\. More errors than <span class="seq">r<\/span> in 1 session so far/);
+test('a flagged sequence names the days of each measure it is flagged on, and what is not yet confirmed besides', () => {
+  const text = FT.fmt.confirmation(explained({ state: 'hesitant', flagged: { errors: false, time: true }, unconfirmed: { errors: 'days', time: null },
+    errorDays: 1, latencyDays: 4 }), AGAINST);
+  assert.match(text, /^Slower than <span class="seq">r<\/span> on 4 separate days\. More errors than <span class="seq">r<\/span>, seen on 1 day so far/);
 });
 
 test('a sequence with nothing to confirm has no confirmation line', () => {

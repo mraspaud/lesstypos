@@ -56,8 +56,8 @@
       '<b>Consolidating</b>: checked again after ' + checkIntervals() + '… days: each passed check doubles the days since the last check, so a check passed after a break waits twice that break; several exercises on one day count as one day. ' +
       '<b>Mastered</b>: passed a check at least ' + FT.stages.DEFAULTS.masterySpanDays + ' days after its first passed check, so on at least 2 separate days; ' +
       'on schedule that is the 4th check, after about two weeks of passed checks. Checked rarely. ' +
-      '<b>Slower</b> or <b>more errors</b>: credibly worse than the shorter sequence in other words, in at least ' + FT.model.DEFAULTS.minSessions + ' sessions. ' +
-      '<b>Not yet confirmed</b>: worse so far, but seen in 1 session only, or not yet clearly enough among the many sequences judged at once. ' +
+      '<b>Slower</b> or <b>more errors</b>: credibly worse than the shorter sequence in other words, on at least ' + FT.model.DEFAULTS.minDays + ' separate days. ' +
+      '<b>Not yet confirmed</b>: worse, but seen on 1 day so far, or not yet clearly enough among the many sequences judged at once. ' +
       '<b>Waiting its turn</b>: confirmed, but drawn at random to be not practised for ' + FT.effect.WAITING_DAYS + ' days, so that training can be compared with no training (see Progress: Is training helping?), then joins training (in training, or improving if no longer flagged).';
   }
 
@@ -91,21 +91,21 @@
 
   // Why a sequence is, or is not yet, confirmed (FT.judgement.explain), for
   // errors and time apart, against its shorter sequence (html): the measures
-  // it is flagged on first, then those seen in too few sessions or left out
-  // of their kind's set. '' when there is nothing to confirm.
+  // it is flagged on first, then those seen on too few days or left out of
+  // their kind's set. '' when there is nothing to confirm.
   var MEASURES = [
     { name: 'errors', worse: 'More errors than ', notClearly: 'not yet clearly enough more to matter',
-      sessions: function (why) { return why.errorSessions; }, matters: function (why) { return why.pWorseMatters; } },
+      days: function (why) { return why.errorDays; }, matters: function (why) { return why.pWorseMatters; } },
     { name: 'time', worse: 'Slower than ', notClearly: 'not yet clearly slower by enough to matter',
-      sessions: function (why) { return why.latencySessions; }, matters: function (why) { return why.latency.pSlowerMatters; } },
+      days: function (why) { return why.latencyDays; }, matters: function (why) { return why.latency.pSlowerMatters; } },
   ];
   function confirmation(why, against) {
-    var worseIn = function (m) { return m.worse + against + ' in ' + m.sessions(why); };
-    var flagged = MEASURES.filter(function (m) { return why.flagged[m.name]; }).map(function (m) { return worseIn(m) + ' separate sessions.'; });
+    var worseOn = function (m) { return m.worse + against + ' on ' + m.days(why) + ' separate days'; };
+    var flagged = MEASURES.filter(function (m) { return why.flagged[m.name]; }).map(function (m) { return worseOn(m) + '.'; });
     var pending = MEASURES.filter(function (m) { return why.unconfirmed[m.name]; }).map(function (m) {
-      return why.unconfirmed[m.name] === 'sessions'
-        ? worseIn(m) + (m.sessions(why) === 1 ? ' session' : ' sessions') + ' so far; it needs ' + why.minSessions + ' separate sessions before it is trained, so one unusual session cannot fill the training list.'
-        : worseIn(m) + ' separate sessions, but ' + m.notClearly + ' (probability ' + pct(m.matters(why), 0) + ').';
+      return why.unconfirmed[m.name] === 'days'
+        ? m.worse + against + ', seen on ' + m.days(why) + (m.days(why) === 1 ? ' day' : ' days') + ' so far; it needs ' + why.minDays + ' separate days before it is trained, so one unusual day cannot fill the training list.'
+        : worseOn(m) + ', but ' + m.notClearly + ' (probability ' + pct(m.matters(why), 0) + ').';
     });
     var leftOut = MEASURES.some(function (m) { return why.unconfirmed[m.name] === 'set'; });
     return flagged.concat(pending, leftOut ? [LEFT_OUT] : []).join(' ');

@@ -38,7 +38,7 @@
               FT.fmt.stagePill(target.stage) + ' <span class="muted">' + FT.fmt.focusReason(c, target.stage) + '</span></li>';
           }).join('') + '</ol>' +
           '<details><summary>What the statuses mean</summary><p class="muted">' + FT.fmt.statusLegend() + '</p></details>'
-        : '<p class="panel">Nothing needs extra practice yet. Sequences appear here once the evidence shows they cost errors or time in at least ' + FT.model.DEFAULTS.minSessions + ' sessions.</p>') +
+        : '<p class="panel">Nothing needs extra practice yet. Sequences appear here once the evidence shows they cost errors or time on at least ' + FT.model.DEFAULTS.minDays + ' separate days.</p>') +
       (evaluation.late.length ? '<p class="muted" id="latenote">' + FT.fmt.lateNote(evaluation.late) + '</p>' : '') +
       '</section><section id="why"></section>' +
       '<details id="allseq" class="stack"' + (allOpen ? ' open' : '') + '><summary>All sequences</summary>' +

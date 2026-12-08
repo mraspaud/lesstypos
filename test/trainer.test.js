@@ -53,10 +53,13 @@ test('finishing an exercise yields a raw record and a summary', () => {
   assert.ok(summary.rollover > 0.5); // 150 ms holds vs 120 ms gaps overlap
 });
 
+// The start of the i-th exercise when there are three a day, an hour apart,
+// from 1 Jan 2026: six of them show a deficit on 2 separate days (replication).
+const threeADay = (i) => Date.UTC(2026, 0, 1 + Math.floor(i / 3)) + (i % 3) * 3600e3;
+
 test('weaknesses observed in exercises become training targets in later exercises', () => {
   const tr = FT.trainer.create({ seed: 2 });
-  let day = Date.UTC(2026, 0, 1);
-  for (let i = 0; i < 6; i++) simulate(tr, 150, day + i * 3600e3, { err: true });
+  for (let i = 0; i < 6; i++) simulate(tr, 150, threeADay(i), { err: true });
   const tg = tr.targets().map((x) => x.key);
   assert.ok(tg.some((k) => k.endsWith('th')), JSON.stringify(tg.slice(0, 5)));
   const ex = tr.newExercise({ type: 'relaxed' });
@@ -126,7 +129,7 @@ const itemOf = FT.effect.itemKey;
 function trainedWithSlips(seed) {
   const tr = FT.trainer.create({ seed });
   const raws = [];
-  for (let i = 0; i < 6; i++) raws.push(simulate(tr, 150, Date.UTC(2026, 0, 1) + i * 3600e3, { err: true, slipsAfter: ['an'] }).raw);
+  for (let i = 0; i < 6; i++) raws.push(simulate(tr, 150, threeADay(i), { err: true, slipsAfter: ['an'] }).raw);
   return { tr, raws, staged: Object.entries(tr.model.state().contexts).filter(([, c]) => c.stage) };
 }
 
@@ -140,12 +143,13 @@ test('a newly confirmed sequence is trained at once or waits, as the waiting lis
 
 test('every sequence that gets a stage is enrolled for the effect measure on the day it was confirmed', () => {
   const { tr, staged } = trainedWithSlips(2), items = tr.profile().effect.items;
-  staged.forEach(([k]) => assert.equal(items[itemOf.sequence(k)].day, FT.days.number(Date.UTC(2026, 0, 1)), k));
+  assert.ok(staged.length > 0);
+  staged.forEach(([k]) => assert.equal(items[itemOf.sequence(k)].day, FT.days.number(threeADay(3)), k));   // confirmed on the second day
 });
 
 test('an enrolled sequence keeps why it was confirmed: errors, time or both, as weak and hesitant ones are both trained', () => {
   const tr = FT.trainer.create({ seed: 2 }), changes = [];
-  for (let i = 0; i < 6; i++) changes.push(...simulate(tr, 150, Date.UTC(2026, 0, 1) + i * 3600e3, { err: true, slipsAfter: ['an'] }).summary.stageChanges);
+  for (let i = 0; i < 6; i++) changes.push(...simulate(tr, 150, threeADay(i), { err: true, slipsAfter: ['an'] }).summary.stageChanges);
   const items = tr.profile().effect.items, enrolled = changes.filter((c) => !c.from);
   assert.ok(enrolled.length > 0);
   enrolled.forEach((c) => assert.deepEqual(plain(items[itemOf.sequence(c.key)].reasons), plain(c.reasons), c.key));
@@ -265,15 +269,15 @@ test('a rebuild reproduces the waiting list and the effect measure exactly', () 
 });
 
 // Functionality: consolidation counts calendar days (FT.stages), not
-// exercises. th is confirmed with more errors in four exercises, then typed
-// correctly in 16 more, each started at startOf(i); the trainer's clock
-// (now) follows the exercises.
-const RECOVERY_START = new Date(2026, 0, 5, 9).getTime();
+// exercises. th is confirmed with more errors in four exercises over 2 days,
+// then typed correctly in 16 more from the second day, each started at
+// startOf(i); the trainer's clock (now) follows the exercises.
+const CONFIRMED_START = new Date(2026, 0, 4, 9).getTime(), RECOVERY_START = FT.days.add(CONFIRMED_START, 1);
 function recovering(startOf) {
-  let now = RECOVERY_START;
+  let now = CONFIRMED_START;
   const tr = FT.trainer.create({ seed: 2, now: () => now }), raws = [], stages = [];
   const exercise = (t, opts) => { now = t; raws.push(simulate(tr, 150, t, opts).raw); };
-  for (let i = 0; i < 4; i++) exercise(RECOVERY_START + i * 600e3, { err: true });
+  for (let i = 0; i < 4; i++) exercise(FT.days.add(CONFIRMED_START, Math.floor(i / 2)) + (i % 2) * 600e3, { err: true });
   for (let i = 0; i < 16; i++) { exercise(startOf(i)); stages.push(plain(tr.model.state().contexts.th.stage)); }
   return { tr, raws, stages, now: () => now };
 }
