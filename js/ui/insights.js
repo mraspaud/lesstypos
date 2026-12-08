@@ -68,7 +68,7 @@
   // The rows of the chosen group that contain what was typed in the find
   // field, in the order chosen, up to TABLE_ROWS of them.
   function fillSequenceRows() {
-    var columns = sequenceColumns(), sort = currentSort();
+    var columns = sequenceColumns(), sort = currentSort(columns);
     var found = seqTable.rows.filter(function (k) { return H.findMatches(k, seqFind); });
     if (sort) found = H.sortRows(found, columnNamed(columns, sort.column).value, sort.descending);
     var shown = found.slice(0, TABLE_ROWS);
@@ -111,12 +111,16 @@
     return columns;
   }
   function columnNamed(columns, id) { return columns.filter(function (col) { return col.id === id; })[0]; }
-  // The order of the table: the column chosen, else the group's own order
-  // (the order of training for the focus list, the most seen first otherwise).
-  function currentSort() { return seqSort || (seqTab === 'focus' ? null : { column: 'seen', descending: true }); }
+  // The order of the table: the column chosen, while the table has it (Movement
+  // goes with the layout), else the group's own order (the order of training
+  // for the focus list, the most seen first otherwise).
+  function currentSort(columns) {
+    if (seqSort && columnNamed(columns, seqSort.column)) return seqSort;
+    return seqTab === 'focus' ? null : { column: 'seen', descending: true };
+  }
   // A column's heading sorts by it; pressed again, in reverse.
   function sortSequences(col) {
-    var now = currentSort();
+    var now = currentSort(sequenceColumns());
     seqSort = { column: col.id, descending: now && now.column === col.id ? !now.descending : !!col.numeric };
     fillSequenceRows();
     document.getElementById('seqsort-' + col.id).focus();

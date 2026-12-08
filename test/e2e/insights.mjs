@@ -580,6 +580,18 @@ async function sequenceTable() {
     }
   });
 
+  await step('a sort by a column that has gone (Movement, the layout cleared) falls back to the group order', async () => {
+    await saveSettings(page, { layoutText: THORNIUM });
+    try {
+      await nav(page, 'insights/focus');
+      await openAllSequences(page);
+      await sortBy(page, 'Movement');
+    } finally { await saveSettings(page, { layoutText: '' }); }
+    await nav(page, 'home');
+    await nav(page, 'insights/focus');
+    assert.equal(await sortedColumn(page), 'Seen descending');
+  });
+
   await step('by keyboard only: / finds, Esc leaves the field, j and Enter open a row, Enter and Space on a heading sort', async () => {
     await nav(page, 'insights/focus');
     if (await isOpen(page, 'allseq')) await page.locator('#allseq > summary').click();
