@@ -48,7 +48,7 @@
         return '<button type="button" id="seqtab-' + tab[0] + '" data-tab="' + tab[0] + '" aria-pressed="' + (seqTab === tab[0]) + '"' + U.action(chooseTab) + '>' + esc(tab[1]) + '</button>';
       }).join('') + '</div>' +
       '<p class="muted num">' + keys.length + ' sequences observed; ' + counts.insufficient + ' do not have enough observations yet.</p>' +
-      '<div class="row"><label for="seqfind">Find a sequence</label><input type="text" id="seqfind" autocomplete="off" spellcheck="false" value="' + esc(seqFind) + '"></div>' +
+      '<div class="row"><label for="seqfind">Find a sequence ' + U.shortcut({ key: '/', label: 'Find a sequence', act: findSequence }) + '</label><input type="text" id="seqfind" autocomplete="off" spellcheck="false" value="' + esc(seqFind) + '"></div>' +
       '<div id="seqrows" class="stack"></div></details>';
     var movements = movementTable(evaluation);
     if (movements) html += '<details id="moves" class="stack"' + (moveOpen ? ' open' : '') + '><summary>By movement type</summary>' + movements + '</details>';
@@ -129,6 +129,13 @@
     if (c.state === 'redundant') return 'not judged on its own: every occurrence also belongs to ' + seq(c.parent) + '.';
     var st = seqTable.ctxs[k].stage;
     return (st ? FT.fmt.stagePill(st.name) : FT.fmt.statePill(c.state)) + ', not in this group.';
+  }
+  // The find field, in the fold opened, its text selected to type anew.
+  function findSequence() {
+    var field = document.getElementById('seqfind');
+    document.getElementById('allseq').open = allOpen = true;
+    field.focus();
+    field.select();
   }
   // A click on a sequence (in the focus list, the table or the movements) explains it.
   function selectSequence(el) { seqSel = el.dataset.key; showWhy(seqSel, true); markSel(); }

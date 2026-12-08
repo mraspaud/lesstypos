@@ -1,7 +1,7 @@
 // Insights: the focus list and a sequence's evidence, errors and the
 // keyboard heatmap, progress charts and the exercise log; by keyboard and mouse.
 import assert from 'node:assert/strict';
-import { step, freshPage, closePage, shots, nav, reload, saveSettings, seedExercises, practise, THORNIUM, isOpen } from './harness.mjs';
+import { step, freshPage, closePage, shots, nav, reload, saveSettings, seedExercises, practise, THORNIUM, isOpen, activeId } from './harness.mjs';
 
 const SEEDED = 7;
 // The rows of a list that are not folded away, and where the focus is among them.
@@ -553,6 +553,33 @@ async function sequenceTable() {
       assert.equal(await page.locator('tr.selected').getAttribute('data-key'), opened);
       assert.equal(await page.locator('#why h2 .seq').textContent(), opened.replace(/ /g, '␣'));
     }
+  });
+
+  await step('by keyboard only: / finds, Esc leaves the field, j and Enter open a row, Enter and Space on a heading sort', async () => {
+    await nav(page, 'insights/focus');
+    if (await isOpen(page, 'allseq')) await page.locator('#allseq > summary').click();
+    await page.locator('h1').focus();
+    const rarest = await rarestJudged(page);
+    await page.keyboard.press('/');
+    assert.equal(await activeId(page), 'seqfind');
+    await page.keyboard.type(rarest.key);
+    await page.keyboard.press('Escape');
+    assert.notEqual(await activeId(page), 'seqfind');
+    assert.ok((await tableKeys(page)).every((k) => k.includes(rarest.key)));
+    await page.keyboard.press('j');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'H2');
+    await page.keyboard.press('/');
+    await page.keyboard.press('Tab');
+    assert.equal(await activeId(page), 'seqsort-sequence');
+    await page.keyboard.press('Enter');
+    assert.equal(await sortedColumn(page), 'Sequence ascending');
+    assert.equal(await activeId(page), 'seqsort-sequence');
+    await page.keyboard.press(' ');
+    assert.equal(await sortedColumn(page), 'Sequence descending');
+    await page.keyboard.press('?');
+    assert.match(await page.locator('#keyhelp').textContent(), /\/Find a sequence/);
+    await page.keyboard.press('Escape');
   });
 
   await closePage(page);
