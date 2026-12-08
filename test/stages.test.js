@@ -298,3 +298,17 @@ test('the stages rest on the stored evidence alone: stored and loaded after ever
   assert.equal(stageOf(reloaded).name, 'consolidating');
   assert.deepEqual(stages(reloaded), stages(straight));
 });
+
+// Functionality: a key the keyboard sends late (FT.keyevents.lateKeys) is
+// not judged on its time as a single key, so its time does not keep it in
+// training either: only its errors move its stage.
+test('a late key in training for its errors starts improving once its recent errors are clean, whatever the keyboard adds to its time', () => {
+  const m = FT.model.create(), late = { chars: ['e'], judged: ['e'] };
+  const lateE = (p) => (ctx, ch) => (ch === 'e' ? { log: Math.log(1.6), p } : null);
+  const stages = [0.15, 0.15, 0.15, 0.01, 0.01].map((p, i) => {
+    m.ingest(syntheticRecords(FT, ORDINARY, 300, lateE(p), 60 + i), { session: i + 1, day: i + 1, late });
+    m.endSession({ session: i + 1, day: i + 1 });
+    return m.state().contexts.e.stage?.name;
+  });
+  assert.deepEqual(plain(stages.slice(2)), ['weak', 'weak', 'improving']);
+});

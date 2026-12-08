@@ -94,21 +94,22 @@
   // Suspected worse than the parent (design choice): a probability over
   // SUSPECT_P of more errors, or of more time, by at least half the excess
   // that flags a context. judged: a judgement (FT.judgement) of all the
-  // context's typing, or of its recent typing.
+  // context's typing, or of its recent typing. A key the keyboard sends late
+  // (lateKey) is not judged on its time (FT.judgement), so its time raises
+  // no suspicion either.
   var SUSPECT_P = 0.8;
-  function suspectedWorse(judged, cfg) {
+  function suspectedWorse(judged, cfg, lateKey) {
     return (judged.pWorse > SUSPECT_P && judged.errorRate - judged.parentErrorRate >= cfg.minErrAbs / 2) ||
-      (judged.pSlower > SUSPECT_P && judged.latRel >= 1 + (cfg.minLatRel - 1) / 2);
+      (!lateKey && judged.pSlower > SUSPECT_P && judged.latRel >= 1 + (cfg.minLatRel - 1) / 2);
   }
 
   // Updates the stages after a training session, using the overall
   // judgement (evaluation, FT.judgement), the judgement of each context's
   // recent typing (evaluation.recent; all its typing while it has too
   // little recent typing) and this session's own observations of each
-  // context. meta: { session, day, drawable (the
-  // session may put newly confirmed contexts on the waiting list), waits
-  // (key -> whether the waiting list draws that context, FT.effect.waits) }.
-  // Returns the changes.
+  // context. meta: { session, day, drawable (the session may put newly
+  // confirmed contexts on the waiting list), waits (key -> whether the
+  // waiting list draws that context, FT.effect.waits) }. Returns the changes.
   function endSession(state, evaluation, meta, cfg) {
     var changes = [];
     Object.keys(state.contexts).forEach(function (k) {
@@ -117,7 +118,7 @@
       var seen = observedIn(c, meta.session);
       if (!c.stage && !(j.weak || j.hesitant)) return;
       var usable = !j.insufficient && !j.redundant;
-      var suspect = usable && suspectedWorse(evaluation.recent(k) || j, cfg);
+      var suspect = usable && suspectedWorse(evaluation.recent(k) || j, cfg, j.lateKey);
       var nx = next(c.stage, { flagged: j.weak || j.hesitant, suspect: suspect,
         localN: seen.count, localWords: seen.distinctWords, day: meta.day,
         waits: !!meta.drawable && !c.stage && meta.waits(k) }, cfg);
