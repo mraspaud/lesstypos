@@ -47,7 +47,7 @@
     if (name === 'waiting') return obs.day < stage.joins ? stage : next({ name: 'weak' }, obs, cfg);
     if (!stage) return !obs.flagged ? null : obs.waits ? { name: 'waiting', joins: obs.day + FT.effect.WAITING_DAYS } : { name: 'weak' };
     if (obs.flagged && obs.suspect && name !== 'weak') return stageNamed('weak', scheduled(name) || stage.regressed);
-    if (name === 'weak') return obs.suspect ? stage : stageNamed('improving', stage.regressed);
+    if (name === 'weak') return obs.cleared && obs.localN > 0 ? stageNamed('improving', stage.regressed) : stage;
     var reviewed = obs.localN >= c.reviewN && obs.localWords >= c.reviewWords;
     if (name === 'improving') {
       if (!reviewed || obs.suspect) return stage;
@@ -91,21 +91,24 @@
     return seen;
   }
 
-  // Suspected worse than the parent (design choice): a probability over
-  // SUSPECT_P of more errors, or of more time, by at least half the excess
-  // that flags a context. judged: a judgement (FT.judgement) of all the
-  // context's typing, or of its recent typing. A key the keyboard sends late
-  // (lateKey) is not judged on its time (FT.judgement), so its time raises
-  // no suspicion either.
-  var SUSPECT_P = 0.8;
-  function suspectedWorse(judged, cfg, lateKey) {
-    return (judged.pWorse > SUSPECT_P && judged.errorRate - judged.parentErrorRate >= cfg.minErrAbs / 2) ||
-      (!lateKey && judged.pSlower > SUSPECT_P && judged.latRel >= 1 + (cfg.minLatRel - 1) / 2);
+  // What the stages read of a context (design choices, hysteresis), from the
+  // probabilities of a deficit of at least half the flag margin
+  // (FT.judgement's forStages): suspected worse when its recent typing (all
+  // its typing, while it has too little recent typing) shows one, in errors
+  // or in time, with a probability over SUSPECT_P; shown fixed (cleared)
+  // when, not suspected, on each measure its recent typing or all its
+  // typing shows one with a probability under CLEARED_P. In between, neither.
+  var SUSPECT_P = 0.8, CLEARED_P = 0.2, MEASURES = ['errors', 'time'];
+  function readings(view) {
+    var now = view.recent || view.all;
+    var suspect = MEASURES.some(function (m) { return now[m] > SUSPECT_P; });
+    var cleared = !suspect && MEASURES.every(function (m) { return Math.min(view.all[m], view.recent ? view.recent[m] : 1) < CLEARED_P; });
+    return { suspect: suspect, cleared: cleared };
   }
 
   // Updates the stages after a training session, using the overall
   // judgement (evaluation, FT.judgement), the judgement of each context's
-  // recent typing (evaluation.recent; all its typing while it has too
+  // recent typing (evaluation.forStages; all its typing while it has too
   // little recent typing) and this session's own observations of each
   // context. meta: { session, day, drawable (the session may put newly
   // confirmed contexts on the waiting list), waits (key -> whether the
@@ -117,9 +120,8 @@
       if (!j) return;
       var seen = observedIn(c, meta.session);
       if (!c.stage && !(j.weak || j.hesitant)) return;
-      var usable = !j.insufficient && !j.redundant;
-      var suspect = usable && suspectedWorse(evaluation.recent(k) || j, cfg, j.lateKey);
-      var nx = next(c.stage, { flagged: j.weak || j.hesitant, suspect: suspect,
+      var read = !j.insufficient && !j.redundant ? readings(evaluation.forStages(k)) : { suspect: false, cleared: true };
+      var nx = next(c.stage, { flagged: j.weak || j.hesitant, suspect: read.suspect, cleared: read.cleared,
         localN: seen.count, localWords: seen.distinctWords, day: meta.day,
         waits: !!meta.drawable && !c.stage && meta.waits(k) }, cfg);
       var from = c.stage ? c.stage.name : null, to = nx ? nx.name : null;

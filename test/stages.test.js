@@ -11,7 +11,7 @@ const { syntheticRecords, ownErrorRates } = require('./helpers/model');
 
 const FT = load();
 const next = (stage, obs) => plain(FT.stages.next(stage, Object.assign(
-  { flagged: false, suspect: false, localN: 0, localWords: 0, day: 10 }, obs)));
+  { flagged: false, suspect: false, cleared: false, localN: 0, localWords: 0, day: 10 }, obs)));
 const GOOD = { localN: 12, localWords: 4 };
 // A context's stages after sessions with each of these observations, in order.
 const afterEach = (stage, observations) => observations.map((obs) => (stage = next(stage, obs)));
@@ -19,6 +19,8 @@ const after = (stage, observations) => afterEach(stage, observations).pop();
 const goodOn = (day) => ({ ...GOOD, day });
 // Flagged, and suspected worse in recent typing too: a credible deficit now.
 const DEFICIT = { flagged: true, suspect: true };
+// Typed this session, its recent typing credibly not worse: shown fixed.
+const CLEARED = { cleared: true, localN: 5 };
 const sessionsOn = (day, count) => Array(count).fill(goodOn(day));
 
 test('a flagged context becomes weak', () => {
@@ -29,18 +31,29 @@ test('never-flagged contexts have no stage', () => {
   assert.equal(next(null, GOOD), null);
 });
 
-test('a weak context that is no longer flagged starts improving', () => {
-  assert.equal(next({ name: 'weak' }, {}).name, 'improving');
+test('a weak context shown fixed starts improving', () => {
+  assert.equal(next({ name: 'weak' }, CLEARED).name, 'improving');
 });
 
-// Functionality: graduation by recent typing (user decision, 8 Dec). obs.suspect
-// judges the recent typing when there is enough of it (FT.stages.endSession),
-// so a weak context whose old errors still flag it starts improving once its
-// recent typing shows no credible deficit; a deficit in recent typing keeps it.
-test('a weak context still flagged by its old typing starts improving once its recent typing is not suspect', () => {
-  assert.equal(next({ name: 'weak' }, { flagged: true }).name, 'improving');
-  assert.deepEqual(next({ name: 'weak', regressed: true }, { flagged: true }), { name: 'improving', regressed: true });
+// Functionality: graduation by recent typing (user decision, 8 Dec), with
+// hysteresis (design choice). obs.cleared and obs.suspect judge the recent
+// typing when there is enough of it (FT.stages.endSession), so a weak
+// context whose old errors still flag it starts improving once its recent
+// typing is credibly not worse, in a session that typed it; neither cleared
+// nor suspected, it keeps its stage.
+test('a weak context still flagged by its old typing starts improving once its recent typing is credibly not worse', () => {
+  assert.equal(next({ name: 'weak' }, { ...CLEARED, flagged: true }).name, 'improving');
+  assert.deepEqual(next({ name: 'weak', regressed: true }, { ...CLEARED, flagged: true }), { name: 'improving', regressed: true });
   assert.equal(next({ name: 'weak' }, DEFICIT).name, 'weak');
+});
+
+test('a weak context neither shown fixed nor suspected keeps its stage', () => {
+  assert.equal(next({ name: 'weak' }, { flagged: true, localN: 5 }).name, 'weak');
+  assert.equal(next({ name: 'weak' }, { localN: 5 }).name, 'weak');
+});
+
+test('a weak context graduates only in a session that typed it', () => {
+  assert.equal(next({ name: 'weak' }, { ...CLEARED, localN: 0 }).name, 'weak');
 });
 
 test('a context flagged by its old typing alone is not sent back while its recent typing is not suspect', () => {
@@ -147,7 +160,7 @@ test('a waiting context stays waiting until its day, flagged or not', () => {
 test('after its days a waiting context joins training: weak while still flagged, improving once it is not', () => {
   const s = waitingFrom(10), joins = 10 + FT.effect.WAITING_DAYS;
   assert.deepEqual(next(s, { ...DEFICIT, day: joins }), { name: 'weak' });
-  assert.deepEqual(next(s, { day: joins + 3 }), { name: 'improving' });
+  assert.deepEqual(next(s, { ...CLEARED, day: joins + 3 }), { name: 'improving' });
 });
 
 test('only a newly confirmed context can wait: one already trained goes back to weak', () => {
@@ -311,4 +324,30 @@ test('a late key in training for its errors starts improving once its recent err
     return m.state().contexts.e.stage?.name;
   });
   assert.deepEqual(plain(stages.slice(2)), ['weak', 'weak', 'improving']);
+});
+
+// Functionality: graduation needs positive evidence (design choice,
+// hysteresis). A weak sequence starts improving only when its recent typing
+// is credibly not worse (a probability under 0.2 of a deficit of half the
+// flag margin), in a session that typed it; it goes back only when its
+// recent typing is suspected worse (over 0.8); in between it keeps its
+// stage. So a sequence that stays as bad as it was stays in training.
+// 40 days of 12 words holding "pois" a day, its s as `rule` says.
+function stageChangesOver40Days(rule, seed) {
+  const m = FT.model.create(), ordinary = ownErrorRates(FT, 5), stages = [];
+  for (let day = 1; day <= 40; day++) {
+    m.ingest([...syntheticRecords(FT, ORDINARY, 300, ordinary, seed * 1000 + day), ...syntheticRecords(FT, POIS, 12, rule, seed * 5000 + day)], { session: day, day });
+    m.endSession({ session: day, day });
+    stages.push(m.state().contexts.pois.stage?.name ?? null);
+  }
+  return stages.filter((s, i) => i > 0 && s !== stages[i - 1]).length;
+}
+const sOfPoisAlways = (effect) => (ctx, ch) => (ch === 's' && ctx.endsWith('poi') ? effect : null);
+
+test('a sequence with 15% errors every day stays in training over 40 days', () => {
+  for (const seed of [1, 2, 3]) assert.ok(stageChangesOver40Days(sOfPoisAlways({ p: 0.15 }), seed) <= 1, 'seed ' + seed);
+});
+
+test('a sequence 25% slower every day stays in training over 40 days', () => {
+  for (const seed of [1, 2, 3]) assert.ok(stageChangesOver40Days(sOfPoisAlways({ log: Math.log(1.25) }), seed) <= 1, 'seed ' + seed);
 });

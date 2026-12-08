@@ -49,28 +49,34 @@
   };
   function clamp(x, lo, hi) { return Math.min(Math.max(x, lo), hi); }
 
-  // Judges one context's evidence against its parent's estimate (made
-  // without that evidence): error rate (beta-binomial) and mean log time
-  // ratio (normal), each shrunk towards the parent. meansOnly: only the
-  // shrunk estimates.
-  function judge(evidence, parentRate, parentMu, hyper, cfg, meansOnly) {
+  // The posterior of one context's error rate (beta-binomial) and mean log
+  // time ratio (normal), each shrunk towards its parent's estimate.
+  function posterior(evidence, parentRate, parentMu, hyper) {
     var kappa = hyper.kappa, m = clamp(parentRate, MIN_RATE, MAX_RATE);
     var alpha = kappa * m + evidence.errors, beta = kappa * (1 - m) + (evidence.count - evidence.errors);
-    var rate = alpha / (alpha + beta);
-    var sigma2 = hyper.sigma2, tau2 = hyper.tau2;
-    var precision = 1 / tau2 + evidence.latencyCount / sigma2;
-    var mu = (parentMu / tau2 + evidence.latencySum / sigma2) / precision;
+    var precision = 1 / hyper.tau2 + evidence.latencyCount / hyper.sigma2;
+    return { m: m, alpha: alpha, beta: beta, rate: alpha / (alpha + beta), parentMu: parentMu, timed: evidence.latencyCount > 0,
+      mu: (parentMu / hyper.tau2 + evidence.latencySum / hyper.sigma2) / precision, sd: Math.sqrt(1 / precision) };
+  }
+  // The posterior probability of an error rate above rate, and of a mean
+  // log time ratio above the parent's by more than logExcess.
+  function pErrorsAbove(post, rate) { return 1 - S.betaCdf(Math.min(rate, 1), post.alpha, post.beta); }
+  function pSlowerBy(post, logExcess) { return S.normCdf((post.mu - post.parentMu - logExcess) / post.sd); }
+
+  // Judges one context's evidence against its parent's estimate (made
+  // without that evidence). meansOnly: only the shrunk estimates.
+  function judge(evidence, parentRate, parentMu, hyper, cfg, meansOnly) {
+    var post = posterior(evidence, parentRate, parentMu, hyper), m = post.m, rate = post.rate, mu = post.mu;
     if (meansOnly) return { errorRate: rate, mu: mu };
-    var pWorse = 1 - S.betaCdf(m, alpha, beta);
-    var sd = Math.sqrt(1 / precision);
-    var pSlower = evidence.latencyCount > 0 ? S.normCdf((mu - parentMu) / sd) : 0.5;
+    var pWorse = pErrorsAbove(post, m);
+    var pSlower = post.timed ? pSlowerBy(post, 0) : 0.5;
     var insufficient = evidence.count < cfg.minN;
     var weak = !insufficient && pWorse > cfg.pFlag && rate - m >= cfg.minErrAbs && rate / m >= cfg.minErrRel;
-    var pWorseMatters = 1 - S.betaCdf(Math.min(Math.max(m + cfg.minErrAbs, m * cfg.minErrRel), 1), alpha, beta);
+    var pWorseMatters = pErrorsAbove(post, Math.max(m + cfg.minErrAbs, m * cfg.minErrRel));
     var latRel = Math.exp(mu - parentMu);
-    var pSlowerMatters = evidence.latencyCount > 0 ? S.normCdf((mu - parentMu - Math.log(cfg.minLatRel)) / sd) : 0;
+    var pSlowerMatters = post.timed ? pSlowerBy(post, Math.log(cfg.minLatRel)) : 0;
     var hesitant = evidence.latencyCount >= cfg.minN && pSlower > cfg.pFlag && latRel >= cfg.minLatRel;
-    return { errorRate: rate, parentErrorRate: m, pWorse: pWorse, pWorseMatters: pWorseMatters, mu: mu, muSd: sd, parentMu: parentMu,
+    return { errorRate: rate, parentErrorRate: m, pWorse: pWorse, pWorseMatters: pWorseMatters, mu: mu, muSd: post.sd, parentMu: parentMu,
       latRel: latRel, pSlower: pSlower, pSlowerMatters: pSlowerMatters, weak: weak, hesitant: hesitant, insufficient: insufficient };
   }
 
@@ -139,15 +145,24 @@
     labelStates(j.out);
     return { get: function (k) { return j.out[k]; }, all: j.out, hyper: j.hypers, global: prior,
       late: Object.keys(state.late || {}).sort(),
-      recent: function (k) { return judgeRecent(state, cfg, j.out[k], j.hypers); } };
+      forStages: function (k) { return stagesView(state, cfg, agg, j.out[k], j.hypers); } };
   }
 
-  // A context's recent typing (FT.evidence.recentTyping), judged against its
-  // parent's estimate as all its typing is, with its order's prior; null
-  // without enough recent typing (design choice).
-  function judgeRecent(state, cfg, c, hypers) {
-    var recent = c && E.recentTyping(state, c.key, cfg);
-    return recent ? judge(recent, c.parentErrorRate, c.parentMu, hypers[c.order], cfg) : null;
+  // What the training stages read of a context (FT.stages): the
+  // probabilities of a deficit of at least half the margin that flags a
+  // context, in errors and in time, on all its typing and on its recent
+  // typing (FT.evidence.recentTyping; null without enough of it), both
+  // judged against the parent's estimate with the order's prior, as all
+  // typing is (design choice). A late key's time is not judged.
+  function stagesView(state, cfg, agg, c, hypers) {
+    var recent = E.recentTyping(state, c.key, cfg), hyper = hypers[c.order];
+    var deficits = function (evidence, h) {
+      var post = posterior(evidence, c.parentErrorRate, c.parentMu, h);
+      return { errors: pErrorsAbove(post, post.m + cfg.minErrAbs / 2),
+        time: c.lateKey || !post.timed ? 0 : pSlowerBy(post, Math.log(1 + (cfg.minLatRel - 1) / 2)) };
+    };
+    return { all: deficits(agg[c.key], hyper),
+      recent: recent && deficits(recent, hyper) };
   }
 
   function aggregateAll(state, cfg, day) {
