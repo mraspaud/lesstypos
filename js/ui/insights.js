@@ -81,12 +81,16 @@
   // empty, the chosen group's), in the order chosen, up to TABLE_ROWS of them.
   function fillSequenceRows() {
     var columns = sequenceColumns(), sort = currentSort(columns);
-    var found = (seqFind ? Object.keys(seqTable.all) : seqTable.group).filter(function (k) { return R.findMatches(k, seqFind); });
+    var sought = seqFind ? Object.keys(seqTable.all) : seqTable.group;
+    var found = sought.filter(function (k) { return R.findMatches(k, seqFind); });
     if (sort) found = R.sort(found, columnNamed(columns, sort.column).value, sort.descending);
     var shown = exactFirst(found).slice(0, TABLE_ROWS);
     U.fill(document.getElementById('seqcount'), countLine(shown.length, found.length));
-    app.$view.querySelectorAll('#allseq [data-tab]').forEach(function (b) { b.setAttribute('aria-pressed', groupApplies(b.dataset.tab)); });
-    U.fill(document.getElementById('seqrows'), shown.length ? sequenceTableHtml(columns, sort, shown) : seqFind ? '' : '<p class="panel">' + emptyGroup() + '</p>');
+    markGroupTabs();
+    U.fill(document.getElementById('seqrows'), shown.length ? sequenceTableHtml(columns, sort, shown) : emptyTable());
+  }
+  function markGroupTabs() {
+    app.$view.querySelectorAll('#allseq [data-tab]').forEach(function (tab) { tab.setAttribute('aria-pressed', groupApplies(tab.dataset.tab)); });
   }
   function countLine(shown, found) {
     if (seqFind && !found) return 'No sequence you’ve typed contains ' + seq(R.findText(seqFind)) + '.';
@@ -108,8 +112,10 @@
         ' class="clickable' + (seqSel === k ? ' selected' : '') + '" data-key="' + esc(k) + '"');
     }));
   }
-  function emptyGroup() {
-    return seqTab === 'focus' ? 'Nothing needs extra practice yet. Sequences appear here once the evidence shows they cost errors or time.' : 'No sequences in this group yet.';
+  // An empty group says so; finding nothing, the count line does.
+  function emptyTable() {
+    if (seqFind) return '';
+    return '<p class="panel">' + (seqTab === 'focus' ? 'Nothing needs extra practice yet. Sequences appear here once the evidence shows they cost errors or time.' : 'No sequences in this group yet.') + '</p>';
   }
   // The table's columns: id, heading, the value it sorts by (none: it does
   // not sort), largestFirst (at its first press; else smallest or A first), and its cell.
@@ -242,8 +248,7 @@
     lines.push(['Evidence', fix(why.n) + ' recency-weighted observations across ' + why.sessions + ' session' + (why.sessions === 1 ? '' : 's') + '.']);
     var confirmation = FT.fmt.confirmation(why, parent);
     if (confirmation) lines.push(['Confirmation', confirmation]);
-    lines.push(['Judgement', FT.fmt.statePill(why.state) + (why.state === 'insufficient' ? ': ' + timesTyped(occurrences(k)) + ' so far, not enough evidence yet to judge it.' : '') + (why.redundant ? ': every occurrence also belongs to ' + parent + ', so it is judged there.' : '') +
-      (why.explainedBy ? ': the difficulty is explained by ' + why.explainedBy.map(seq).join(', ') + '.' : '')]);
+    lines.push(['Judgement', FT.fmt.statePill(why.state) + judgementReason(why, parent)]);
     var nextCheck = why.stage && FT.fmt.nextCheck(why.stage, U.today());
     if (why.stage) lines.push(['Training', FT.fmt.stagePill(why.stage.name) + (why.stage.joins ? ' until ' + esc(joinDate(why.stage.joins)) + ', then trained. If you practise it yourself before then, it stays in the comparison under Progress: Is training helping?, counted as practised by you.' : '') +
       (nextCheck ? ', ' + nextCheck : '') + (why.stage.regressed ? ', returned after a failed check' : '')]);
@@ -257,6 +262,13 @@
     var heading = el.querySelector('h2');
     heading.setAttribute('tabindex', '-1');
     if (focus) heading.focus();
+  }
+
+  // Why a sequence is judged as it is, where its state alone does not say (parent: its shorter sequence, as shown).
+  function judgementReason(why, parent) {
+    if (why.state === 'insufficient') return ': ' + timesTyped(occurrences(why.key)) + ' so far, not enough evidence yet to judge it.';
+    if (why.redundant) return ': every occurrence also belongs to ' + parent + ', so it is judged there.';
+    return why.explainedBy ? ': the difficulty is explained by ' + why.explainedBy.map(seq).join(', ') + '.' : '';
   }
 
   // The local date of a day number (FT.days.number) from now.
