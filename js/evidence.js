@@ -146,9 +146,10 @@
     var lat = latencyStats(counted.measured.latencies);
     return [counted.measured.count, counted.measured.errors, lat.count, lat.sum];
   }
-  function addToContext(c, counted, session, day, cfg, measured) {
+  // day: the session's; tallyDay: the day its tally joins (addToDay).
+  function addToContext(c, counted, session, day, tallyDay, cfg, measured) {
     var lat = latencyStats(counted.latencies), words = Object.keys(counted.words);
-    addToDay(c, day, { count: counted.count, errors: counted.errors, latencyCount: lat.count, latencySum: lat.sum }, cfg);
+    addToDay(c, tallyDay, { count: counted.count, errors: counted.errors, latencyCount: lat.count, latencySum: lat.sum }, cfg);
     var last = c.buckets[c.buckets.length - 1];
     if (last && last.session === session && last.block == null) {
       // another exercise of the same session (programme run): one bucket
@@ -171,8 +172,8 @@
   // Days of typing: a context keeps the tallies of its recent days, each
   // day's sessions pooled (days: [{ day, count, errors, latencyCount,
   // latencySum }], oldest first), as many as its recent typing needs (see
-  // recentTyping). A session dated before the latest day joins it: days only
-  // move forward.
+  // recentTyping). A session dated before the latest day (a change of time
+  // zone, merged data) joins the latest day: days only move forward.
   // Replication by day (user decision, 8 Dec): it also keeps the past days
   // on which it did worse than its parent that day (worseDays: [in errors,
   // in time]). A day is settled, and counted there, once a session on a
@@ -242,11 +243,12 @@
     updateLateKeys(state, meta.late);
     if (meta.day > state.lastDay) settleLastDay(state, cfg);
     var byContext = tally(records, meta.measured), split = meta.measured ? { measured: {}, chosen: {} } : undefined;
+    var tallyDay = Math.max(meta.day, state.lastDay);
     Object.keys(byContext).forEach(function (key) {
       var counted = byContext[key], measured = split && measuredPart(counted);
       if (split && measured[0]) split.measured[key] = measured;
       if (split && counted.count > counted.measured.count) split.chosen[key] = counted.count - counted.measured.count;
-      addToContext(contextOf(state, key), counted, meta.session, meta.day, cfg, measured);
+      addToContext(contextOf(state, key), counted, meta.session, meta.day, tallyDay, cfg, measured);
     });
     state.sessions = Math.max(state.sessions, meta.session);
     if (split) (state.sessionDays || (state.sessionDays = {}))[meta.session] = meta.day;

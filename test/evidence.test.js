@@ -102,3 +102,17 @@ test('evidence ingested without a measured split keeps none', () => {
   assert.equal(state.contexts.ca.buckets[0].chosen, undefined);
   assert.equal(state.sessionDays, undefined);
 });
+
+// Functionality: days of typing (replication by day, user decision of 8
+// Dec; recent typing). Each context keeps its recent days' tallies, and the
+// past days on which it did worse than its parent that day.
+const slipOnA = (word) => [word, 'random', { errorsAt: [1] }];
+const CA_SLIPS = [slipOnA('cat'), slipOnA('cat'), slipOnA('cat'), ['bat', 'random'], ['bat', 'random'], ['bat', 'random']];
+const BAT_ONLY = [['bat', 'random'], ['bat', 'random'], ['bat', 'random']];
+const worseDaysOf = ({ state, c }, key) => plain(E.daysWorse(state, key, c, E.pooledLastDay(state)));
+
+test('a session dated before the latest day joins the latest day, so its deficit is still counted once that day ends', () => {
+  const sessions = (days) => days.map((day, i) => [i + 1, day, i % 2 === 0 ? CA_SLIPS : BAT_ONLY]);
+  assert.deepEqual(worseDaysOf(ingested(sessions([1, 2, 3, 4])), 'ca'), { errors: 2, latency: 0 });
+  assert.deepEqual(worseDaysOf(ingested(sessions([1, 3, 2, 4])), 'ca'), { errors: 2, latency: 0 });
+});
