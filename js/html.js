@@ -12,10 +12,30 @@
     opts = opts || {};
     return attributes(opts.id ? { id: opts.id } : null) + attributes(opts.className ? { class: opts.className } : null);
   }
-  // head: heading texts; rows: <tr> markup (see row).
+  // head: heading texts, or sort headings (see heading); rows: <tr> markup (see row).
   function table(head, rows, opts) {
     return '<div class="tablewrap"><table' + idAndClass(opts) + '><thead><tr>' +
-      head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
+      head.map(heading).join('') + '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
+  }
+  var ARROWS = { ascending: '▲', descending: '▼' };
+  // A heading text, or a button that sorts its column: { label (text),
+  // sorted ('ascending' or 'descending' while its column is sorted), id, attrs (markup binding the press) }.
+  function heading(h) {
+    if (typeof h === 'string') return '<th>' + esc(h) + '</th>';
+    return '<th' + attributes(h.sorted ? { 'aria-sort': h.sorted } : null) + '><button type="button" class="sorthead"' + attributes(h.id ? { id: h.id } : null) + h.attrs + '>' +
+      esc(h.label) + (h.sorted ? ' <span class="arrow" aria-hidden="true">' + ARROWS[h.sorted] + '</span>' : '') + '</button></th>';
+  }
+  // The rows in the order of value(row): numbers numerically, text
+  // alphabetically; descending reverses it. Rows with equal values keep their
+  // order, and rows without a value come last.
+  function sortRows(rows, value, descending) {
+    var missing = function (v) { return v == null || v !== v; };
+    return rows.slice().sort(function (a, b) {
+      var x = value(a), y = value(b);
+      if (missing(x) || missing(y)) return missing(x) - missing(y);
+      var order = typeof x === 'number' ? x - y : String(x).localeCompare(String(y));
+      return descending ? -order : order;
+    });
   }
   function row(cells, attrs) { return '<tr' + (attrs || '') + '>' + cells.join('') + '</tr>'; }
   function cell(html, cls) { return '<td' + (cls ? ' class="' + cls + '"' : '') + '>' + html + '</td>'; }
@@ -57,5 +77,5 @@
   function findMatches(text, typed) { return text.indexOf(findText(typed)) >= 0; }
 
   FT.html = { table: table, row: row, cell: cell, tiles: tiles, select: select, panel: panel, disclosure: disclosure, foldedPanel: foldedPanel, tableView: tableView, progressDots: progressDots,
-    findText: findText, findMatches: findMatches };
+    sortRows: sortRows, findText: findText, findMatches: findMatches };
 })(globalThis.FT);
