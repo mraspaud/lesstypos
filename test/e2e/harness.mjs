@@ -193,6 +193,10 @@ export async function practise(page, { words = 14, rating = 2 } = {}) {
   await finishWithEffort(page, rating);
   await page.getByText(/finished/).waitFor();
 }
+// Exercises whose sequences th, in, re, an, er and on cost errors on 2
+// separate days, so they are confirmed and in training (opts as seedExercises').
+export const seedWeakSequences = (page, opts = {}) =>
+  seedExercises(page, { count: 4, words: 120, slips: 0.03, slipsAfter: ['th', 'in', 're', 'an', 'er', 'on'], days: 2, ...opts });
 // Pauses the exercise on view and discards it.
 export async function discard(page) { await page.keyboard.press('Escape'); await page.keyboard.press('Delete'); }
 
@@ -204,12 +208,13 @@ export async function discard(page) { await page.keyboard.press('Escape'); await
 // whose letter after next is typed first, then erased: premature slips),
 // confusions ({ e: 'w' }: a key typed for a letter, confusionRate of the time,
 // then erased), effort, run, tags,
-// set (a benchmark set), seed, ago (how long before the last minutes they were typed, in ms) }.
+// set (a benchmark set), seed, ago (how long before the last minutes they were typed, in ms),
+// days (the local days they are spread over, as evenly as they divide, the last one today) }.
 // They are typed a minute apart, up to ago ms before the page's now, which
-// starts at local noon (freshPage).
+// starts at local noon (freshPage), each day's at the same time of day.
 export async function seedExercises(page, opts = {}) {
   const o = Object.assign({ count: 1, type: 'relaxed', words: 60, slips: 0.04, slipsAfter: [], early: 0, confusions: {}, confusionRate: 0.1, swapsAround: [], targets: null,
-    effort: 2, run: null, tags: null, set: null, seed: 1, ago: 0 }, opts);
+    effort: 2, run: null, tags: null, set: null, seed: 1, ago: 0, days: 1 }, opts);
   await page.evaluate(async (o) => {
     const FT = window.FT, U = FT.ui, app = FT.ui.app, rng = FT.rng(o.seed);
     const before = (await app.store.listSessions()).length;
@@ -236,7 +241,8 @@ export async function seedExercises(page, opts = {}) {
         });
         press(' ');
       }
-      const typed = { type: o.type, startedAt: Date.now() - o.ago - (o.count - i) * 60e3, words: session.state().words.filter((w) => w.committed), keys: [],
+      const daysBefore = o.days - 1 - Math.floor(i * o.days / o.count);
+      const typed = { type: o.type, startedAt: FT.days.add(Date.now() - o.ago - (o.count - i) * 60e3, -daysBefore), words: session.state().words.filter((w) => w.committed), keys: [],
         firstKeyAt: 1000, pauses: [], opts: { run: o.run }, text: null, rounds: null, textFinished: false };
       const info = U.recordExercise(typed);
       if (o.tags) info.raw.tags = o.tags;

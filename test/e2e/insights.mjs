@@ -1,7 +1,7 @@
 // Insights: the focus list and a sequence's evidence, errors and the
 // keyboard heatmap, progress charts and the exercise log; by keyboard and mouse.
 import assert from 'node:assert/strict';
-import { step, freshPage, closePage, shots, nav, reload, saveSettings, seedExercises, practise, THORNIUM, isOpen } from './harness.mjs';
+import { step, freshPage, closePage, shots, nav, reload, saveSettings, seedExercises, seedWeakSequences, practise, THORNIUM, isOpen } from './harness.mjs';
 
 const SEEDED = 7;
 // The rows of a list that are not folded away, and where the focus is among them.
@@ -18,7 +18,7 @@ const openAllSequences = async (page) => {
 export default async function insights() {
   const page = await freshPage();
   await saveSettings(page, { layoutText: THORNIUM });
-  await seedExercises(page, { count: SEEDED - 3, words: 120, slips: 0.03, slipsAfter: ['th', 'in', 're', 'an', 'er', 'on'] });
+  await seedWeakSequences(page, { count: SEEDED - 3, words: 200 });   // enough for 3 sequences in training
   await seedExercises(page, { count: 3, type: 'benchmark', set: 'set-1', seed: 2 });
 
   await step('the exercise log lists every saved exercise, also after a reload', async () => {

@@ -2,7 +2,7 @@
 // the training summary, the weekdays of its steps, and the suggestions
 // accepted or dismissed in Settings: Daily training.
 import assert from 'node:assert/strict';
-import { step, shots, freshPage, closePage, nav, navDrawn, reload, saveSettings, seedExercises, withProgramme, startTraining, typeUntilEffort, leaveTrainingSummary, untilResolved } from './harness.mjs';
+import { step, shots, freshPage, closePage, nav, navDrawn, reload, saveSettings, seedExercises, seedWeakSequences, withProgramme, startTraining, typeUntilEffort, leaveTrainingSummary, untilResolved } from './harness.mjs';
 
 const home = async (page) => { await nav(page, 'home'); await page.locator('#primary').waitFor(); };
 const steps = (...types) => types.map((type) => ({ type, minutes: 0.1, enabled: true }));
@@ -12,8 +12,6 @@ const focusText = (page) => page.evaluate(() => {
   el.innerHTML = window.FT.fmt.focusPhrase(window.FT.ui.todaysFocus());
   return el.textContent;
 });
-// Exercises whose sequences th, in, re, an, er and on cost errors, so they are in training.
-const seedWeakSequences = (page) => seedExercises(page, { count: 4, words: 120, slips: 0.03, slipsAfter: ['th', 'in', 're', 'an', 'er', 'on'] });
 const pendingRules = (page) => page.evaluate(() => window.FT.ui.pendingSuggestions().map((s) => s.rule));
 const savedProgramme = (page) => page.evaluate(() => window.FT.ui.app.store.load().then((d) => d.settings.programme));
 // Presses Tab until the control with this id has the focus.

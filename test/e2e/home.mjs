@@ -1,7 +1,7 @@
 // Train (home): one way to train on Enter, a due benchmark beside it, every
 // other way under More (m), and each of their keys working with More closed.
 import assert from 'node:assert/strict';
-import { step, freshPage, closePage, nav, current, seedExercises, visibleControls, isOpen, openMore, discard } from './harness.mjs';
+import { step, freshPage, closePage, nav, current, seedExercises, seedWeakSequences, visibleControls, isOpen, openMore, discard } from './harness.mjs';
 
 const MORE = 'More m';
 const home = async (page) => { await nav(page, 'home'); await page.locator('#primary').waitFor(); };
@@ -28,7 +28,7 @@ export default async function homeScreen() {
     await home(page);
     assert.match(await page.locator('.howto').textContent(), /at most twice the errors of your 100 most common words, or fewer than 0\.5% errors, and typing feels comfortable/);
   });
-  await seedExercises(page, { count: 4, words: 120, slips: 0.03, slipsAfter: ['th', 'in', 're', 'an', 'er', 'on'] });
+  await seedWeakSequences(page);
   await page.waitForFunction(() => window.FT.ui.app.trainer.targets().length > 0);
 
   await step('before today’s training, home shows the training on Enter and More, nothing else', async () => {
