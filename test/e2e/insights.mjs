@@ -280,12 +280,12 @@ export default async function insights() {
   await step('with a layout, sorting by movement puts the sequences without one last', async () => {
     await nav(page, 'insights/focus');
     await openAllSequences(page);
-    await find(page, 'a');   // fewer than the 200 shown, single letters included
-    await sortBy(page, 'Movement');
-    const named = await page.locator('#allseq tr[data-key] td:nth-child(6)').evaluateAll((tds) => tds.map((td) => td.textContent !== ''));
-    assert.ok(named.includes(false) && named.includes(true), String(named));
-    assert.deepEqual(named, named.slice().sort().reverse(), 'named first');
-    await find(page, '');
+    const unnamed = () => page.locator('#allseq tr[data-key] td:nth-child(6)').evaluateAll((tds) => tds.filter((td) => td.textContent === '').length);
+    assert.ok(await unnamed() > 0, 'single letters have no movement type');
+    for (let i = 0; i < 2; i++) {
+      await sortBy(page, 'Movement');   // either way, past the 200 shown
+      assert.equal(await unnamed(), 0);
+    }
   });
 
   await step('the current section tab looks selected', async () => {
@@ -578,6 +578,19 @@ async function sequenceTable() {
       assert.equal(await page.locator('tr.selected').getAttribute('data-key'), opened);
       assert.equal(await explained(page), asShown(opened));
     }
+  });
+
+  await step('the sequence found in full comes first, whatever the order and the 200 shown', async () => {
+    await nav(page, 'insights/focus');
+    await openAllSequences(page);
+    await find(page, 'e');
+    await sortBy(page, 'Seen');   // the rarest first: e, the most seen, would be past the 200 shown
+    assert.equal(await sortedColumn(page), 'Seen ascending');
+    const keys = await tableKeys(page);
+    assert.equal(keys.length, 200);
+    assert.equal(keys[0], 'e');
+    assert.deepEqual(await seenCounts(page).then((seen) => seen.slice(1)), (await seenCounts(page)).slice(1).sort((a, b) => a - b));
+    await find(page, '');
   });
 
   await step('typing in the find field does not pile up click handlers', async () => {

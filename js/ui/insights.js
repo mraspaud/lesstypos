@@ -72,8 +72,13 @@
     var columns = sequenceColumns(), sort = currentSort(columns);
     var found = seqTable.rows.filter(function (k) { return H.findMatches(k, seqFind); });
     if (sort) found = H.sortRows(found, columnNamed(columns, sort.column).value, sort.descending);
-    var shown = found.slice(0, TABLE_ROWS);
+    var shown = exactFirst(found).slice(0, TABLE_ROWS);
     U.fill(document.getElementById('seqrows'), outsideLine() + (shown.length ? sequenceTableHtml(columns, sort, shown) : '<p class="panel">' + noRows() + '</p>'));
+  }
+  // The sequence typed in full first, so neither the order nor the rows cut off hide it.
+  function exactFirst(found) {
+    var exact = H.findText(seqFind);
+    return found.indexOf(exact) > 0 ? [exact].concat(found.filter(function (k) { return k !== exact; })) : found;
   }
   function sequenceTableHtml(columns, sort, shown) {
     var head = columns.map(function (col) {
