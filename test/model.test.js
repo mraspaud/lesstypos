@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
-const { syntheticRecords, trainSessions, randomWords, gauss } = require('./helpers/model');
+const { syntheticRecords, trainSessions, randomWords, ownErrorRates, gauss } = require('./helpers/model');
 const { near, deepClose } = require('./helpers/assert');
 
 // Functionality: the sequence model discovers genuinely weak (error-prone) and
@@ -148,18 +148,10 @@ test('a deficit seen on only one day is emerging, and is confirmed on a second d
 // Several sessions on one day count as one day.
 const AU_WORDS = [...FILLER, 'because', 'cause', 'pause', 'author'];
 const errEau = (ctx, ch) => (ch === 'u' && ctx.endsWith('ea') ? { p: 0.75 } : null);
-// A typist's letter pairs differ: each has its own error rate, around 3%.
-function ownErrorRates(seed) {
-  const rng = FT.rng(seed), rates = {};
-  return (ctx, ch) => {
-    const pair = ctx.slice(-1) + ch;
-    return { p: rates[pair] ?? (rates[pair] = Math.min(0.03 * Math.exp(0.7 * gauss(rng)), 0.5)) };
-  };
-}
 // One session on each day of `days`: ordinary typing, and "beauty" typed
 // `beauty` times among it, its eau error-prone.
 function beautyTypedOn(days, beauty) {
-  const m = FT.model.create(), ordinary = ownErrorRates(77);
+  const m = FT.model.create(), ordinary = ownErrorRates(FT, 77);
   days.forEach((day, i) => m.ingest([...records(AU_WORDS, 300, ordinary, 700 + i), ...records(['beauty'], beauty, errEau, 800 + i)], { session: i + 1, day }));
   return m;
 }

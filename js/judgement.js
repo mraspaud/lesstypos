@@ -138,7 +138,16 @@
     keepFdrSets(j.out);
     labelStates(j.out);
     return { get: function (k) { return j.out[k]; }, all: j.out, hyper: j.hypers, global: prior,
-      late: Object.keys(state.late || {}).sort() };
+      late: Object.keys(state.late || {}).sort(),
+      recent: function (k) { return judgeRecent(state, cfg, j.out[k], j.hypers); } };
+  }
+
+  // A context's recent typing (FT.evidence.recentTyping), judged against its
+  // parent's estimate as all its typing is, with its order's prior; null
+  // without enough recent typing (design choice).
+  function judgeRecent(state, cfg, c, hypers) {
+    var recent = c && E.recentTyping(state, c.key, cfg);
+    return recent ? judge(recent, c.parentErrorRate, c.parentMu, hypers[c.order], cfg) : null;
   }
 
   function aggregateAll(state, cfg, day) {

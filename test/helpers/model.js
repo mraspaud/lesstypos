@@ -35,6 +35,16 @@ function randomWords(FT, count, seed) {
   return Array.from({ length: count }, () => Array.from({ length: 3 + Math.floor(rng() * 5) }, () => letters[Math.floor(rng() * letters.length)]).join(''));
 }
 
+// A typist's letter pairs differ: a rule (as syntheticRecords takes) giving
+// each pair its own error rate, around 3%.
+function ownErrorRates(FT, seed) {
+  const rng = FT.rng(seed), rates = {};
+  return (ctx, ch) => {
+    const pair = ctx.slice(-1) + ch;
+    return { p: rates[pair] ?? (rates[pair] = Math.min(0.03 * Math.exp(0.7 * gauss(rng)), 0.5)) };
+  };
+}
+
 // Ingests `sessions` sessions of synthetic records into model: session
 // first + i on day dayOf(i), its records drawn with seed + i.
 function trainSessions(FT, model, { words, count, rule = () => null, seed, sessions = 1, first = 1, dayOf = (i) => i, late }) {
@@ -46,4 +56,4 @@ function trainSessions(FT, model, { words, count, rule = () => null, seed, sessi
   return model;
 }
 
-module.exports = { gauss, syntheticRecords, trainSessions, randomWords };
+module.exports = { gauss, syntheticRecords, trainSessions, randomWords, ownErrorRates };

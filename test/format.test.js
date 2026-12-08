@@ -53,7 +53,11 @@ test('the legend says a flagged sequence is worse on at least 2 separate days', 
 
 test('a sequence on the waiting list is labelled waiting its turn, and the legend says why and what follows', () => {
   assert.equal(FT.fmt.stageLabel('waiting'), 'waiting its turn');
-  assert.match(FT.fmt.statusLegend(), /<b>Waiting its turn<\/b>: [^.]*not practised for 14 days[^.]*, then joins training \(in training, or improving if no longer flagged\)/);
+  assert.match(FT.fmt.statusLegend(), /<b>Waiting its turn<\/b>: [^.]*not practised for 14 days[^.]*, then joins training \(in training, or improving if its recent typing is no longer worse\)/);
+});
+
+test('the legend says an improving sequence is no longer worse in its recent typing, over at least 2 days', () => {
+  assert.match(FT.fmt.statusLegend(), /<b>Improving<\/b>: no longer worse in its recent typing \(its last 20 or more occurrences, on at least 2 days\), still practised\./);
 });
 
 // Functionality: consolidation counts calendar days (FT.stages), and the

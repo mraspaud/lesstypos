@@ -11,13 +11,18 @@
   //   pFlag                          posterior probability of a deficit to flag;
   //   minErrAbs, minErrRel, minLatRel  the smallest excess that matters, in error
   //                                  rate (absolute and relative) and time ratio;
+  //   recentN, recentDays            a context's recent typing, which moves its
+  //                                  training stage: its latest keystrokes, at
+  //                                  least recentN on at least recentDays days
+  //                                  (user decision, 8 Dec: about 20, on at
+  //                                  least 2 days; FT.evidence.recentTyping);
   //   maxExamples                    example words kept per context;
   //   exactSessions, block, bigAfter, bigBlock  compaction (FT.evidence);
   //   measuredDays                   how long the measured split is kept: as
   //                                  far back as the effect measure reaches.
   var DEFAULTS = {
     stabilityDays: 30, halfLifeObs: 60, minN: 8, minDays: 2, minDayN: 3, pFlag: 0.95, minErrAbs: 0.005, minErrRel: 1.25,
-    minLatRel: 1.10, maxExamples: 12, exactSessions: 24, block: 8, bigAfter: 120, bigBlock: 64, measuredDays: FT.effect.WAITING_DAYS,
+    minLatRel: 1.10, recentN: 20, recentDays: 2, maxExamples: 12, exactSessions: 24, block: 8, bigAfter: 120, bigBlock: 64, measuredDays: FT.effect.WAITING_DAYS,
   };
 
   function create(opts, stored) {

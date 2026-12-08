@@ -148,7 +148,7 @@
   }
   function addToContext(c, counted, session, day, cfg, measured) {
     var lat = latencyStats(counted.latencies), words = Object.keys(counted.words);
-    addToDay(c, day, { count: counted.count, errors: counted.errors, latencyCount: lat.count, latencySum: lat.sum });
+    addToDay(c, day, { count: counted.count, errors: counted.errors, latencyCount: lat.count, latencySum: lat.sum }, cfg);
     var last = c.buckets[c.buckets.length - 1];
     if (last && last.session === session && last.block == null) {
       // another exercise of the same session (programme run): one bucket
@@ -168,16 +168,30 @@
     if (c.examples.length > cfg.maxExamples) c.examples.splice(0, c.examples.length - cfg.maxExamples);
   }
 
-  // Replication by day (user decision, 8 Dec): a context keeps the tally of
-  // its latest day, all that day's sessions pooled (days: [{ day, count,
-  // errors, latencyCount, latencySum }]), and the past days on which it did
-  // worse than its parent that day (worseDays: [in errors, in time]). A day
-  // is settled, and counted there, once a session on a later day comes. A
-  // session dated before the latest day joins it: days only move forward.
-  function addToDay(c, day, sums) {
+  // Days of typing: a context keeps the tallies of its recent days, each
+  // day's sessions pooled (days: [{ day, count, errors, latencyCount,
+  // latencySum }], oldest first), as many as its recent typing needs (see
+  // recentTyping). A session dated before the latest day joins it: days only
+  // move forward.
+  // Replication by day (user decision, 8 Dec): it also keeps the past days
+  // on which it did worse than its parent that day (worseDays: [in errors,
+  // in time]). A day is settled, and counted there, once a session on a
+  // later day comes.
+  function addToDay(c, day, sums, cfg) {
     var latest = c.days[c.days.length - 1];
-    if (!latest || latest.day < day) c.days = [latest = { day: day, count: 0, errors: 0, latencyCount: 0, latencySum: 0 }];
+    if (!latest || latest.day < day) c.days.push(latest = { day: day, count: 0, errors: 0, latencyCount: 0, latencySum: 0 });
     addSums(latest, sums);
+    while (c.days.length > cfg.recentDays && countOf(c.days.slice(1)) >= cfg.recentN) c.days.shift();
+  }
+  function countOf(days) { return days.reduce(function (n, t) { return n + t.count; }, 0); }
+  // A context's recent typing (design choice, user decision of 8 Dec): its
+  // latest days, pooled, from the newest back until they hold at least
+  // cfg.recentN keystrokes on at least cfg.recentDays days, whatever the
+  // time between them; null until it has typed that much.
+  function recentTyping(state, key, cfg) {
+    var days = state.contexts[key].days || [];
+    if (days.length < cfg.recentDays || countOf(days) < cfg.recentN) return null;
+    return days.reduce(addSums, emptySums());
   }
   // A context's tally of the latest day typed (state.lastDay), if it was typed then.
   function lastDayTally(state, key) {
@@ -373,5 +387,5 @@
 
   FT.evidence = { MAX_ORDER: MAX_ORDER, emptyState: emptyState, pack: pack, unpack: unpack, ingest: ingest, measuredWithin: measuredWithin,
     weightsFor: weightsFor, aggregate: aggregate, aggregateWith: aggregateWith, minus: minus,
-    pooledLastDay: pooledLastDay, daysWorse: daysWorse, sessionsIn: sessionsIn };
+    pooledLastDay: pooledLastDay, daysWorse: daysWorse, recentTyping: recentTyping, sessionsIn: sessionsIn };
 })(globalThis.FT);

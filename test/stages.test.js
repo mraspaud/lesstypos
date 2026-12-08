@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
+const { syntheticRecords, ownErrorRates } = require('./helpers/model');
 
 // Functionality: consolidation and maintenance of trained contexts, in the
 // spirit of spaced repetition. weak -> improving -> consolidating (intervals
@@ -16,6 +17,8 @@ const GOOD = { localN: 12, localWords: 4 };
 const afterEach = (stage, observations) => observations.map((obs) => (stage = next(stage, obs)));
 const after = (stage, observations) => afterEach(stage, observations).pop();
 const goodOn = (day) => ({ ...GOOD, day });
+// Flagged, and suspected worse in recent typing too: a credible deficit now.
+const DEFICIT = { flagged: true, suspect: true };
 const sessionsOn = (day, count) => Array(count).fill(goodOn(day));
 
 test('a flagged context becomes weak', () => {
@@ -28,6 +31,22 @@ test('never-flagged contexts have no stage', () => {
 
 test('a weak context that is no longer flagged starts improving', () => {
   assert.equal(next({ name: 'weak' }, {}).name, 'improving');
+});
+
+// Functionality: graduation by recent typing (user decision, 8 Dec). obs.suspect
+// judges the recent typing when there is enough of it (FT.stages.endSession),
+// so a weak context whose old errors still flag it starts improving once its
+// recent typing shows no credible deficit; a deficit in recent typing keeps it.
+test('a weak context still flagged by its old typing starts improving once its recent typing is not suspect', () => {
+  assert.equal(next({ name: 'weak' }, { flagged: true }).name, 'improving');
+  assert.deepEqual(next({ name: 'weak', regressed: true }, { flagged: true }), { name: 'improving', regressed: true });
+  assert.equal(next({ name: 'weak' }, DEFICIT).name, 'weak');
+});
+
+test('a context flagged by its old typing alone is not sent back while its recent typing is not suspect', () => {
+  assert.equal(next({ name: 'improving' }, { ...goodOn(10), flagged: true }).name, 'consolidating');
+  const checked = next({ name: 'consolidating', interval: 1, due: 10 }, { ...goodOn(10), flagged: true });
+  assert.deepEqual([checked.name, checked.interval], ['consolidating', 2]);
 });
 
 test('improving needs varied good practice before consolidating, first checked the next calendar day', () => {
@@ -88,8 +107,8 @@ test('a check failed after a long absence still sends it back to improving', () 
   assert.deepEqual([n.name, n.regressed], ['improving', true]);
 });
 
-test('a credible deficit sends any stage back to weak', () => {
-  const n = next({ name: 'mastered', interval: 16, due: 40 }, { flagged: true });
+test('a credible deficit in recent typing sends any stage back to weak', () => {
+  const n = next({ name: 'mastered', interval: 16, due: 40 }, DEFICIT);
   assert.equal(n.name, 'weak');
   assert.equal(n.regressed, true);
 });
@@ -127,12 +146,12 @@ test('a waiting context stays waiting until its day, flagged or not', () => {
 
 test('after its days a waiting context joins training: weak while still flagged, improving once it is not', () => {
   const s = waitingFrom(10), joins = 10 + FT.effect.WAITING_DAYS;
-  assert.deepEqual(next(s, { flagged: true, day: joins }), { name: 'weak' });
+  assert.deepEqual(next(s, { ...DEFICIT, day: joins }), { name: 'weak' });
   assert.deepEqual(next(s, { day: joins + 3 }), { name: 'improving' });
 });
 
 test('only a newly confirmed context can wait: one already trained goes back to weak', () => {
-  assert.equal(next({ name: 'mastered', interval: 16, due: 40 }, { flagged: true, waits: true, day: 10 }).name, 'weak');
+  assert.equal(next({ name: 'mastered', interval: 16, due: 40 }, { ...DEFICIT, waits: true, day: 10 }).name, 'weak');
 });
 
 // Sessions on two days in which rn has more errors than n elsewhere: rn is
@@ -215,4 +234,67 @@ test('a review is a training target from its due day, whatever the session count
   const targetsOn = (when) => plain(FT.stages.trainingTargets({ contexts }, { get: () => judged() }, when).map((t) => [t.key, t.due]));
   assert.deepEqual(targetsOn({ session: 30, day: 11 }), []);
   assert.deepEqual(targetsOn({ session: 5, day: 12 }), [['or', true]]);
+});
+
+// Functionality: graduation by recent typing, end to end (FT.model). Each
+// day, one session of ordinary typing with words holding "pois", the first
+// `errors` of its `times` with a first-try error on its s, as in the backup
+// of 8 Dec: errors early, then clean on the last days.
+const ORDINARY = ['the', 'and', 'of', 'water', 'people', 'house', 'mind', 'plan', 'cold', 'make', 'noise', 'moist', 'voice', 'point', 'join', 'this', 'his'];
+const POIS = ['poison', 'poise', 'poised'];
+const POIS_EARLY = [[5, 5], [3, 4], [3, 5], [2, 9], [5, 7], [0, 4]];
+const sOfPois = (p) => (ctx, ch) => (ch === 's' && ctx.endsWith('poi') ? { p } : null);
+// reload: the model is stored and loaded again after each session.
+function poisTyped({ reload = false } = {}) {
+  const ordinary = ownErrorRates(FT, 5);
+  const typed = (words, count, rule, seed) => syntheticRecords(FT, words, count, rule, seed);
+  let session = 0;
+  return {
+    m: FT.model.create(),
+    // One session on day: its [errors, times] of pois among ordinary typing.
+    type(day, [errors, times]) {
+      session++;
+      this.m.ingest([...typed(ORDINARY, 300, ordinary, 900 + session), ...typed(POIS, errors, sOfPois(1), 950 + session),
+        ...typed(POIS, times - errors, sOfPois(0), 990 + session)], { session, day });
+      this.m.endSession({ session, day });
+      if (reload) this.m = FT.model.fromJSON(JSON.parse(JSON.stringify(this.m.toJSON())));
+      return this.m.state().contexts.pois.stage;
+    },
+    typeDays(tallies, from = 1) { tallies.forEach((t, i) => this.type(from + i, t)); return this; },
+  };
+}
+const stageOf = (typist) => plain(typist.m.state().contexts.pois.stage);
+
+test('a weak sequence whose last 2 days are clean starts improving, though all its typing is still credibly worse', () => {
+  const typist = poisTyped().typeDays([...POIS_EARLY, [0, 15], [0, 17]]);
+  assert.ok(typist.m.evaluate({ day: 8 }).get('pois').pWorse > 0.95);
+  assert.equal(stageOf(typist).name, 'improving');
+});
+
+test('a clean streak on a single day does not graduate a weak sequence', () => {
+  const typist = poisTyped().typeDays(POIS_EARLY.slice(0, 3));
+  [[0, 9], [0, 8], [0, 8]].forEach((t) => typist.type(4, t));
+  assert.equal(stageOf(typist).name, 'weak');
+});
+
+test('a sequence graduated by its recent typing is still trained, then checked on its days', () => {
+  const typist = poisTyped().typeDays([...POIS_EARLY, [0, 15], [0, 17]]);
+  const target = (day) => plain(typist.m.trainingTargets({ day }).find((t) => t.key === 'pois'));
+  assert.equal(target(9).stage, 'improving');
+  assert.deepEqual(plain(typist.type(9, [0, 15])), { name: 'consolidating', interval: 1, due: 10 });
+  assert.deepEqual([target(10).stage, target(10).due], ['consolidating', true]);
+  assert.equal(typist.type(10, [0, 15]).interval, 2);
+});
+
+test('a new deficit in recent typing sends a graduated sequence back', () => {
+  const typist = poisTyped().typeDays([...POIS_EARLY, [0, 15], [0, 17], [4, 12], [5, 12]]);
+  assert.deepEqual(stageOf(typist), { name: 'weak', regressed: true });
+});
+
+test('the stages rest on the stored evidence alone: stored and loaded after every session, a model reaches the same stages', () => {
+  const tallies = [...POIS_EARLY, [0, 8], [0, 8], [0, 8], [0, 15], [0, 15]];   // recent typing over 3 days, then 2
+  const stages = (typist) => plain(Object.entries(typist.m.state().contexts).filter(([, c]) => c.stage).map(([k, c]) => [k, c.stage]));
+  const straight = poisTyped().typeDays(tallies), reloaded = poisTyped({ reload: true }).typeDays(tallies);
+  assert.equal(stageOf(reloaded).name, 'consolidating');
+  assert.deepEqual(stages(reloaded), stages(straight));
 });

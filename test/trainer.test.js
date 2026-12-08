@@ -269,15 +269,18 @@ test('a rebuild reproduces the waiting list and the effect measure exactly', () 
 });
 
 // Functionality: consolidation counts calendar days (FT.stages), not
-// exercises. th is confirmed with more errors in four exercises over 2 days,
-// then typed correctly in 16 more from the second day, each started at
-// startOf(i); the trainer's clock (now) follows the exercises.
-const CONFIRMED_START = new Date(2026, 0, 4, 9).getTime(), RECOVERY_START = FT.days.add(CONFIRMED_START, 1);
+// exercises. th is confirmed with more errors in four exercises over 2 days
+// and typed correctly the day after, so its recent typing, over 2 days, is
+// clean from the next day (FT.evidence.recentTyping); there, from
+// RECOVERY_START, it is typed correctly in 16 more, each started at
+// startOf(i). The trainer's clock (now) follows the exercises.
+const CONFIRMED_START = new Date(2026, 0, 4, 9).getTime(), RECOVERY_START = FT.days.add(CONFIRMED_START, 3);
 function recovering(startOf) {
   let now = CONFIRMED_START;
   const tr = FT.trainer.create({ seed: 2, now: () => now }), raws = [], stages = [];
   const exercise = (t, opts) => { now = t; raws.push(simulate(tr, 150, t, opts).raw); };
   for (let i = 0; i < 4; i++) exercise(FT.days.add(CONFIRMED_START, Math.floor(i / 2)) + (i % 2) * 600e3, { err: true });
+  exercise(FT.days.add(CONFIRMED_START, 2));
   for (let i = 0; i < 16; i++) { exercise(startOf(i)); stages.push(plain(tr.model.state().contexts.th.stage)); }
   return { tr, raws, stages, now: () => now };
 }

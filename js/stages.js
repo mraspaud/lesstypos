@@ -33,20 +33,25 @@
   // Consolidating and mastered contexts are checked on a schedule.
   function scheduled(name) { return name === 'consolidating' || name === 'mastered'; }
 
-  // obs: { flagged, suspect, localN, localWords, day (the session's local
-  // day, FT.days.number), waits (drawn for the waiting list) }
+  // obs: { flagged (on all its typing), suspect (suspected worse on its
+  // recent typing; see endSession), localN, localWords, day (the session's
+  // local day, FT.days.number), waits (drawn for the waiting list) }
+  // A flagged context enters training; once in training, its recent typing
+  // moves it (user decision, 8 Dec): a weak one starts improving when its
+  // recent typing is not suspect, even while all its typing still flags it,
+  // and only a deficit that is flagged and also suspected in its recent
+  // typing sends a later stage back to weak.
   function next(stage, obs, cfg) {
     var c = Object.assign({}, STAGE_CFG, cfg && cfg.stages);
     var name = stage ? stage.name : null;
     if (name === 'waiting') return obs.day < stage.joins ? stage : next({ name: 'weak' }, obs, cfg);
     if (!stage && obs.flagged && obs.waits) return { name: 'waiting', joins: obs.day + FT.effect.WAITING_DAYS };
-    if (obs.flagged) {
-      if (name === 'weak') return stage;
+    if (!stage) return obs.flagged ? { name: 'weak' } : null;
+    if (obs.flagged && obs.suspect && name !== 'weak') {
       var out = { name: 'weak' };
-      if (scheduled(name) || (stage && stage.regressed)) out.regressed = true;
+      if (scheduled(name) || stage.regressed) out.regressed = true;
       return out;
     }
-    if (!stage) return null;
     var reviewed = obs.localN >= c.reviewN && obs.localWords >= c.reviewWords;
     if (name === 'weak') {
       if (obs.suspect) return stage;
@@ -93,9 +98,21 @@
     return seen;
   }
 
+  // Suspected worse than the parent (design choice): a probability over
+  // SUSPECT_P of more errors, or of more time, by at least half the excess
+  // that flags a context. judged: a judgement (FT.judgement) of all the
+  // context's typing, or of its recent typing.
+  var SUSPECT_P = 0.8;
+  function suspectedWorse(judged, cfg) {
+    return (judged.pWorse > SUSPECT_P && judged.errorRate - judged.parentErrorRate >= cfg.minErrAbs / 2) ||
+      (judged.pSlower > SUSPECT_P && judged.latRel >= 1 + (cfg.minLatRel - 1) / 2);
+  }
+
   // Updates the stages after a training session, using the overall
-  // judgement (evaluation, FT.judgement) plus this session's own
-  // observations of each context. meta: { session, day, drawable (the
+  // judgement (evaluation, FT.judgement), the judgement of each context's
+  // recent typing (evaluation.recent; all its typing while it has too
+  // little recent typing) and this session's own observations of each
+  // context. meta: { session, day, drawable (the
   // session may put newly confirmed contexts on the waiting list), waits
   // (key -> whether the waiting list draws that context, FT.effect.waits) }.
   // Returns the changes.
@@ -107,9 +124,7 @@
       var seen = observedIn(c, meta.session);
       if (!c.stage && !(j.weak || j.hesitant)) return;
       var usable = !j.insufficient && !j.redundant;
-      var suspect = usable && (
-        (j.pWorse > 0.8 && j.errorRate - j.parentErrorRate >= cfg.minErrAbs / 2) ||
-        (j.pSlower > 0.8 && j.latRel >= 1 + (cfg.minLatRel - 1) / 2));
+      var suspect = usable && suspectedWorse(evaluation.recent(k) || j, cfg);
       var nx = next(c.stage, { flagged: j.weak || j.hesitant, suspect: suspect,
         localN: seen.count, localWords: seen.distinctWords, day: meta.day,
         waits: !!meta.drawable && !c.stage && meta.waits(k) }, cfg);
