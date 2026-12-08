@@ -48,7 +48,7 @@
         return '<button type="button" id="seqtab-' + tab[0] + '" data-tab="' + tab[0] + '" aria-pressed="' + (seqTab === tab[0]) + '"' + U.action(chooseTab) + '>' + esc(tab[1]) + '</button>';
       }).join('') + '</div>' +
       '<p class="muted num">' + keys.length + ' sequences observed; ' + counts.insufficient + ' do not have enough observations yet.</p>' +
-      '<div class="row"><label for="seqfind">Find a sequence ' + U.shortcut({ key: '/', label: 'Find a sequence', act: findSequence }) + '</label><input type="text" id="seqfind" autocomplete="off" spellcheck="false" value="' + esc(seqFind) + '"></div>' +
+      '<div class="row"><label for="seqfind">Find a sequence ' + U.shortcut({ key: '/', label: 'Find a sequence', act: findSequence }) + '</label><input type="text" id="seqfind" class="find" autocomplete="off" spellcheck="false" value="' + esc(seqFind) + '"></div>' +
       '<div id="seqrows" class="stack"></div></details>';
     var movements = movementTable(evaluation);
     if (movements) html += '<details id="moves" class="stack"' + (moveOpen ? ' open' : '') + '><summary>By movement type</summary>' + movements + '</details>';

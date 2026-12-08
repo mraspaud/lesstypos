@@ -1,7 +1,7 @@
 // Insights: the focus list and a sequence's evidence, errors and the
 // keyboard heatmap, progress charts and the exercise log; by keyboard and mouse.
 import assert from 'node:assert/strict';
-import { step, freshPage, closePage, shots, nav, reload, saveSettings, seedExercises, practise, THORNIUM, isOpen, activeId } from './harness.mjs';
+import { step, freshPage, closePage, shots, nav, reload, saveSettings, seedExercises, practise, THORNIUM, isOpen, activeId, PHONE, DESKTOP } from './harness.mjs';
 
 const SEEDED = 7;
 // The rows of a list that are not folded away, and where the focus is among them.
@@ -580,6 +580,17 @@ async function sequenceTable() {
     await page.keyboard.press('?');
     assert.match(await page.locator('#keyhelp').textContent(), /\/Find a sequence/);
     await page.keyboard.press('Escape');
+  });
+
+  await step('phone width: the find field and the sorting headings are at least 44 px tall', async () => {
+    await page.setViewportSize(PHONE);
+    try {
+      await nav(page, 'insights/focus');
+      await openAllSequences(page);
+      const small = await page.locator('#seqfind, #allseq .sorthead').evaluateAll((els) =>
+        els.filter((el) => el.getBoundingClientRect().height < 44).map((el) => el.id || el.textContent));
+      assert.deepEqual(small, []);
+    } finally { await page.setViewportSize(DESKTOP); }
   });
 
   await closePage(page);
