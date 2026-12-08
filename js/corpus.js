@@ -32,8 +32,8 @@
       return null;
     }
     // Whether some words carry a context, as the generator's carrier words
-    // (FT.generator) do: words holding it, or across a word boundary, a word
-    // ending as it starts and a word starting as it ends.
+    // (FT.generator) do: a word that holds it, or for a context across a word
+    // boundary, a word for each of its halves (split).
     function hasCarriers(key) {
       return (split(key) || [key]).every(function (part) { return containing(part).length > 0; });
     }

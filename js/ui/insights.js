@@ -52,21 +52,20 @@
     if (movesBox) movesBox.addEventListener('toggle', function (e) { moveOpen = e.target.open; });
     if (seqSel && isSequence(all, seqSel)) showWhy(seqSel);
   }
-  // The sequences of the chosen group, in its own order: the order of
-  // training for the focus list, the most seen first otherwise.
+  // The sequences of the chosen group; the focus list in the order of
+  // training (the other groups are sorted by a column, currentSort).
   function groupRows(all, ctxs, targets) {
     var trainedAt = {};
     targets.forEach(function (target, i) { trainedAt[target.key] = i; });
     var trainingOrder = function (k) { return k in trainedAt ? trainedAt[k] : targets.length; };
-    return Object.keys(all).filter(function (k) {
+    var rows = Object.keys(all).filter(function (k) {
       var c = all[k], st = ctxs[k].stage && ctxs[k].stage.name;
       if (seqTab === 'focus') return st === 'weak' || st === 'improving' || c.weak || c.hesitant || c.state === 'emerging';
       if (seqTab === 'kept') return st === 'consolidating' || st === 'mastered';
       return c.state !== 'insufficient' && c.state !== 'redundant';
-    }).sort(function (a, b) {
-      if (seqTab === 'focus') return trainingOrder(a) - trainingOrder(b) || all[b].latRel - all[a].latRel;
-      return all[b].n - all[a].n;
     });
+    if (seqTab !== 'focus') return rows;
+    return rows.sort(function (a, b) { return trainingOrder(a) - trainingOrder(b) || all[b].latRel - all[a].latRel; });
   }
   // The group's tabs choose the rows while nothing is sought: a find searches
   // every sequence typed.
@@ -182,17 +181,16 @@
   // A sequence that the list keys reach and that opens it.
   function rowButton(k) { return '<button type="button" class="rowbtn" data-row>' + seq(k) + '</button>'; }
   // In the find field, ↓ moves to the first result and Enter opens the
-  // sequence typed in full, else the first result.
+  // sequence typed in full, else the first result: the first either way (exactFirst).
   function onFindKey(e) {
-    var results = Array.prototype.slice.call(document.querySelectorAll('#seqrows [data-key]'));
-    if (!results.length || e.ctrlKey || e.metaKey || e.altKey) return;
+    var first = document.querySelector('#seqrows [data-key]');
+    if (!first || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      document.querySelector('#seqrows [data-row]').focus();
+      first.querySelector('[data-row]').focus();
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      var exact = R.findText(seqFind);
-      selectSequence(results.filter(function (el) { return el.dataset.key === exact; })[0] || results[0]);
+      selectSequence(first);
     }
   }
   // The find field, in the fold opened, its text selected to type anew.
