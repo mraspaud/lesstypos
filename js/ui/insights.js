@@ -6,8 +6,9 @@
   var esc = FT.fmt.esc, seq = FT.fmt.seq, pct = FT.fmt.pct, fix = FT.fmt.fix, H = FT.html;
 
   // ---------- sequences ----------
-  var seqTab = 'focus', seqSel = null, allOpen = false, moveOpen = false;
-  var FOCUS_TOP = 8;
+  var seqTab = 'focus', seqSel = null, allOpen = false, moveOpen = false, seqFind = '';
+  var seqTable = null;   // the sequences of the chosen group and their statistics, as last drawn
+  var FOCUS_TOP = 8, TABLE_ROWS = 200;
   function viewSequences() { U.screen('insights/focus', { render: renderSequences }); }
   function renderSequences() {
     var t = app.trainer, evaluation = t.evaluate(), all = evaluation.all, ctxs = t.model.state().contexts;
@@ -27,7 +28,6 @@
       if (seqTab === 'focus') return trainingOrder(a) - trainingOrder(b) || all[b].latRel - all[a].latRel;
       return all[b].n - all[a].n;
     });
-    var shown = rows.slice(0, 200);
     var top = targets.slice(0, FOCUS_TOP);
     var html = '<section class="stack">' + U.sectionHead('insights') +
       (top.length
@@ -47,12 +47,31 @@
       [['focus', 'Focus list'], ['kept', 'Consolidating and mastered'], ['all', 'All with enough evidence']].map(function (tab) {
         return '<button type="button" id="seqtab-' + tab[0] + '" data-tab="' + tab[0] + '" aria-pressed="' + (seqTab === tab[0]) + '"' + U.action(chooseTab) + '>' + esc(tab[1]) + '</button>';
       }).join('') + '</div>' +
-      '<p class="muted num">' + keys.length + ' sequences observed; ' + counts.insufficient + ' do not have enough observations yet.</p>';
+      '<p class="muted num">' + keys.length + ' sequences observed; ' + counts.insufficient + ' do not have enough observations yet.</p>' +
+      '<div class="row"><label for="seqfind">Find a sequence</label><input type="text" id="seqfind" autocomplete="off" spellcheck="false" value="' + esc(seqFind) + '"></div>' +
+      '<div id="seqrows" class="stack"></div></details>';
+    var movements = movementTable(evaluation);
+    if (movements) html += '<details id="moves" class="stack"' + (moveOpen ? ' open' : '') + '><summary>By movement type</summary>' + movements + '</details>';
+    U.paint(html);
+    seqTable = { all: all, ctxs: ctxs, rows: rows };
+    fillSequenceRows();
+    document.getElementById('seqfind').addEventListener('input', function (e) { seqFind = e.target.value; fillSequenceRows(); });
+    document.getElementById('allseq').addEventListener('toggle', function (e) { allOpen = e.target.open; });
+    var movesBox = document.getElementById('moves');
+    if (movesBox) movesBox.addEventListener('toggle', function (e) { moveOpen = e.target.open; });
+    if (seqSel && all[seqSel]) showWhy(seqSel);
+  }
+  // The rows of the chosen group that contain what was typed in the find field.
+  function fillSequenceRows() {
+    var all = seqTable.all, ctxs = seqTable.ctxs;
+    var shown = seqTable.rows.filter(function (k) { return H.findMatches(k, seqFind); }).slice(0, TABLE_ROWS);
+    var html;
     if (!shown.length) {
-      html += '<p class="panel">' + (seqTab === 'focus' ? 'Nothing needs extra practice yet. Sequences appear here once the evidence shows they cost errors or time.' : 'No sequences in this group yet.') + '</p>';
+      html = '<p class="panel">' + (seqFind ? 'No sequence in this group contains ' + seq(seqFind) + '.'
+        : seqTab === 'focus' ? 'Nothing needs extra practice yet. Sequences appear here once the evidence shows they cost errors or time.' : 'No sequences in this group yet.') + '</p>';
     } else {
       var head = ['Sequence', 'Status', 'Seen', 'Errors', 'Time vs shorter'].concat(app.layout ? ['Movement'] : [], ['Examples']);
-      html += H.table(head, shown.map(function (k) {
+      html = H.table(head, shown.map(function (k) {
         var c = all[k], st = ctxs[k].stage;
         return H.row([H.cell('<button type="button" class="rowbtn" data-row>' + seq(k) + '</button>'),
           H.cell((st ? FT.fmt.stagePill(st.name) : FT.fmt.statePill(c.state)) + (st && st.regressed ? ' <span class="muted">returned</span>' : '')),
@@ -63,14 +82,7 @@
           ' class="clickable' + (seqSel === k ? ' selected' : '') + '" data-key="' + esc(k) + '"' + U.action(selectSequence));
       }));
     }
-    html += '</details>';
-    var movements = movementTable(evaluation);
-    if (movements) html += '<details id="moves" class="stack"' + (moveOpen ? ' open' : '') + '><summary>By movement type</summary>' + movements + '</details>';
-    U.paint(html);
-    document.getElementById('allseq').addEventListener('toggle', function (e) { allOpen = e.target.open; });
-    var movesBox = document.getElementById('moves');
-    if (movesBox) movesBox.addEventListener('toggle', function (e) { moveOpen = e.target.open; });
-    if (seqSel && all[seqSel]) showWhy(seqSel);
+    U.fill(document.getElementById('seqrows'), html);
   }
   // A click on a sequence (in the focus list, the table or the movements) explains it.
   function selectSequence(el) { seqSel = el.dataset.key; showWhy(seqSel, true); markSel(); }

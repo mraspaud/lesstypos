@@ -289,6 +289,7 @@ export default async function insights() {
   await longLog();
   await effectMeasure();
   await improvingHeadline();
+  await sequenceTable();
 }
 
 // "Am I improving?" at the top of Progress: relaxed practice on 6 days, no
@@ -469,6 +470,35 @@ async function longLog() {
     await nav(page, 'insights/progress');
     await page.getByRole('heading', { name: 'Recent exercises' }).waitFor();
     assert.equal(await rows(page), 8);
+  });
+
+  await closePage(page);
+}
+
+// The sequences of the All sequences table, in their order.
+const tableKeys = (page) => page.locator('#allseq tr[data-key]').evaluateAll((trs) => trs.map((tr) => tr.dataset.key));
+// The sequence with enough evidence seen least often: past the 200 the table shows once there are more.
+const rarestJudged = (page) => page.evaluate(() => {
+  const all = window.FT.ui.app.trainer.evaluate().all;
+  const judged = Object.keys(all).filter((k) => all[k].state !== 'insufficient' && all[k].state !== 'redundant');
+  return { count: judged.length, key: judged.sort((a, b) => all[b].n - all[a].n).pop() };
+});
+
+// Finding and sorting in the All sequences table, with more sequences than it shows.
+async function sequenceTable() {
+  const page = await freshPage();
+  await seedExercises(page, { count: 16, words: 150 });
+
+  await step('Find a sequence keeps the rows that contain it, also one past the 200 shown', async () => {
+    await nav(page, 'insights/focus');
+    await openAllSequences(page);
+    const rarest = await rarestJudged(page);
+    assert.ok(rarest.count > 200, 'judged: ' + rarest.count);
+    assert.ok(!(await tableKeys(page)).includes(rarest.key));
+    await page.locator('#seqfind').fill(rarest.key);
+    const found = await tableKeys(page);
+    assert.ok(found.includes(rarest.key), found.join('|'));
+    assert.ok(found.every((k) => k.includes(rarest.key)), found.join('|'));
   });
 
   await closePage(page);
