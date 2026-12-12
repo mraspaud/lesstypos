@@ -108,6 +108,12 @@ test('a chapter the import made up is no chapter of the book, and is left as it 
   assert.deepEqual(plain(FT.books.fromText('IT WAS THE best of times.').chapters[0].words.slice(0, 3)), ['IT', 'WAS', 'THE']);
 });
 
+test('a chapter without paragraph breaks ends its run with the chapter, though later chapters have breaks', () => {
+  const text = stored([['One', ['THE PERIOD']], ['Two', ['IT WAS the best', 'and more']]]);
+  text.breaks = text.breaks.filter((b) => b >= 2);   // chapter one's paragraph end was not kept
+  assert.equal(cased(text), 'The period It was the best and more');
+});
+
 test('a chapter without a run of capitals is left as it is', () => {
   assert.equal(casedChapter('It was the best of times, said NASA.'), null);
 });
