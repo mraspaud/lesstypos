@@ -322,6 +322,43 @@ test('a reading place saved after a skip is repaired once at start-up', async ()
   assert.equal((await s.getText('b')).pos, 45);
 });
 
+// Functionality: texts stored before chapter openings were cased are cased
+// once at start-up; only the letters' case changes, and exercises stay as typed.
+const capitalsText = (id = 'caps') => ({ id, title: 'Caps', words: 'IT WAS THE best of times. NASA said so. CHRISTMAS WON’T be'.split(' '),
+  breaks: [5, 8], chapters: [{ title: 'One', start: 0 }, { title: 'Two', start: 9 }], pos: 4, addedAt: 1 });
+const CASED = 'It was the best of times. NASA said so. Christmas won’t be';
+const proseTyped = { id: 'p1', type: 'prose', startedAt: 5, text: { id: 'caps', from: 0, to: 2 },
+  words: ['IT', 'WAS'].map((w) => ({ target: w, stream: [{ k: 'c', ch: w, t: 1 }] })) };
+
+test('the chapter openings of stored texts are cased once at start-up; places, paragraphs and exercises stay', async () => {
+  const adapter = FT.store.memoryAdapter(), s = FT.store.create({ adapter });
+  await s.saveText(capitalsText());
+  await s.saveSession(proseTyped);
+  const typedBefore = plain(await s.getSession('p1'));
+  assert.equal(await s.caseChapterOpenings(), 1);
+  const t = await s.getText('caps');
+  assert.equal(t.words.join(' '), CASED);
+  assert.deepEqual(plain([t.breaks, t.chapters, t.pos]), plain([capitalsText().breaks, capitalsText().chapters, 4]));
+  assert.deepEqual(plain(await s.getSession('p1')), typedBefore);
+  assert.equal(await adapter.get('openingsCased'), true);
+  await s.saveText(capitalsText('later'));
+  assert.equal(await s.caseChapterOpenings(), 0);
+  assert.equal((await s.getText('later')).words[0], 'IT');
+});
+
+test('an import cases the chapter openings of the backup’s texts, replacing or merging', async () => {
+  const old = mk();
+  await old.saveText(capitalsText());
+  const dump = JSON.parse(JSON.stringify(await old.exportAll()));
+  for (const mode of ['replace', 'merge']) {
+    const adapter = FT.store.memoryAdapter(), s = FT.store.create({ adapter });
+    await s.caseChapterOpenings();   // done here once already
+    await s.importAll(dump, { mode });
+    assert.equal((await s.getText('caps')).words.join(' '), CASED, mode);
+    assert.equal(await adapter.get('openingsCased'), true, mode);
+  }
+});
+
 test('tags typed after a sitting are written to its exercises', async () => {
   const s = mk();
   await s.saveSession(typedSession('a', 1));

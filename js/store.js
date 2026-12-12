@@ -159,6 +159,24 @@
         });
       });
     }
+    // Once: the chapter openings of texts stored before they were cased
+    // (FT.books.casedOpenings). Only the letters' case changes, so places and
+    // paragraphs stay; exercises stay as typed. Returns how many texts changed.
+    function caseChapterOpenings() {
+      return db.get('openingsCased').then(function (done) {
+        if (done) return 0;
+        return listTexts().then(function (texts) {
+          return Promise.all(texts.map(function (t) {
+            var words = FT.books.casedOpenings(t);
+            if (!words) return 0;
+            t.words = words;
+            return saveText(t).then(function () { return 1; });
+          }));
+        }).then(function (n) {
+          return db.set('openingsCased', true).then(function () { return n.reduce(function (a, b) { return a + b; }, 0); });
+        });
+      });
+    }
     // Tags typed after a sitting, written to its exercises (an empty list removes them).
     function tagSessions(ids, tags) {
       return Promise.all(ids.map(function (id) {
@@ -251,9 +269,9 @@
       if (!draft) return null;
       return db.get('draft').then(function (mine) { return mine ? null : db.set('draft', draft); });
     }
-    // The backup may come from before places were repaired.
+    // The backup may come from before places were repaired or openings cased.
     function repairAfterImport() {
-      return db.del('placesRepaired').then(repairReadingPlaces);
+      return Promise.all([db.del('placesRepaired'), db.del('openingsCased')]).then(repairReadingPlaces).then(caseChapterOpenings);
     }
     function reset(what) {
       return db.keys().then(function (keys) {
@@ -272,7 +290,7 @@
 
     return { load: load, saveSettings: saveSettings, saveProfile: saveProfile, saveSession: saveSession,
       listSessions: listSessions, saveVocabularyEvent: saveVocabularyEvent, listVocabularyEvents: listVocabularyEvents, exportAll: exportAll, saveDraft: saveDraft, getDraft: getDraft, clearDraft: clearDraft, getSession: getSession, compactSessions: compactSessions, sizes: sizes,
-      saveText: saveText, getText: getText, repairReadingPlaces: repairReadingPlaces, tagSessions: tagSessions, deleteText: deleteText, listTexts: listTexts, importAll: importAll, reset: reset, kind: db.kind };
+      saveText: saveText, getText: getText, repairReadingPlaces: repairReadingPlaces, caseChapterOpenings: caseChapterOpenings, tagSessions: tagSessions, deleteText: deleteText, listTexts: listTexts, importAll: importAll, reset: reset, kind: db.kind };
   }
 
   FT.store = { create: create, memoryAdapter: memoryAdapter, idbAdapter: idbAdapter, FORMAT: FORMAT, migrations: MIGRATIONS };
