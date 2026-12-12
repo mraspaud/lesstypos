@@ -100,6 +100,17 @@ test('in a text stored without paragraphs, the run ends with its chapter', () =>
   assert.equal(cased(text), 'The period It was the best');
 });
 
+test('a word the book prints in capitals elsewhere keeps them in the run; the openings themselves do not count', () => {
+  const text = stored([['One', ['NASA’S CHIEF SPOKE today.', 'Later NASA said more.']], ['Two', ['IT WAS THE end.']], ['Three', ['THE END came.']]]);
+  assert.equal(cased(text), 'NASA’s chief spoke today. Later NASA said more. It was the end. The end came.');
+});
+
+test('capitals count as the book’s own only amid words that are not: front matter and shouting do not', () => {
+  const text = stored([['Copyright', ['All rights reserved.', 'PRINTED IN THE UNITED STATES OF AMERICA']],
+    ['One', ['He cried STOP IN THE NAME OF THE law, and OF course NASA came.']], ['Two', ['IN THE 1940S, NASA said']]]);
+  assert.equal(cased(text).split(' ').slice(-5).join(' '), 'In the 1940s, NASA said');
+});
+
 test('a chapter the import made up is no chapter of the book, and is left as it is', () => {
   const text = stored([['Pasted', ['IT WAS THE best of times']], ['Two', ['IT WAS late']]]);
   text.chapters[0].synthetic = true;
@@ -127,6 +138,13 @@ test('a plain-text book is imported with its chapter openings in sentence case a
     ['CHAPTER I', 'It was the best of times, said NASA. THE END came.'],
     ['CHAPTER II', 'Christmas won’t be Christmas.'],
   ]);
+});
+
+test('an imported book keeps in the opening run the capitals it prints elsewhere, but not those of its openings or paragraph flourishes', () => {
+  const book = FT.books.fromText('CHAPTER I\n\nNASA ANNOUNCED a launch.\n\nIT was late, and NASA said more.\n\n' +
+    'CHAPTER II\n\nIT WAS THE end.\n\nCHAPTER III\n\nTHE END came.');
+  assert.deepEqual(chapterTexts(book).map(([, words]) => words), [
+    'NASA announced a launch. It was late, and NASA said more.', 'It was the end.', 'The end came.']);
 });
 
 test('an EPUB chapter whose number is a paragraph of its own, unlike its title, is cased after it', async () => {

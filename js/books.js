@@ -23,13 +23,6 @@
   // typed in normal case, unless the book uses that word in capitals
   // elsewhere too (NASA).
   var OPENING_CAPS = /^(\s*[“‘"']?)(\p{Lu})(\p{Lu}+)(?=[\s,;:’'”"]+\p{Ll})/u;
-  function capitalsInside(paragraphs) {
-    var seen = {};
-    paragraphs.forEach(function (p) {
-      (p.replace(OPENING_CAPS, '').match(/\b\p{Lu}{2,}\b/gu) || []).forEach(function (w) { seen[w] = true; });
-    });
-    return seen;
-  }
   function softenOpening(paragraph, keep) {
     return paragraph.replace(OPENING_CAPS, function (m, lead, first, rest) { return keep[first + rest] ? m : lead + first + rest.toLowerCase(); });
   }
@@ -57,12 +50,18 @@
     if (from.synthetic) chapter.synthetic = true;
     return chapter;
   }
+  var NOTHING_KEPT = Object.freeze(Object.create(null));
+  // An imported chapter as a part (see partsOf).
+  function chapterPart(chapter, w) {
+    return { words: w.words, breaks: w.breaks, title: chapter.title, start: 0, end: w.words.length, madeUp: !!chapter.synthetic };
+  }
   function book(title, author, chapters) {
     var split = chapters.map(function (c) { return { title: c.title, synthetic: c.synthetic, paragraphs: c.text.split(/\n\s*\n/) }; });
-    var keep = capitalsInside([].concat.apply([], split.map(function (c) { return c.paragraphs; })));
+    // with every paragraph's flourish softened, as those are no capitals the book prints
+    var keep = capitalsKept(split.map(function (c) { return chapterPart(c, wordsOf(c.paragraphs, NOTHING_KEPT)); }));
     chapters = split.map(function (c) {
       var w = wordsOf(c.paragraphs, keep);
-      if (!c.synthetic) caseOpening(w.words, w.breaks, { title: c.title, start: 0 }, w.words.length);
+      caseOpening(chapterPart(c, w), keep);
       return withMark({ title: c.title, words: w.words, breaks: w.breaks }, c);
     }).filter(function (c) { return c.words.length && !NOT_PROSE.test(c.title.trim()); });
     var start = chapters.findIndex(function (c) { return c.words.length >= BODY_MIN_WORDS; });
@@ -316,13 +315,18 @@
   // a sentence, unless it is one of these abbreviations.
   var ABBREVIATION = /^\P{L}*(mr|mrs|ms|dr|st|mt|jr|sr)\.\P{L}*$/iu;
   function endsSentence(word) { return /[.!?][”’"')\]]*$/u.test(word) && !ABBREVIATION.test(word); }
-  function sentenceCase(run) {
+  // A word in lowercase, but for the pronoun I and the capitals the book
+  // prints elsewhere (keep).
+  function lowercase(word, keep) {
+    return word.replace(/\p{L}+/gu, function (letters) { return keep[letters] ? letters : letters.toLowerCase(); }).replace(PRONOUN_I, '$1I');
+  }
+  function sentenceCase(run, keep) {
     var sentenceStart = true;
     return run.map(function (w) {
-      var lower = w.toLowerCase().replace(PRONOUN_I, '$1I');
-      if (hasLetters(w)) { if (sentenceStart) lower = capitalFirst(lower); sentenceStart = false; }
+      var cased = lowercase(w, keep);
+      if (hasLetters(w)) { if (sentenceStart) cased = capitalFirst(cased); sentenceStart = false; }
       if (endsSentence(w)) sentenceStart = true;
-      return lower;
+      return cased;
     });
   }
   // A paragraph that labels the chapter rather than opening it: a number
@@ -336,35 +340,74 @@
     var last = breaks.find(function (b) { return b >= from; });
     return last == null ? chapterEnd : Math.min(last + 1, chapterEnd);
   }
+  // A chapter as both the import and the store see it: the words it lies in
+  // (its own or its text's), the indices of those that end paragraphs, its
+  // bounds [start, end), its title, and whether the import made that up.
+  function partsOf(text, words) {
+    var chapters = text.chapters || [];
+    return chapters.map(function (c, i) {
+      return { words: words, breaks: text.breaks || [], title: c.title, start: c.start,
+        end: i + 1 < chapters.length ? chapters[i + 1].start : words.length, madeUp: madeUp(c, i) };
+    });
+  }
   // Where a chapter's opening run of capitals lies, as [from, to): in its
   // first paragraph, after the title if the text opens with it and after any
-  // label paragraphs. Words without letters, such as a year, neither start nor end it.
-  function openingRun(words, breaks, chapter, chapterEnd) {
-    var title = titleWords(chapter.title), from = chapter.start + (opensWith(words, chapter.start, title) ? title.length : 0);
-    var end = paragraphEndAt(breaks, from, chapterEnd);
-    while (end < chapterEnd && isLabel(words.slice(from, end))) { from = end; end = paragraphEndAt(breaks, from, chapterEnd); }
+  // label paragraphs. Words without letters, such as a year, neither start nor
+  // end it. A chapter the import made up has none.
+  function openingRun(part) {
+    if (part.madeUp) return [part.start, part.start];
+    var words = part.words, title = titleWords(part.title), from = part.start + (opensWith(words, part.start, title) ? title.length : 0);
+    var end = paragraphEndAt(part.breaks, from, part.end);
+    while (end < part.end && isLabel(words.slice(from, end))) { from = end; end = paragraphEndAt(part.breaks, from, part.end); }
     while (from < end && !hasLetters(words[from])) from++;
     var to = from;
     while (to < end && (inCapitals(words[to]) || !hasLetters(words[to]))) to++;
     return [from, to];
   }
+  // A part's paragraphs, as [from, end) each.
+  function paragraphsOf(part) {
+    var out = [];
+    for (var from = part.start, end; from < part.end; from = end) { end = paragraphEndAt(part.breaks, from, part.end); out.push([from, end]); }
+    return out;
+  }
+  // Design choice: a word is printed in capitals in its own right (NASA) only
+  // amid words that are not, so headings, front matter and shouting in
+  // capitals ("PRINTED IN THE UNITED STATES") do not count.
+  function amidLowercase(words, i, from, end) {
+    var before = i - 1, after = i + 1;
+    while (before >= from && !hasLetters(words[before])) before--;
+    while (after < end && !hasLetters(words[after])) after++;
+    var neighbours = [before >= from && words[before], after < end && words[after]].filter(Boolean);
+    return neighbours.length > 0 && !neighbours.some(inCapitals);
+  }
+  // The words of two letters or more that the book prints in capitals in its
+  // own right, outside its chapters' titles, labels and opening runs, as a set.
+  function capitalsKept(parts) {
+    var keep = Object.create(null);
+    parts.forEach(function (part) {
+      var typographyEnd = openingRun(part)[1];
+      paragraphsOf(part).forEach(function (p) {
+        for (var i = Math.max(p[0], typographyEnd); i < p[1]; i++) {
+          if (!inCapitals(part.words[i]) || !amidLowercase(part.words, i, p[0], p[1])) continue;
+          (part.words[i].match(/\p{L}{2,}/gu) || []).filter(inCapitals).forEach(function (letters) { keep[letters] = true; });
+        }
+      });
+    });
+    return keep;
+  }
   // Puts a chapter's opening run in sentence case, in place; whether any word changed.
-  function caseOpening(words, breaks, chapter, chapterEnd) {
-    var run = openingRun(words, breaks, chapter, chapterEnd), from = run[0], changed = false;
-    sentenceCase(words.slice(from, run[1])).forEach(function (w, k) {
-      if (w !== words[from + k]) { words[from + k] = w; changed = true; }
+  function caseOpening(part, keep) {
+    var run = openingRun(part), from = run[0], changed = false;
+    sentenceCase(part.words.slice(from, run[1]), keep).forEach(function (w, k) {
+      if (w !== part.words[from + k]) { part.words[from + k] = w; changed = true; }
     });
     return changed;
   }
   // The text's words with each chapter's opening run of capitals in sentence
   // case, but for chapters the import made up; null when none opens in capitals.
   function casedOpenings(text) {
-    var words = text.words.slice(), chapters = text.chapters || [], changed = false;
-    chapters.forEach(function (c, i) {
-      if (madeUp(c, i)) return;
-      var chapterEnd = i + 1 < chapters.length ? chapters[i + 1].start : words.length;
-      if (caseOpening(words, text.breaks || [], c, chapterEnd)) changed = true;
-    });
+    var words = text.words.slice(), parts = partsOf(text, words), keep = capitalsKept(parts), changed = false;
+    parts.forEach(function (part) { if (caseOpening(part, keep)) changed = true; });
     return changed ? words : null;
   }
   function chapterAt(text, pos) {
