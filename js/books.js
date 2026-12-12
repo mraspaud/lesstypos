@@ -20,8 +20,8 @@
   }
   // Design choice: a paragraph opening with a word in capitals followed by a
   // lowercase word is a typographic flourish ("IT was the middle of winter"),
-  // typed in normal case, unless the book uses that word in capitals
-  // elsewhere too (NASA).
+  // typed in normal case, unless the book prints that word in capitals
+  // elsewhere too (NASA; capitalsKept).
   var OPENING_CAPS = /^(\s*[“‘"']?)(\p{Lu})(\p{Lu}+)(?=[\s,;:’'”"]+\p{Ll})/u;
   function softenOpening(paragraph, keep) {
     return paragraph.replace(OPENING_CAPS, function (m, lead, first, rest) { return keep[first + rest] ? m : lead + first + rest.toLowerCase(); });
@@ -50,18 +50,13 @@
     if (from.synthetic) chapter.synthetic = true;
     return chapter;
   }
-  var NOTHING_KEPT = Object.freeze(Object.create(null));
-  // An imported chapter as a part (see partsOf).
-  function chapterPart(chapter, w) {
-    return { words: w.words, breaks: w.breaks, title: chapter.title, start: 0, end: w.words.length, madeUp: !!chapter.synthetic };
-  }
   function book(title, author, chapters) {
     var split = chapters.map(function (c) { return { title: c.title, synthetic: c.synthetic, paragraphs: c.text.split(/\n\s*\n/) }; });
-    // with every paragraph's flourish softened, as those are no capitals the book prints
-    var keep = capitalsKept(split.map(function (c) { return chapterPart(c, wordsOf(c.paragraphs, NOTHING_KEPT)); }));
+    // counted with every paragraph's flourish softened: those are typography too
+    var keep = capitalsKept(split.map(function (c) { return importedPart(c, wordsOf(c.paragraphs, NOTHING_KEPT)); }));
     chapters = split.map(function (c) {
       var w = wordsOf(c.paragraphs, keep);
-      caseOpening(chapterPart(c, w), keep);
+      caseOpening(importedPart(c, w), keep);
       return withMark({ title: c.title, words: w.words, breaks: w.breaks }, c);
     }).filter(function (c) { return c.words.length && !NOT_PROSE.test(c.title.trim()); });
     var start = chapters.findIndex(function (c) { return c.words.length >= BODY_MIN_WORDS; });
@@ -342,9 +337,10 @@
     var last = breaks.find(function (b) { return b >= from; });
     return last == null ? chapterEnd : Math.min(last + 1, chapterEnd);
   }
-  // A chapter as both the import and the store see it: the words it lies in
-  // (its own or its text's), the indices of those that end paragraphs, its
-  // bounds [start, end), its title, and whether the import made that up.
+  // A stored text's chapters, or an imported chapter, as parts: the words a
+  // chapter lies in (its text's or its own), the indices of those that end
+  // paragraphs, its bounds [start, end), its title, and whether the import
+  // made that up.
   function partsOf(text, words) {
     var chapters = text.chapters || [];
     return chapters.map(function (c, i) {
@@ -352,6 +348,10 @@
         end: i + 1 < chapters.length ? chapters[i + 1].start : words.length, madeUp: madeUp(c, i) };
     });
   }
+  function importedPart(chapter, w) {
+    return { words: w.words, breaks: w.breaks, title: chapter.title, start: 0, end: w.words.length, madeUp: !!chapter.synthetic };
+  }
+  var NOTHING_KEPT = Object.freeze(Object.create(null));
   // Where a chapter's opening run of capitals lies, as [from, to): in its
   // first paragraph, after the title if the text opens with it and after any
   // label paragraphs. Words without letters, such as a year, neither start nor
@@ -382,6 +382,8 @@
     var neighbours = [before >= from && words[before], after < end && words[after]].filter(Boolean);
     return neighbours.length > 0 && !neighbours.some(inCapitals);
   }
+  // A word's runs of two letters or more in capitals: NASA in NASA’S.
+  function capitalsOf(word) { return (word.match(/\p{L}{2,}/gu) || []).filter(inCapitals); }
   // The words of two letters or more that the book prints in capitals in its
   // own right, outside its chapters' titles, labels and opening runs, as a set.
   function capitalsKept(parts) {
@@ -390,8 +392,7 @@
       var typographyEnd = openingRun(part)[1];
       paragraphsOf(part).forEach(function (p) {
         for (var i = Math.max(p[0], typographyEnd); i < p[1]; i++) {
-          if (!inCapitals(part.words[i]) || !amidLowercase(part.words, i, p[0], p[1])) continue;
-          (part.words[i].match(/\p{L}{2,}/gu) || []).filter(inCapitals).forEach(function (letters) { keep[letters] = true; });
+          if (inCapitals(part.words[i]) && amidLowercase(part.words, i, p[0], p[1])) capitalsOf(part.words[i]).forEach(function (letters) { keep[letters] = true; });
         }
       });
     });

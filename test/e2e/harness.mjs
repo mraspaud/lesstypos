@@ -271,6 +271,17 @@ export async function removeTexts(page) {
     window.FT.ui.app.settings.currentText = null;
   });
 }
+// Clears the record that stored chapter openings were cased, so the next start-up cases them.
+export const forgetOpeningsCased = (page) => page.evaluate(() => new Promise((resolve, reject) => {
+  const open = indexedDB.open('lesstypos');
+  open.onerror = () => reject(open.error);
+  open.onsuccess = () => {
+    const tx = open.result.transaction('kv', 'readwrite');
+    tx.objectStore('kv').delete('openingsCased');
+    tx.oncomplete = () => { open.result.close(); resolve(); };
+    tx.onerror = () => reject(tx.error);
+  };
+}));
 // A layout with multi-letter keys (th, qu), as typed in Settings: Keyboard.
 export const THORNIUM = 'z b w h g " : . / j x @\n( s c n t k , a e i m )\n[ f p l d v = u o y th ]\nqu r space \'\n' +
   '0 0 1 2 3 3 6 6 7 8 9 9\n0 0 1 2 3 3 6 6 7 8 9 9\n0 0 1 2 3 3 6 6 7 8 9 9\n4 4 5 5';

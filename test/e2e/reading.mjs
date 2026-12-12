@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { step, freshPage, closePage, root, nav, startExercise, typeWords, finishWithEffort, rateEffort, seedExercises, seedText,
-  storedText, removeTexts, discard, current, openMore, openFold, opensWithKeyboard, navDrawn, untilResolved, readingOffered, reload } from './harness.mjs';
+  storedText, removeTexts, discard, current, openMore, openFold, opensWithKeyboard, navDrawn, untilResolved, readingOffered, reload, forgetOpeningsCased } from './harness.mjs';
 
 const rowOf = (page, title) => page.locator('tr', { hasText: title });
 // The first word of the text on view, after any chapter title.
@@ -304,15 +304,3 @@ export default async function reading() {
     await closePage(fresh);
   });
 }
-
-// Clears the record that stored chapter openings were cased, so the next start-up cases them.
-const forgetOpeningsCased = (page) => page.evaluate(() => new Promise((resolve, reject) => {
-  const open = indexedDB.open('lesstypos');
-  open.onerror = () => reject(open.error);
-  open.onsuccess = () => {
-    const tx = open.result.transaction('kv', 'readwrite');
-    tx.objectStore('kv').delete('openingsCased');
-    tx.oncomplete = () => { open.result.close(); resolve(); };
-    tx.onerror = () => reject(tx.error);
-  };
-}));
