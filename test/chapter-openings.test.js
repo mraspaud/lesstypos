@@ -104,3 +104,11 @@ test('an EPUB is imported with its chapter openings in sentence case, after a ti
     ['CHAPTER II', 'CHAPTER II Christmas won’t be Christmas.'],
   ]);
 });
+
+// Functionality: words typed before an opening was cased still follow the book.
+test('words typed before the opening was cased still follow the book, for the place reached', () => {
+  const text = stored([['One', ['It was the best of times, it was the worst of times']]]);
+  const typed = 'IT WAS THE best of'.split(' ').map((target) => ({ target }));
+  assert.equal(FT.books.placeAfter(text, 0, typed), 5);
+  assert.equal(FT.books.placeAfterSkip(text, 0, typed), 5);
+});

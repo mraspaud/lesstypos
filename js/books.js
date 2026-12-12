@@ -345,6 +345,8 @@
   var MATCH_RUN = 3;   // design choice: words that must match in a row to resume after a skip
   // The typed words that are the text's own: not a chapter's title.
   function textWords(typed) { return typed.filter(function (w) { return !FT.session.isTitle(w); }); }
+  // Whatever its case: words typed before a chapter's opening was cased follow it still.
+  function sameWord(typed, book) { return typed === book || (typed != null && book != null && typed.toLowerCase() === book.toLowerCase()); }
   // The place typed words reach from `from`, counting the text's own words.
   function placeReached(from, typed) { return from + textWords(typed).length; }
   // The chapter the next word belongs to, after words typed from `from`: a
@@ -353,7 +355,7 @@
   // The place after typed words that follow the book from `from`; null if they don't.
   function placeAfter(text, from, typed) {
     var words = textWords(typed);
-    for (var i = 0; i < words.length; i++) if (words[i].target !== text.words[from + i]) return null;
+    for (var i = 0; i < words.length; i++) if (!sameWord(words[i].target, text.words[from + i])) return null;
     return from + words.length;
   }
   // The same, allowing forward skips (prose skipped part of the book until
@@ -361,7 +363,7 @@
   function placeAfterSkip(text, from, typed) {
     var words = textWords(typed), at = from;
     for (var k = 0; k < words.length; k++) {
-      if (words[k].target !== text.words[at]) at = resumeAt(text, at, words, k);
+      if (!sameWord(words[k].target, text.words[at])) at = resumeAt(text, at, words, k);
       if (at < 0) return null;
       at++;
     }
@@ -371,7 +373,7 @@
     var run = Math.min(MATCH_RUN, words.length - k);
     for (var j = after + 1; j + run <= text.words.length; j++) {
       var same = true;
-      for (var r = 0; r < run && same; r++) same = words[k + r].target === text.words[j + r];
+      for (var r = 0; r < run && same; r++) same = sameWord(words[k + r].target, text.words[j + r]);
       if (same) return j;
     }
     return -1;
