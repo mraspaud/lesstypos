@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { step, freshPage, closePage, root, nav, startExercise, typeWords, finishWithEffort, rateEffort, seedExercises, seedText,
-  storedText, removeTexts, discard, current, openMore, openFold, opensWithKeyboard, navDrawn, untilResolved, readingOffered } from './harness.mjs';
+  storedText, removeTexts, discard, current, openMore, openFold, opensWithKeyboard, navDrawn, untilResolved, readingOffered, reload } from './harness.mjs';
 
 const rowOf = (page, title) => page.locator('tr', { hasText: title });
 // The first word of the text on view, after any chapter title.
@@ -288,4 +288,31 @@ export default async function reading() {
   });
 
   await closePage(page);
+
+  await step('a stored book whose chapter opens in capitals is typed in sentence case after a start-up', async () => {
+    const fresh = await freshPage();
+    const chapterOne = 'IT WAS THE best of times.'.split(' ').concat(numbered(14, 'a')), chapterTwo = 'CHRISTMAS WON’T be Christmas, said NASA.'.split(' ').concat(numbered(14, 'b'));
+    await seedText(fresh, { id: 'caps', title: 'Caps', words: chapterOne.concat(chapterTwo), pos: 20, breaks: [19],
+      chapters: [{ title: 'One', start: 0 }, { title: 'Two', start: 20 }] });
+    await forgetOpeningsCased(fresh);   // as stored before openings were cased
+    await reload(fresh);
+    await startExercise(fresh, 'prose', { text: await storedText(fresh, 'caps'), free: true });
+    const shown = (await fresh.locator('.w:not(.title)').allTextContents()).map((w) => w.replace('¶', ''));
+    assert.deepEqual(shown.slice(0, 7), ['Christmas', 'won’t', 'be', 'Christmas,', 'said', 'NASA.', 'b0']);
+    assert.equal((await storedText(fresh, 'caps')).words.slice(0, 4).join(' '), 'It was the best');
+    await discard(fresh);
+    await closePage(fresh);
+  });
 }
+
+// Clears the record that stored chapter openings were cased, so the next start-up cases them.
+const forgetOpeningsCased = (page) => page.evaluate(() => new Promise((resolve, reject) => {
+  const open = indexedDB.open('lesstypos');
+  open.onerror = () => reject(open.error);
+  open.onsuccess = () => {
+    const tx = open.result.transaction('kv', 'readwrite');
+    tx.objectStore('kv').delete('openingsCased');
+    tx.oncomplete = () => { open.result.close(); resolve(); };
+    tx.onerror = () => reject(tx.error);
+  };
+}));

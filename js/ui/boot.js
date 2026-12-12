@@ -20,9 +20,11 @@
     }).catch(function () { adapter = FT.store.memoryAdapter(); app.storageOk = false; })
       .then(function () {
         app.store = FT.store.create({ adapter: adapter });
-        // sessions stored before compaction are re-saved compactly (once)
+        // one-off upgrades of what was stored before: sessions saved compactly,
+        // reading places repaired, chapter openings cased
         return app.store.compactSessions().catch(function () {})
-          .then(function () { return app.store.repairReadingPlaces().catch(function () {}); }).then(app.store.load);
+          .then(function () { return app.store.repairReadingPlaces().catch(function () {}); })
+          .then(function () { return app.store.caseChapterOpenings().catch(function () {}); }).then(app.store.load);
       });
   }
   function loadTrainer(stored) {
