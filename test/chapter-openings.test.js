@@ -52,6 +52,20 @@ test('a run of a single one-letter word is unchanged', () => {
   assert.equal(casedChapter('“I said'), null);
 });
 
+test('the run ends at a word with lowercase letters', () => {
+  assert.equal(casedChapter('THE McDONALD FARM was'), 'The McDONALD FARM was');
+});
+
+test('the run ends with its paragraph, and every chapter’s opening is cased', () => {
+  const text = stored([['One', ['THE PERIOD', 'IT WAS the best']], ['Two', ['CHRISTMAS WON’T be Christmas']]]);
+  assert.equal(cased(text), 'The period IT WAS the best Christmas won’t be Christmas');
+});
+
+test('in a text stored without paragraphs, the run ends with its chapter', () => {
+  const text = { ...stored([['One', ['THE PERIOD']], ['Two', ['IT WAS the best']]]), breaks: undefined };
+  assert.equal(cased(text), 'The period It was the best');
+});
+
 test('a chapter without a run of capitals is left as it is', () => {
   assert.equal(casedChapter('It was the best of times, said NASA.'), null);
 });

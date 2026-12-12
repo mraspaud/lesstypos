@@ -315,9 +315,11 @@
   // case; null when no chapter opens in capitals.
   function casedOpenings(text) {
     var words = text.words.slice(), breaks = text.breaks || [], changed = false;
-    (text.chapters || []).forEach(function (c) {
+    var chapters = text.chapters || [];
+    chapters.forEach(function (c, i) {
+      var chapterEnd = i + 1 < chapters.length ? chapters[i + 1].start : words.length;
       var paragraphEnd = breaks.find(function (b) { return b >= c.start; });
-      var end = paragraphEnd == null ? words.length : paragraphEnd + 1, to = c.start;
+      var end = paragraphEnd == null ? chapterEnd : Math.min(paragraphEnd + 1, chapterEnd), to = c.start;
       while (to < end && inCapitals(words[to])) to++;
       if (to === c.start) return;
       var run = sentenceCase(words.slice(c.start, to));
