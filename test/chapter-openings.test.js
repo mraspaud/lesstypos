@@ -62,6 +62,12 @@ test('the run ends with its paragraph, and every chapter’s opening is cased', 
   assert.equal(cased(text), 'The period IT WAS the best Christmas won’t be Christmas');
 });
 
+test('a sentence that ends inside the run lets the next begin with a capital, but not after a title like Mr.', () => {
+  assert.equal(casedChapter('STOP. WHO GOES THERE? said he'), 'Stop. Who goes there? said he');
+  assert.equal(casedChapter('“HALT!” CRIED THE guard'), '“Halt!” Cried the guard');
+  assert.equal(casedChapter('MR. AND MRS. DURSLEY, DR. WHO AND ST. JOHN were'), 'Mr. and mrs. dursley, dr. who and st. john were');
+});
+
 test('a letter after a digit in its word is not capitalised', () => {
   assert.equal(casedChapter('4TH OF JULY was hot'), '4th of july was hot');
   assert.equal(casedChapter('1940S WERE good'), '1940s were good');

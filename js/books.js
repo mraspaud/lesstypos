@@ -312,10 +312,17 @@
   var PRONOUN_I = /^(\P{L}*)i(?=(['’](m|ll|d|ve))?\P{L}*$)/u;
   // The word's first letter in capitals, unless a digit comes before it ("4th").
   function capitalFirst(word) { return word.replace(/^([^\p{L}\p{N}]*)(\p{L})/u, function (m, lead, c) { return lead + c.toUpperCase(); }); }
+  // Design choice: a word ending in . ! or ?, before any closing quotes, ends
+  // a sentence, unless it is one of these abbreviations.
+  var ABBREVIATION = /^\P{L}*(mr|mrs|ms|dr|st|mt|jr|sr)\.\P{L}*$/iu;
+  function endsSentence(word) { return /[.!?][”’"')\]]*$/u.test(word) && !ABBREVIATION.test(word); }
   function sentenceCase(run) {
-    return run.map(function (w, i) {
+    var sentenceStart = true;
+    return run.map(function (w) {
       var lower = w.toLowerCase().replace(PRONOUN_I, '$1I');
-      return i === 0 ? capitalFirst(lower) : lower;
+      if (hasLetters(w)) { if (sentenceStart) lower = capitalFirst(lower); sentenceStart = false; }
+      if (endsSentence(w)) sentenceStart = true;
+      return lower;
     });
   }
   // Where a chapter's opening run of capitals lies, as [from, to): in its
