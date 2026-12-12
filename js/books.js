@@ -302,7 +302,8 @@
   // Design choice (user decision, 12 Dec): a chapter whose first words are
   // printed in capitals or small caps ("IT WAS THE best of times") is typed in
   // sentence case, as that is typography, not text.
-  function inCapitals(word) { return /\p{L}/u.test(word) && !/\p{Ll}/u.test(word); }
+  function hasLetters(word) { return /\p{L}/u.test(word); }
+  function inCapitals(word) { return hasLetters(word) && !/\p{Ll}/u.test(word); }
   // "i", "i’m", "i'll", "i’d", "i've" within their punctuation
   var PRONOUN_I = /^(\P{L}*)i(?=(['’](m|ll|d|ve))?\P{L}*$)/u;
   function sentenceCase(run) {
@@ -319,11 +320,13 @@
     chapters.forEach(function (c, i) {
       var chapterEnd = i + 1 < chapters.length ? chapters[i + 1].start : words.length;
       var paragraphEnd = breaks.find(function (b) { return b >= c.start; });
-      var end = paragraphEnd == null ? chapterEnd : Math.min(paragraphEnd + 1, chapterEnd), to = c.start;
-      while (to < end && inCapitals(words[to])) to++;
-      if (to === c.start) return;
-      var run = sentenceCase(words.slice(c.start, to));
-      run.forEach(function (w, k) { if (w !== words[c.start + k]) { words[c.start + k] = w; changed = true; } });
+      var end = paragraphEnd == null ? chapterEnd : Math.min(paragraphEnd + 1, chapterEnd), from = c.start;
+      while (from < end && !hasLetters(words[from])) from++;
+      var to = from;
+      while (to < end && (inCapitals(words[to]) || !hasLetters(words[to]))) to++;
+      if (to === from) return;
+      var run = sentenceCase(words.slice(from, to));
+      run.forEach(function (w, k) { if (w !== words[from + k]) { words[from + k] = w; changed = true; } });
     });
     return changed ? words : null;
   }

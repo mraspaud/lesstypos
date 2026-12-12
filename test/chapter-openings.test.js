@@ -61,6 +61,12 @@ test('the run ends with its paragraph, and every chapter’s opening is cased', 
   assert.equal(cased(text), 'The period IT WAS the best Christmas won’t be Christmas');
 });
 
+test('words without letters neither start nor end the run', () => {
+  assert.equal(casedChapter('IN 1898, A psychologist'), 'In 1898, a psychologist');
+  assert.equal(casedChapter('1898. — THE YEAR began'), '1898. — The year began');
+  assert.equal(casedChapter('IN 1965, a man'), 'In 1965, a man');
+});
+
 test('in a text stored without paragraphs, the run ends with its chapter', () => {
   const text = { ...stored([['One', ['THE PERIOD']], ['Two', ['IT WAS the best']]]), breaks: undefined };
   assert.equal(cased(text), 'The period It was the best');
