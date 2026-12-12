@@ -95,6 +95,14 @@ test('in a text stored without paragraphs, the run ends with its chapter', () =>
   assert.equal(cased(text), 'The period It was the best');
 });
 
+test('a chapter the import made up is no chapter of the book, and is left as it is', () => {
+  const text = stored([['Pasted', ['IT WAS THE best of times']], ['Two', ['IT WAS late']]]);
+  text.chapters[0].synthetic = true;
+  assert.equal(cased(text), 'IT WAS THE best of times It was late');
+  assert.equal(cased(stored([['Opening', ['IT WAS THE best']], ['Two', ['and then']]])), null);   // stored before made-up titles were marked
+  assert.deepEqual(plain(FT.books.fromText('IT WAS THE best of times.').chapters[0].words.slice(0, 3)), ['IT', 'WAS', 'THE']);
+});
+
 test('a chapter without a run of capitals is left as it is', () => {
   assert.equal(casedChapter('It was the best of times, said NASA.'), null);
 });

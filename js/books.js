@@ -62,7 +62,7 @@
     var keep = capitalsInside([].concat.apply([], split.map(function (c) { return c.paragraphs; })));
     chapters = split.map(function (c) {
       var w = wordsOf(c.paragraphs, keep);
-      caseOpening(w.words, w.breaks, { title: c.title, start: 0 }, w.words.length);
+      if (!c.synthetic) caseOpening(w.words, w.breaks, { title: c.title, start: 0 }, w.words.length);
       return withMark({ title: c.title, words: w.words, breaks: w.breaks }, c);
     }).filter(function (c) { return c.words.length && !NOT_PROSE.test(c.title.trim()); });
     var start = chapters.findIndex(function (c) { return c.words.length >= BODY_MIN_WORDS; });
@@ -346,10 +346,11 @@
     return changed;
   }
   // The text's words with each chapter's opening run of capitals in sentence
-  // case; null when no chapter opens in capitals.
+  // case, but for chapters the import made up; null when none opens in capitals.
   function casedOpenings(text) {
     var words = text.words.slice(), chapters = text.chapters || [], changed = false;
     chapters.forEach(function (c, i) {
+      if (madeUp(c, i)) return;
       var chapterEnd = i + 1 < chapters.length ? chapters[i + 1].start : words.length;
       if (caseOpening(words, text.breaks || [], c, chapterEnd)) changed = true;
     });
