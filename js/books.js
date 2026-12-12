@@ -325,13 +325,24 @@
       return lower;
     });
   }
+  // A paragraph that labels the chapter rather than opening it: a number
+  // ("CHAPTER IV.") or no letters at all ("* * *").
+  function isLabel(words) {
+    var line = words.join(' ');
+    return !hasLetters(line) || (line.length <= HEADING_LINE_MAX && NUMBERED_HEADING.test(line));
+  }
+  // The end (exclusive) of the paragraph that holds word `from`.
+  function paragraphEndAt(breaks, from, chapterEnd) {
+    var last = breaks.find(function (b) { return b >= from; });
+    return last == null ? chapterEnd : Math.min(last + 1, chapterEnd);
+  }
   // Where a chapter's opening run of capitals lies, as [from, to): in its
-  // first paragraph, after the title if the text opens with it. Words without
-  // letters, such as a year, neither start nor end it.
+  // first paragraph, after the title if the text opens with it and after any
+  // label paragraphs. Words without letters, such as a year, neither start nor end it.
   function openingRun(words, breaks, chapter, chapterEnd) {
     var title = titleWords(chapter.title), from = chapter.start + (opensWith(words, chapter.start, title) ? title.length : 0);
-    var paragraphEnd = breaks.find(function (b) { return b >= from; });
-    var end = paragraphEnd == null ? chapterEnd : Math.min(paragraphEnd + 1, chapterEnd);
+    var end = paragraphEndAt(breaks, from, chapterEnd);
+    while (end < chapterEnd && isLabel(words.slice(from, end))) { from = end; end = paragraphEndAt(breaks, from, chapterEnd); }
     while (from < end && !hasLetters(words[from])) from++;
     var to = from;
     while (to < end && (inCapitals(words[to]) || !hasLetters(words[to]))) to++;

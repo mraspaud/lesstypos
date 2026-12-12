@@ -90,6 +90,11 @@ test('words of a script without capitals are not a run of capitals', () => {
   assert.equal(casedChapter('IT WAS שלום AND then'), 'It was שלום AND then');
 });
 
+test('label paragraphs before the opening, a chapter number or no letters at all, stay as written', () => {
+  assert.equal(casedChapter('1', 'IT WAS THE best'), '1 It was the best');
+  assert.equal(casedChapter('* * *', 'CHAPTER IV.', 'IT WAS THE best'), '* * * CHAPTER IV. It was the best');
+});
+
 test('in a text stored without paragraphs, the run ends with its chapter', () => {
   const text = { ...stored([['One', ['THE PERIOD']], ['Two', ['IT WAS the best']]]), breaks: undefined };
   assert.equal(cased(text), 'The period It was the best');
@@ -116,6 +121,14 @@ test('a plain-text book is imported with its chapter openings in sentence case a
     ['CHAPTER I', 'It was the best of times, said NASA. THE END came.'],
     ['CHAPTER II', 'Christmas won’t be Christmas.'],
   ]);
+});
+
+test('an EPUB chapter whose number is a paragraph of its own, unlike its title, is cased after it', async () => {
+  const book = await FT.books.fromEpub(buildEpub({
+    chapters: [{ href: 'four.xhtml', body: '<p class="cn">CHAPTER IV.</p><p>IT WAS THE best of times.</p>' }],
+    nav: '<li><a href="four.xhtml">Chapter 4: Times</a></li>',
+  }));
+  assert.deepEqual(chapterTexts(book), [['Chapter 4: Times', 'CHAPTER IV. It was the best of times.']]);
 });
 
 test('an EPUB is imported with its chapter openings in sentence case, after a title its text opens with', async () => {
