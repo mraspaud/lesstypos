@@ -62,6 +62,12 @@ test('the run ends with its paragraph, and every chapter’s opening is cased', 
   assert.equal(cased(text), 'The period IT WAS the best Christmas won’t be Christmas');
 });
 
+test('a letter after a digit in its word is not capitalised', () => {
+  assert.equal(casedChapter('4TH OF JULY was hot'), '4th of july was hot');
+  assert.equal(casedChapter('1940S WERE good'), '1940s were good');
+  assert.equal(casedChapter('“’TWAS THE night'), '“’Twas the night');
+});
+
 test('words without letters neither start nor end the run', () => {
   assert.equal(casedChapter('IN 1898, A psychologist'), 'In 1898, a psychologist');
   assert.equal(casedChapter('1898. — THE YEAR began'), '1898. — The year began');

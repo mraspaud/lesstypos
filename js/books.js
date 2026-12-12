@@ -310,7 +310,8 @@
   function inCapitals(word) { return /\p{Lu}/u.test(word) && !/\p{Ll}/u.test(word); }
   // "i", "i’m", "i'll", "i’d", "i've" within their punctuation
   var PRONOUN_I = /^(\P{L}*)i(?=(['’](m|ll|d|ve))?\P{L}*$)/u;
-  function capitalFirst(word) { return word.replace(/\p{L}/u, function (c) { return c.toUpperCase(); }); }
+  // The word's first letter in capitals, unless a digit comes before it ("4th").
+  function capitalFirst(word) { return word.replace(/^([^\p{L}\p{N}]*)(\p{L})/u, function (m, lead, c) { return lead + c.toUpperCase(); }); }
   function sentenceCase(run) {
     return run.map(function (w, i) {
       var lower = w.toLowerCase().replace(PRONOUN_I, '$1I');
