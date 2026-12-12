@@ -359,6 +359,17 @@ test('an import cases the chapter openings of the backup’s texts, replacing or
   }
 });
 
+test('an import of a backup whose texts were cased after their exercises were typed leaves the places where they are', async () => {
+  const old = mk(), text = capitalsText();
+  text.words = CASED.split(' ').concat('and he shouted IT WAS the end'.split(' '));   // cased, and shouted later in capitals
+  text.pos = 2;
+  await old.saveText(text);
+  await old.saveSession(proseTyped);   // typed IT WAS before the opening was cased
+  const s = mk();
+  await s.importAll(JSON.parse(JSON.stringify(await old.exportAll())));
+  assert.equal((await s.getText('caps')).pos, 2);
+});
+
 test('tags typed after a sitting are written to its exercises', async () => {
   const s = mk();
   await s.saveSession(typedSession('a', 1));

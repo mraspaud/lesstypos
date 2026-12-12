@@ -167,10 +167,23 @@ test('an EPUB is imported with its chapter openings in sentence case, after a ti
   ]);
 });
 
-// Functionality: words typed before an opening was cased still follow the book.
+// Functionality: words typed in capitals before an opening was cased still
+// follow the book; any other difference of case is a different word.
+const typedAs = (line) => line.split(' ').map((target) => ({ target }));
+
 test('words typed before the opening was cased still follow the book, for the place reached', () => {
   const text = stored([['One', ['It was the best of times, it was the worst of times']]]);
-  const typed = 'IT WAS THE best of'.split(' ').map((target) => ({ target }));
-  assert.equal(FT.books.placeAfter(text, 0, typed), 5);
-  assert.equal(FT.books.placeAfterSkip(text, 0, typed), 5);
+  assert.equal(FT.books.placeAfter(text, 0, typedAs('IT WAS THE best of')), 5);
+  assert.equal(FT.books.placeAfterSkip(text, 0, typedAs('IT WAS THE best of')), 5);
+});
+
+test('after a skip, prose resumes at an opening typed in capitals before it was cased', () => {
+  const text = stored([['One', ['a b c d e f']], ['Two', ['It was the best of times']]]);
+  assert.equal(FT.books.placeAfterSkip(text, 0, typedAs('a b IT WAS THE best')), 10);
+});
+
+test('a word typed in another case than capitals is another word', () => {
+  const text = { words: 'a b c it was the d e It was the f g h'.split(' '), chapters: [{ title: 'x', start: 0 }], pos: 5 };
+  assert.equal(FT.books.placeAfter(text, 3, typedAs('It was')), null);
+  assert.equal(FT.books.placeAfterSkip(text, 0, typedAs('a b It was the')), 11);
 });

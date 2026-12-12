@@ -420,8 +420,9 @@
   var MATCH_RUN = 3;   // design choice: words that must match in a row to resume after a skip
   // The typed words that are the text's own: not a chapter's title.
   function textWords(typed) { return typed.filter(function (w) { return !FT.session.isTitle(w); }); }
-  // Whatever its case: words typed before a chapter's opening was cased follow it still.
-  function sameWord(typed, book) { return typed === book || (typed != null && book != null && typed.toLowerCase() === book.toLowerCase()); }
+  // A word typed as printed, or typed in capitals before a chapter's opening
+  // was cased (casedOpenings).
+  function sameWord(typed, book) { return typed === book || (typed != null && book != null && inCapitals(typed) && book.toUpperCase() === typed); }
   // The place typed words reach from `from`, counting the text's own words.
   function placeReached(from, typed) { return from + textWords(typed).length; }
   // The chapter the next word belongs to, after words typed from `from`: a
