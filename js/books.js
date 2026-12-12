@@ -303,8 +303,10 @@
   // ---- chapter openings ----
   // Design choice (user decision, 12 Dec): a chapter whose first words are
   // printed in capitals or small caps ("IT WAS THE best of times") is typed in
-  // sentence case, as that is typography, not text. Known limitation: a name
-  // or acronym in the run is lowercased too ("MR. DURSLEY" becomes "Mr. dursley").
+  // sentence case, as that is typography, not text. Known limitations: a name
+  // or acronym the book never prints in capitals elsewhere is lowercased too
+  // ("MR. DURSLEY" becomes "Mr. dursley"), and a title that is also the first
+  // words is taken for the title ("One" before "ONE DAY I WENT out").
   function hasLetters(word) { return /\p{L}/u.test(word); }
   function inCapitals(word) { return /\p{Lu}/u.test(word) && !/\p{Ll}/u.test(word); }
   // "i", "i’m", "i'll", "i’d", "i've" within their punctuation

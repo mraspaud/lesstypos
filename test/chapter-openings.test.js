@@ -90,6 +90,10 @@ test('words of a script without capitals are not a run of capitals', () => {
   assert.equal(casedChapter('IT WAS שלום AND then'), 'It was שלום AND then');
 });
 
+test('known limitation: a title that is also the opening’s first words is taken for the title', () => {
+  assert.equal(cased(stored([['One', ['ONE DAY I WENT out']]])), 'ONE Day I went out');
+});
+
 test('label paragraphs before the opening, a chapter number or no letters at all, stay as written', () => {
   assert.equal(casedChapter('1', 'IT WAS THE best'), '1 It was the best');
   assert.equal(casedChapter('* * *', 'CHAPTER IV.', 'IT WAS THE best'), '* * * CHAPTER IV. It was the best');
