@@ -73,6 +73,11 @@ test('a chapter that opens with its own title keeps the title as written, and th
   assert.equal(cased(stored([['CHAPTER IV', ['CHAPTER IV IT WAS the best']]])), 'CHAPTER IV It was the best');
 });
 
+test('words of a script without capitals are not a run of capitals', () => {
+  assert.equal(casedChapter('שלום HELLO world'), null);
+  assert.equal(casedChapter('IT WAS שלום AND then'), 'It was שלום AND then');
+});
+
 test('in a text stored without paragraphs, the run ends with its chapter', () => {
   const text = { ...stored([['One', ['THE PERIOD']], ['Two', ['IT WAS the best']]]), breaks: undefined };
   assert.equal(cased(text), 'The period It was the best');

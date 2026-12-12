@@ -307,7 +307,7 @@
   // sentence case, as that is typography, not text. Known limitation: a name
   // or acronym in the run is lowercased too ("MR. DURSLEY" becomes "Mr. dursley").
   function hasLetters(word) { return /\p{L}/u.test(word); }
-  function inCapitals(word) { return hasLetters(word) && !/\p{Ll}/u.test(word); }
+  function inCapitals(word) { return /\p{Lu}/u.test(word) && !/\p{Ll}/u.test(word); }
   // "i", "i’m", "i'll", "i’d", "i've" within their punctuation
   var PRONOUN_I = /^(\P{L}*)i(?=(['’](m|ll|d|ve))?\P{L}*$)/u;
   function capitalFirst(word) { return word.replace(/\p{L}/u, function (c) { return c.toUpperCase(); }); }
