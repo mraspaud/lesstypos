@@ -191,8 +191,8 @@ test('a fraction after a number stays readable', () => {
 });
 
 test('a word in capitals used as such elsewhere keeps its capitals at a paragraph start', () => {
-  const words = plain(FT.books.fromText('NASA announced a launch.\n\nLater NASA said more.').chapters[0].words);
-  assert.equal(words[0], 'NASA');
+  const words = plain(FT.books.fromText('It began.\n\nNASA announced a launch.\n\nLater NASA said more.').chapters[0].words);
+  assert.equal(words[2], 'NASA');
 });
 
 // Functionality: a book comes with the app, so prose works from the start.

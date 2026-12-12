@@ -60,7 +60,11 @@
   function book(title, author, chapters) {
     var split = chapters.map(function (c) { return { title: c.title, synthetic: c.synthetic, paragraphs: c.text.split(/\n\s*\n/) }; });
     var keep = capitalsInside([].concat.apply([], split.map(function (c) { return c.paragraphs; })));
-    chapters = split.map(function (c) { var w = wordsOf(c.paragraphs, keep); return withMark({ title: c.title, words: w.words, breaks: w.breaks }, c); })
+    chapters = split.map(function (c) {
+      var w = wordsOf(c.paragraphs, keep);
+      var words = casedOpenings({ words: w.words, breaks: w.breaks, chapters: [{ title: c.title, start: 0 }] }) || w.words;
+      return withMark({ title: c.title, words: words, breaks: w.breaks }, c);
+    })
       .filter(function (c) { return c.words.length && !NOT_PROSE.test(c.title.trim()); });
     var start = chapters.findIndex(function (c) { return c.words.length >= BODY_MIN_WORDS; });
     return { title: title, author: author, chapters: chapters, start: Math.max(0, start) };

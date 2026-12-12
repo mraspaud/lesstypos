@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
+const { buildEpub } = require('./helpers/zip');
 
 // Functionality: a chapter whose first words are printed in capitals or small
 // caps ("IT WAS THE best of times") is typed in sentence case (user decision,
@@ -79,4 +80,27 @@ test('in a text stored without paragraphs, the run ends with its chapter', () =>
 
 test('a chapter without a run of capitals is left as it is', () => {
   assert.equal(casedChapter('It was the best of times, said NASA.'), null);
+});
+
+// Functionality: books are imported with their chapter openings cased.
+const chapterTexts = (book) => plain(book.chapters.map((c) => [c.title, c.words.join(' ')]));
+
+test('a plain-text book is imported with its chapter openings in sentence case and its titles as written', () => {
+  const book = FT.books.fromText('CHAPTER I\n\nIT WAS THE best of times, said NASA.\n\nTHE END came.\n\nCHAPTER II\n\nCHRISTMAS WON’T be Christmas.');
+  assert.deepEqual(chapterTexts(book), [
+    ['CHAPTER I', 'It was the best of times, said NASA. THE END came.'],
+    ['CHAPTER II', 'Christmas won’t be Christmas.'],
+  ]);
+});
+
+test('an EPUB is imported with its chapter openings in sentence case, after a title its text opens with', async () => {
+  const book = await FT.books.fromEpub(buildEpub({
+    chapters: [{ href: 'one.xhtml', body: '<h2>CHAPTER I</h2><p>IT WAS THE best of times, said NASA.</p><p>THE END came.</p>' },
+      { href: 'two.xhtml', body: '<p class="chapter">CHAPTER II</p><p>CHRISTMAS WON’T be Christmas.</p>' }],
+    nav: '<li><a href="one.xhtml">CHAPTER I</a></li><li><a href="two.xhtml">CHAPTER II</a></li>',
+  }));
+  assert.deepEqual(chapterTexts(book), [
+    ['CHAPTER I', 'It was the best of times, said NASA. THE END came.'],
+    ['CHAPTER II', 'CHAPTER II Christmas won’t be Christmas.'],
+  ]);
 });
