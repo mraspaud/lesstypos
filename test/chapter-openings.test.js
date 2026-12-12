@@ -36,6 +36,22 @@ test('capitals after the opening run stay as written', () => {
     'It was late, said the BBC. Then NASA shouted STOP! to Henry VIII.');
 });
 
+test('the pronoun I and its forms keep their capital in the run', () => {
+  assert.equal(casedChapter('WHEN I WAS BORN, I’M TOLD, I’LL I’D I’VE I\'M it rained'), 'When I was born, I’m told, I’ll I’d I’ve I\'m it rained');
+  assert.equal(casedChapter('I\'M HOME now'), 'I\'m home now');
+  assert.equal(casedChapter('I WAS born'), 'I was born');
+  assert.equal(casedChapter('IF IT IS INDIA, IRIS said'), 'If it is india, iris said');
+});
+
+test('punctuation in the run is kept', () => {
+  assert.equal(casedChapter('“CHRISTMAS, WON’T—IT? be'), '“Christmas, won’t—it? be');
+});
+
+test('a run of a single one-letter word is unchanged', () => {
+  assert.equal(casedChapter('A storm came'), null);
+  assert.equal(casedChapter('“I said'), null);
+});
+
 test('a chapter without a run of capitals is left as it is', () => {
   assert.equal(casedChapter('It was the best of times, said NASA.'), null);
 });

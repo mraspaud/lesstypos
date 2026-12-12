@@ -303,8 +303,13 @@
   // printed in capitals or small caps ("IT WAS THE best of times") is typed in
   // sentence case, as that is typography, not text.
   function inCapitals(word) { return /\p{L}/u.test(word) && !/\p{Ll}/u.test(word); }
+  // "i", "i’m", "i'll", "i’d", "i've" within their punctuation
+  var PRONOUN_I = /^(\P{L}*)i(?=(['’](m|ll|d|ve))?\P{L}*$)/u;
   function sentenceCase(run) {
-    return run.map(function (w, i) { var lower = w.toLowerCase(); return i === 0 ? lower.replace(/\p{L}/u, function (c) { return c.toUpperCase(); }) : lower; });
+    return run.map(function (w, i) {
+      var lower = w.toLowerCase().replace(PRONOUN_I, '$1I');
+      return i === 0 ? lower.replace(/\p{L}/u, function (c) { return c.toUpperCase(); }) : lower;
+    });
   }
   // The text's words with each chapter's opening run of capitals in sentence
   // case; null when no chapter opens in capitals.
