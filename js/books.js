@@ -289,12 +289,12 @@
     if (chapters.length < 2) return out;
     chapters.forEach(function (c, i) {
       var words = madeUp(c, i) ? [] : titleWords(c.title);
-      if (words.length && !opensWith(text, c.start, words)) out[c.start] = words;
+      if (words.length && !opensWith(text.words, c.start, words)) out[c.start] = words;
     });
     return out;
   }
-  function opensWith(text, start, words) {
-    return norm(text.words.slice(start, start + words.length).join(' ')) === norm(words.join(' '));
+  function opensWith(bookWords, start, words) {
+    return norm(bookWords.slice(start, start + words.length).join(' ')) === norm(words.join(' '));
   }
   // Texts stored before made-up titles were marked: their lead is 'Opening'.
   function madeUp(chapter, index) { return !!chapter.synthetic || (index === 0 && chapter.title === MADE_UP_LEAD); }
@@ -319,8 +319,9 @@
     var chapters = text.chapters || [];
     chapters.forEach(function (c, i) {
       var chapterEnd = i + 1 < chapters.length ? chapters[i + 1].start : words.length;
-      var paragraphEnd = breaks.find(function (b) { return b >= c.start; });
-      var end = paragraphEnd == null ? chapterEnd : Math.min(paragraphEnd + 1, chapterEnd), from = c.start;
+      var title = titleWords(c.title), from = c.start + (opensWith(words, c.start, title) ? title.length : 0);
+      var paragraphEnd = breaks.find(function (b) { return b >= from; });
+      var end = paragraphEnd == null ? chapterEnd : Math.min(paragraphEnd + 1, chapterEnd);
       while (from < end && !hasLetters(words[from])) from++;
       var to = from;
       while (to < end && (inCapitals(words[to]) || !hasLetters(words[to]))) to++;

@@ -67,6 +67,11 @@ test('words without letters neither start nor end the run', () => {
   assert.equal(casedChapter('IN 1965, a man'), 'In 1965, a man');
 });
 
+test('a chapter that opens with its own title keeps the title as written, and the run after it is cased', () => {
+  assert.equal(cased(stored([['Chapter II. The Pool', ['CHAPTER II. THE POOL', 'IT WAS the best']]])), 'CHAPTER II. THE POOL It was the best');
+  assert.equal(cased(stored([['CHAPTER IV', ['CHAPTER IV IT WAS the best']]])), 'CHAPTER IV It was the best');
+});
+
 test('in a text stored without paragraphs, the run ends with its chapter', () => {
   const text = { ...stored([['One', ['THE PERIOD']], ['Two', ['IT WAS the best']]]), breaks: undefined };
   assert.equal(cased(text), 'The period It was the best');
