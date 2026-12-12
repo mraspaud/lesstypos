@@ -359,6 +359,22 @@ test('an import cases the chapter openings of the backup’s texts, replacing or
   }
 });
 
+test('a repair that fails after an import does not fail the import, and is tried again at the next start-up', async () => {
+  const old = mk();
+  await old.saveText(capitalsText());
+  const dump = JSON.parse(JSON.stringify(await old.exportAll()));
+  const adapter = FT.store.memoryAdapter(), s = FT.store.create({ adapter });
+  const casedOpenings = FT.books.casedOpenings;
+  FT.books.casedOpenings = () => { throw new Error('repair failed'); };
+  try {
+    await s.importAll(dump);
+  } finally {
+    FT.books.casedOpenings = casedOpenings;
+  }
+  assert.equal(await adapter.get('openingsCased'), undefined);
+  assert.equal(await s.caseChapterOpenings(), 1);
+});
+
 test('an import of a backup whose texts were cased after their exercises were typed leaves the places where they are', async () => {
   const old = mk(), text = capitalsText();
   text.words = CASED.split(' ').concat('and he shouted IT WAS the end'.split(' '));   // cased, and shouted later in capitals

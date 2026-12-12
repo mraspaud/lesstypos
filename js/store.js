@@ -270,8 +270,12 @@
       return db.get('draft').then(function (mine) { return mine ? null : db.set('draft', draft); });
     }
     // The backup may come from before places were repaired or openings cased.
+    // A repair that fails leaves its flag unset, so the next start-up tries again.
     function repairAfterImport() {
-      return Promise.all([db.del('placesRepaired'), db.del('openingsCased')]).then(repairReadingPlaces).then(caseChapterOpenings);
+      var tryAgainLater = function () {};
+      return Promise.all([db.del('placesRepaired'), db.del('openingsCased')])
+        .then(function () { return repairReadingPlaces().catch(tryAgainLater); })
+        .then(function () { return caseChapterOpenings().catch(tryAgainLater); });
     }
     function reset(what) {
       return db.keys().then(function (keys) {
