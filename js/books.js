@@ -298,6 +298,28 @@
   }
   // Texts stored before made-up titles were marked: their lead is 'Opening'.
   function madeUp(chapter, index) { return !!chapter.synthetic || (index === 0 && chapter.title === MADE_UP_LEAD); }
+  // ---- chapter openings ----
+  // Design choice (user decision, 12 Dec): a chapter whose first words are
+  // printed in capitals or small caps ("IT WAS THE best of times") is typed in
+  // sentence case, as that is typography, not text.
+  function inCapitals(word) { return /\p{L}/u.test(word) && !/\p{Ll}/u.test(word); }
+  function sentenceCase(run) {
+    return run.map(function (w, i) { var lower = w.toLowerCase(); return i === 0 ? lower.replace(/\p{L}/u, function (c) { return c.toUpperCase(); }) : lower; });
+  }
+  // The text's words with each chapter's opening run of capitals in sentence
+  // case; null when no chapter opens in capitals.
+  function casedOpenings(text) {
+    var words = text.words.slice(), breaks = text.breaks || [], changed = false;
+    (text.chapters || []).forEach(function (c) {
+      var paragraphEnd = breaks.find(function (b) { return b >= c.start; });
+      var end = paragraphEnd == null ? words.length : paragraphEnd + 1, to = c.start;
+      while (to < end && inCapitals(words[to])) to++;
+      if (to === c.start) return;
+      var run = sentenceCase(words.slice(c.start, to));
+      run.forEach(function (w, k) { if (w !== words[c.start + k]) { words[c.start + k] = w; changed = true; } });
+    });
+    return changed ? words : null;
+  }
   function chapterAt(text, pos) {
     var found = null;
     (text.chapters || []).forEach(function (c) { if (c.start <= pos) found = c; });
@@ -361,7 +383,7 @@
       chapters: b.chapters.map(function (c) { return { title: c.title, words: c.text.split(' '), breaks: c.breaks || [] }; }) };
   }
 
-  FT.books = { fromEpub: fromEpub, fromText: fromText, toText: toText, chapterAt: chapterAt, titleWords: titleWords, typedTitles: typedTitles, readXhtml: readXhtml,
+  FT.books = { fromEpub: fromEpub, fromText: fromText, toText: toText, chapterAt: chapterAt, titleWords: titleWords, typedTitles: typedTitles, casedOpenings: casedOpenings, readXhtml: readXhtml,
     bundled: bundled, bundledText: bundledText, BUNDLED_ID: BUNDLED_ID,
     placeReached: placeReached, chapterReached: chapterReached, placeAfter: placeAfter, placeAfterSkip: placeAfterSkip, repairedPlace: repairedPlace };
 })(globalThis.FT);
