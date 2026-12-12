@@ -62,10 +62,9 @@
     var keep = capitalsInside([].concat.apply([], split.map(function (c) { return c.paragraphs; })));
     chapters = split.map(function (c) {
       var w = wordsOf(c.paragraphs, keep);
-      var words = casedOpenings({ words: w.words, breaks: w.breaks, chapters: [{ title: c.title, start: 0 }] }) || w.words;
-      return withMark({ title: c.title, words: words, breaks: w.breaks }, c);
-    })
-      .filter(function (c) { return c.words.length && !NOT_PROSE.test(c.title.trim()); });
+      caseOpening(w.words, w.breaks, { title: c.title, start: 0 }, w.words.length);
+      return withMark({ title: c.title, words: w.words, breaks: w.breaks }, c);
+    }).filter(function (c) { return c.words.length && !NOT_PROSE.test(c.title.trim()); });
     var start = chapters.findIndex(function (c) { return c.words.length >= BODY_MIN_WORDS; });
     return { title: title, author: author, chapters: chapters, start: Math.max(0, start) };
   }
@@ -305,33 +304,46 @@
   // ---- chapter openings ----
   // Design choice (user decision, 12 Dec): a chapter whose first words are
   // printed in capitals or small caps ("IT WAS THE best of times") is typed in
-  // sentence case, as that is typography, not text.
+  // sentence case, as that is typography, not text. Known limitation: a name
+  // or acronym in the run is lowercased too ("MR. DURSLEY" becomes "Mr. dursley").
   function hasLetters(word) { return /\p{L}/u.test(word); }
   function inCapitals(word) { return hasLetters(word) && !/\p{Ll}/u.test(word); }
   // "i", "i’m", "i'll", "i’d", "i've" within their punctuation
   var PRONOUN_I = /^(\P{L}*)i(?=(['’](m|ll|d|ve))?\P{L}*$)/u;
+  function capitalFirst(word) { return word.replace(/\p{L}/u, function (c) { return c.toUpperCase(); }); }
   function sentenceCase(run) {
     return run.map(function (w, i) {
       var lower = w.toLowerCase().replace(PRONOUN_I, '$1I');
-      return i === 0 ? lower.replace(/\p{L}/u, function (c) { return c.toUpperCase(); }) : lower;
+      return i === 0 ? capitalFirst(lower) : lower;
     });
+  }
+  // Where a chapter's opening run of capitals lies, as [from, to): in its
+  // first paragraph, after the title if the text opens with it. Words without
+  // letters, such as a year, neither start nor end it.
+  function openingRun(words, breaks, chapter, chapterEnd) {
+    var title = titleWords(chapter.title), from = chapter.start + (opensWith(words, chapter.start, title) ? title.length : 0);
+    var paragraphEnd = breaks.find(function (b) { return b >= from; });
+    var end = paragraphEnd == null ? chapterEnd : Math.min(paragraphEnd + 1, chapterEnd);
+    while (from < end && !hasLetters(words[from])) from++;
+    var to = from;
+    while (to < end && (inCapitals(words[to]) || !hasLetters(words[to]))) to++;
+    return [from, to];
+  }
+  // Puts a chapter's opening run in sentence case, in place; whether any word changed.
+  function caseOpening(words, breaks, chapter, chapterEnd) {
+    var run = openingRun(words, breaks, chapter, chapterEnd), from = run[0], changed = false;
+    sentenceCase(words.slice(from, run[1])).forEach(function (w, k) {
+      if (w !== words[from + k]) { words[from + k] = w; changed = true; }
+    });
+    return changed;
   }
   // The text's words with each chapter's opening run of capitals in sentence
   // case; null when no chapter opens in capitals.
   function casedOpenings(text) {
-    var words = text.words.slice(), breaks = text.breaks || [], changed = false;
-    var chapters = text.chapters || [];
+    var words = text.words.slice(), chapters = text.chapters || [], changed = false;
     chapters.forEach(function (c, i) {
       var chapterEnd = i + 1 < chapters.length ? chapters[i + 1].start : words.length;
-      var title = titleWords(c.title), from = c.start + (opensWith(words, c.start, title) ? title.length : 0);
-      var paragraphEnd = breaks.find(function (b) { return b >= from; });
-      var end = paragraphEnd == null ? chapterEnd : Math.min(paragraphEnd + 1, chapterEnd);
-      while (from < end && !hasLetters(words[from])) from++;
-      var to = from;
-      while (to < end && (inCapitals(words[to]) || !hasLetters(words[to]))) to++;
-      if (to === from) return;
-      var run = sentenceCase(words.slice(from, to));
-      run.forEach(function (w, k) { if (w !== words[from + k]) { words[from + k] = w; changed = true; } });
+      if (caseOpening(words, text.breaks || [], c, chapterEnd)) changed = true;
     });
     return changed ? words : null;
   }
