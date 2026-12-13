@@ -57,8 +57,10 @@
     var macros = (opts && opts.macros) || [];
     var stopOnError = !!(opts && opts.stopOnError);
     var words = [];
+    // A word the app closed is a wall: backspace never reopens it or reaches past it.
     function errorWithin(from) {
       for (var i = from; i >= 0 && i > from - reach; i--) {
+        if (closedByApp(words[i])) return false;
         if (!equivalence.sameStr(words[i].typed, targetOf(words[i]))) return true;
       }
       return false;

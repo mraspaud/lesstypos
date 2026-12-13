@@ -128,3 +128,21 @@ test('the last word of a text, closed by the app once typed, still counts', () =
   assert.equal(FT.session.skipped(s.state().words[1], FT.text.equivalence()), false);
   assert.equal(FT.session.skipped(s.state().words[0], FT.text.equivalence()), false);
 });
+
+test('backspace does not reopen a skipped word', () => {
+  const s = FT.session.create(['abcd', 'efgh']);
+  typist(s, { at: 100 }).type('ab');
+  s.skip();
+  assert.equal(s.input({ kind: 'back', t: 1000 }), false);
+  assert.equal(s.state().wordIndex, 1);
+  assert.equal(s.state().words[0].committed, true);
+});
+
+test('backspace does not reach a mistake behind a skipped word', () => {
+  const s = FT.session.create(['abcd', 'efgh', 'ijkl', 'mnop']);
+  typist(s, { at: 100 }).type('abxd ef');
+  s.skip();
+  typist(s, { at: 2000 }).type('ijkl ');
+  assert.equal(s.input({ kind: 'back', t: 3000 }), false);
+  assert.equal(s.state().wordIndex, 3);
+});
