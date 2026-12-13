@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { load } = require('./helpers/load');
+const { load, plain } = require('./helpers/load');
 const { typist } = require('./helpers/typing');
 
 // Functionality: when a speed-burst round's time is up in the middle of a
@@ -91,4 +91,40 @@ test('the word whose space ends a round counts in it once recorded, whatever the
       words, rounds: [{ start: at, end }] });
     assert.equal(summary.rounds[0].words, live, 'typing from ' + at);
   }
+});
+
+// A skipped word is left out of the exercise's statistics: the same burst
+// exercise with and without it says the same.
+const RANDOM_WORDS = ['abcd', 'efgh', 'ijkl'].map((word) => ({ word, source: 'random' }));
+function burstExercise({ skipping }) {
+  const s = FT.session.create(RANDOM_WORDS);
+  typist(s, { at: 100 }).type(skipping ? 'abcd efgh ij' : 'abcd efgh ');
+  if (skipping) s.skip();
+  const tr = FT.trainer.create({ seed: 12 });
+  const { summary } = tr.finish({ type: 'bursts', startedAt: Date.UTC(2026, 0, 1), durationMs: 5000,
+    words: s.state().words.filter((w) => w.committed), rounds: [{ start: 0, end: 5000 }] });
+  return { summary: plain(summary), subs: plain(tr.profile().subs) };
+}
+const withSkip = burstExercise({ skipping: true }), withoutSkip = burstExercise({ skipping: false });
+
+test('a skipped word is left out of the key statistics', () => {
+  assert.deepEqual(withSkip.summary.keyStats, withoutSkip.summary.keyStats);
+});
+test('a skipped word is left out of the timeline', () => {
+  assert.deepEqual(withSkip.summary.timeline, withoutSkip.summary.timeline);
+});
+test('a skipped word is left out of the random sample and the word sources', () => {
+  assert.deepEqual(withSkip.summary.random, withoutSkip.summary.random);
+  assert.deepEqual(withSkip.summary.sources, withoutSkip.summary.sources);
+});
+test('a skipped word is left out of the slip statistics', () => {
+  assert.deepEqual(withSkip.subs, withoutSkip.subs);
+});
+
+test('the last word of a text, closed by the app once typed, still counts', () => {
+  const s = FT.session.create(['abcd', 'efgh']);
+  typist(s, { at: 100 }).type('abcd efgh');
+  s.input({ kind: 'text', data: ' ', t: 900, auto: true });
+  assert.equal(FT.session.skipped(s.state().words[1], FT.text.equivalence()), false);
+  assert.equal(FT.session.skipped(s.state().words[0], FT.text.equivalence()), false);
 });

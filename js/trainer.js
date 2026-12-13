@@ -185,10 +185,13 @@
     // judged: the model's judgement before this exercise, for what is timed
     // against it (the pace and hesitation); left out for a past exercise,
     // whose judgements are in its history entry.
+    // A skipped word (FT.session.skipped) is timed but counts in nothing else.
     function measure(raw, judged) {
       var options = analysisOptions(raw);
-      var words = raw.words, analyses = FT.align.analyzeWords(words, options);
-      var tm = FT.timing.extract(words, analyses), expected = judged && expectedRatio(judged);
+      var allAnalyses = FT.align.analyzeWords(raw.words, options);
+      var tm = FT.timing.extract(raw.words, allAnalyses), expected = judged && expectedRatio(judged);
+      var counted = raw.words.map(function (w, i) { return i; }).filter(function (i) { return !FT.session.skipped(raw.words[i], options.equivalence); });
+      var words = counted.map(function (i) { return raw.words[i]; }), analyses = counted.map(function (i) { return allAnalyses[i]; });
       // Speed bursts: speed over the words finished inside the typing rounds,
       // over the rounds' duration (not the rests, not a partial last round).
       var activeMs = raw.durationMs, scored = analyses;
@@ -200,7 +203,7 @@
       }
       var random = analyses.filter(function (an, i) { var meta = words[i].meta; return meta && meta.source === 'random'; });
       return {
-        late: FT.keyevents.lateKeys(raw.keys, words, options),
+        late: FT.keyevents.lateKeys(raw.keys, raw.words, options),
         options: options, words: words, tm: tm, analyses: analyses, pairs: FT.timing.commonPairStats(tm.records.filter(FT.effect.measuredRecord)), expected: expected,
         pace: expected && FT.fluency.pace(tm.records, expected), pause: FT.timing.pauseTime(tm, raw.durationMs),
         metrics: FT.metrics.summarize(scored, { durationMs: activeMs }),
@@ -243,7 +246,7 @@
         outcome.stageChanges = model.endSession({ session: session, day: raw.day, drawable: FT.effect.drawsFor('sequence', raw.waitingList), waits: sequenceWaits });
       }
       if (feeds(raw.type, 'substitutions')) subs.ingest(m.analyses, {
-        equivalence: m.options.equivalence, exercise: raw.type, session: session, t: raw.startedAt, confirms: slipEvidenceIn(raw),
+        equivalence: m.options.equivalence, exercise: raw.type, session: session, t: raw.startedAt, confirms: slipEvidenceIn(raw, m.words),
       });
       if (feeds(raw.type, 'burstTarget') && raw.rounds) outcome.rounds = bursts.apply(m.words, m.analyses, raw.rounds, history, raw.startedAt);
       if (feeds(raw.type, 'difficulty')) {
@@ -256,9 +259,9 @@
     // Whether a word's slips are evidence for confirming a slip pair: not in
     // an exercise that feeds no slip evidence (speed bursts), nor in a
     // contrast word, chosen to tell a pair apart (user decision).
-    function slipEvidenceIn(raw) {
+    function slipEvidenceIn(raw, words) {
       var exerciseConfirms = feeds(raw.type, 'slipEvidence');
-      return function (i) { var meta = raw.words[i].meta; return exerciseConfirms && !(meta && meta.contrast); };
+      return function (i) { var meta = words[i].meta; return exerciseConfirms && !(meta && meta.contrast); };
     }
     function withOutcome(summary, outcome, frontier) {
       summary.stageChanges = outcome.stageChanges;

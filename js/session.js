@@ -20,6 +20,15 @@
   // or a skip), not by one the typist typed. Also for a recorded word, which
   // keeps only its target, stream and meta.
   function closedByApp(w) { var last = w.stream[w.stream.length - 1]; return !!(last && last.auto); }
+  // What a word's stream leaves typed, without a separator the app added.
+  function typedBy(w) {
+    var out = [];
+    w.stream.forEach(function (e) { if (e.k === 'b') out.pop(); else if (!e.auto) out.push(e.ch); });
+    return out.join('');
+  }
+  // A word the app closed before it was typed out (a skip), unlike the last
+  // word of a text, which it closes once typed.
+  function skipped(w, equivalence) { return closedByApp(w) && !equivalence.sameStr(typedBy(w), w.target); }
   function isOtherSeparator(w, ch) { return isSeparator(ch) && ch !== separatorOf(w); }
   // Whether the separator just typed ends the word (user decisions): it does
   // once the word has all its letters, or all its key presses (a multi-letter
@@ -151,5 +160,5 @@
     };
   }
 
-  FT.session = { create: create, targetOf: targetOf, separatorOf: separatorOf, isTitle: isTitle, separatorStatus: separatorStatus, closedByApp: closedByApp, PARAGRAPH: PARAGRAPH };
+  FT.session = { create: create, targetOf: targetOf, separatorOf: separatorOf, isTitle: isTitle, separatorStatus: separatorStatus, closedByApp: closedByApp, skipped: skipped, PARAGRAPH: PARAGRAPH };
 })(globalThis.FT);
