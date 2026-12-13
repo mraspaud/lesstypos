@@ -16,6 +16,9 @@
     var last = w.stream[w.stream.length - 1];
     return last.auto || last.ch === separatorOf(w) ? 'ok' : 'bad';
   }
+  // Whether a committed word was ended by a separator the app added (the end
+  // of a text, or a skip), not by one the typist typed.
+  function closedByApp(w) { return w.committed && !!w.stream[w.stream.length - 1].auto; }
   function isOtherSeparator(w, ch) { return isSeparator(ch) && ch !== separatorOf(w); }
   // Whether the separator just typed ends the word (user decisions): it does
   // once the word has all its letters, or all its key presses (a multi-letter
@@ -87,6 +90,17 @@
       for (var k = 0; k < listeners.length; k++) listeners[k](w, i);
     }
 
+    // Closes the begun current word as typed, with a separator the app adds at
+    // the time of its last key, so typing goes on with a fresh word.
+    function skip() {
+      var w = current();
+      if (!w || !w.typed.length) return;
+      var sep = separatorOf(w);
+      w.typed += sep;
+      w.stream.push({ k: 'c', ch: sep, t: w.stream[w.stream.length - 1].t, g: ++group, auto: true });
+      commit();
+    }
+
     function input(ev) {
       var w = current();
       if (!w) return;
@@ -131,9 +145,10 @@
       state: function () { return { wordIndex: wordIndex, words: words }; },
       current: current,
       wordStarted: wordStarted,
+      skip: skip,
       atSentenceEnd: atSentenceEnd,
     };
   }
 
-  FT.session = { create: create, targetOf: targetOf, separatorOf: separatorOf, isTitle: isTitle, separatorStatus: separatorStatus, PARAGRAPH: PARAGRAPH };
+  FT.session = { create: create, targetOf: targetOf, separatorOf: separatorOf, isTitle: isTitle, separatorStatus: separatorStatus, closedByApp: closedByApp, PARAGRAPH: PARAGRAPH };
 })(globalThis.FT);

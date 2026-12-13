@@ -26,8 +26,9 @@
   }
 
   function wordEnd(w) { return w.tEnd != null ? w.tEnd : w.stream[w.stream.length - 1].t; }
+  // A word the app closed (a skip) was not finished by the typist.
   function finishedWithin(w, start, end) {
-    if (!w.stream.length) return false;
+    if (!w.stream.length || FT.session.closedByApp(w)) return false;
     var t = wordEnd(w);
     return t >= start && t <= end;
   }

@@ -4,9 +4,11 @@ const assert = require('node:assert/strict');
 const { load } = require('./helpers/load');
 const { typist } = require('./helpers/typing');
 
-// Functionality: when the time of a word exercise or a speed-burst round is up
-// in the middle of a word, that word is finished first, for at most 3 s; with
-// no letter of the current word typed, it ends at once.
+// Functionality: when a speed-burst round's time is up in the middle of a
+// word, that word is finished first, for at most 3 s; with no letter of the
+// current word typed, the round ends at once. A word still unfinished when a
+// round ends is closed as typed, so the next round starts on a fresh word,
+// and it does not count in the round.
 
 const FT = load();
 const { waitsForWord, FINISH_WORD_MS } = FT.exercises;
@@ -34,4 +36,35 @@ test('a word is begun once a letter of it is typed, and no longer once its lette
   assert.equal(s.wordStarted(), false);
   hands.type('d<');
   assert.equal(s.wordStarted(), false);
+});
+
+test('skipping closes the begun word as typed, at its last key, with a separator the app adds', () => {
+  const s = FT.session.create(['cat', 'dog']);
+  typist(s, { at: 1000 }).type('ca');
+  s.skip();
+  const [cat] = s.state().words;
+  assert.equal(s.state().wordIndex, 1);
+  assert.equal(cat.committed, true);
+  assert.equal(cat.typed, 'ca ');
+  assert.equal(cat.tEnd, 1100);
+  assert.equal(cat.stream.at(-1).auto, true);
+  assert.equal(FT.session.closedByApp(cat), true);
+});
+
+test('skipping does nothing before a letter of the word is typed', () => {
+  const s = FT.session.create(['cat', 'dog']);
+  typist(s).type('cat ');
+  s.skip();
+  assert.equal(s.state().wordIndex, 1);
+  assert.equal(s.state().words[1].committed, false);
+  assert.equal(FT.session.closedByApp(s.state().words[0]), false);
+});
+
+test('a skipped word does not count in its burst round', () => {
+  const s = FT.session.create(['abcd', 'efgh', 'ijkl']);
+  typist(s, { at: 100 }).type('abcd efgh ij');
+  s.skip();
+  const words = s.state().words.filter((w) => w.committed);
+  assert.equal(FT.bursts.finishedWithin(words[2], 0, 5000), false);
+  assert.equal(FT.bursts.roundStats(words, FT.align.analyzeWords(words), 0, 5000).words, 2);
 });
