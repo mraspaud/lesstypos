@@ -69,6 +69,22 @@ export default async function bursts() {
     } finally { await realTimings(page); }
   });
 
+  await step('a word left unfinished when a burst round ends is closed, so the next round starts on a fresh word', async () => {
+    try {
+      await testTimings(page, { burstRoundMs: ROUND_MS, burstRestMs: 1000 });
+      await startExercise(page, 'bursts', { minutes: 0.2 });   // two rounds
+      await typeWords(page, 12);
+      await beginNextWord(page);
+      await page.getByText('Round 2 of 2: start typing when ready.').waitFor({ timeout: 8000 });
+      await typeWords(page, 3);
+      await rateEffort(page, 0);
+      const { words, rounds } = await lastSession(page);
+      assert.equal(words[12].stream.at(-1).auto, true, 'closed by the app');
+      assert.ok(words[13].stream[0].t >= rounds[1].start, 'round 2 starts on the next word');
+      assert.deepEqual((await lastEntry(page)).burstRounds.map((r) => r.words), [12, 3]);
+    } finally { await realTimings(page); }
+  });
+
   await step('backspace is ignored during the rest between burst rounds', async () => {
     await testTimings(page, { burstRoundMs: 1500, burstRestMs: 4000 });
     try {

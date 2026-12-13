@@ -68,3 +68,13 @@ test('a skipped word does not count in its burst round', () => {
   assert.equal(FT.bursts.finishedWithin(words[2], 0, 5000), false);
   assert.equal(FT.bursts.roundStats(words, FT.align.analyzeWords(words), 0, 5000).words, 2);
 });
+
+test('a skipped word does not count in its round once the exercise is recorded', () => {
+  const tr = FT.trainer.create({ seed: 12 });
+  const s = FT.session.create(['abcd', 'efgh', 'ijkl']);
+  typist(s, { at: 100 }).type('abcd efgh ij');
+  s.skip();
+  const { summary } = tr.finish({ type: 'bursts', startedAt: Date.UTC(2026, 0, 1), durationMs: 5000,
+    words: s.state().words.filter((w) => w.committed), rounds: [{ start: 0, end: 5000 }] });
+  assert.equal(summary.rounds[0].words, 2);
+});

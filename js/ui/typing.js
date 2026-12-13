@@ -264,7 +264,16 @@
         finish(); return true;
       }
       burst.phase = 'rest'; burst.restEnd = now + burstRestMs();
+      skipUnfinishedWord();
       return false;
+    }
+    // The next round starts on a fresh word: one left unfinished is closed as typed.
+    function skipUnfinishedWord() {
+      if (!session.wordStarted()) return;
+      var i = session.state().wordIndex;
+      session.skip();
+      paintWord(i);
+      placeCaret();
     }
     function roundStats(start, end) {
       var words = session.state().words.filter(function (w) { return w.committed && FT.bursts.finishedWithin(w, start, end); });

@@ -16,9 +16,10 @@
     var last = w.stream[w.stream.length - 1];
     return last.auto || last.ch === separatorOf(w) ? 'ok' : 'bad';
   }
-  // Whether a committed word was ended by a separator the app added (the end
-  // of a text, or a skip), not by one the typist typed.
-  function closedByApp(w) { return w.committed && !!w.stream[w.stream.length - 1].auto; }
+  // Whether a word was ended by a separator the app added (the end of a text,
+  // or a skip), not by one the typist typed. Also for a recorded word, which
+  // keeps only its target, stream and meta.
+  function closedByApp(w) { var last = w.stream[w.stream.length - 1]; return !!(last && last.auto); }
   function isOtherSeparator(w, ch) { return isSeparator(ch) && ch !== separatorOf(w); }
   // Whether the separator just typed ends the word (user decisions): it does
   // once the word has all its letters, or all its key presses (a multi-letter
