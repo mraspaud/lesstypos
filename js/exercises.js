@@ -5,6 +5,10 @@
   var BURST_ROUND_MS = 15000, BURST_REST_MS = 10000, BENCHMARK_TRIALS = 3, BENCHMARK_MINUTES = 1;
   // Benchmark: a fresh, unbiased sample of the most common words.
   var BENCHMARK_RANKS = 5000;
+  // Time up mid-word: the word is finished first, so a word exercise or a
+  // burst round does not end inside a word, but for at most FINISH_WORD_MS
+  // (design choice).
+  var FINISH_WORD_MS = 3000;
   var FAMILIAR_FLOOR = 60, FIRST_BATCH = 400;
   var FAMILIAR_SHARES = { random: 0.2, target: 0, maintenance: 0 };
   var TARGETED_SHARES = { random: 0.2, target: 0.5, maintenance: 0.15 };
@@ -177,7 +181,9 @@
   }
   function feeds(type, learner) { return !!(TYPES[type] && TYPES[type].feeds[learner]); }
   function build(ctx, o) { return TYPES[o.type].build(ctx, o); }
+  // Whether time up msOver ms ago still waits for the current word.
+  function waitsForWord(wordStarted, msOver) { return wordStarted && msOver < FINISH_WORD_MS; }
 
-  FT.exercises = { name: name, instructions: instructions, feeds: feeds, build: build, benchmarkSampler: benchmarkSampler, TYPE_NAMES: Object.keys(TYPES),
+  FT.exercises = { name: name, instructions: instructions, feeds: feeds, build: build, benchmarkSampler: benchmarkSampler, waitsForWord: waitsForWord, FINISH_WORD_MS: FINISH_WORD_MS, TYPE_NAMES: Object.keys(TYPES),
     BURST_ROUND_MS: BURST_ROUND_MS, BURST_REST_MS: BURST_REST_MS, BENCHMARK_TRIALS: BENCHMARK_TRIALS, BENCHMARK_MINUTES: BENCHMARK_MINUTES };
 })(globalThis.FT);

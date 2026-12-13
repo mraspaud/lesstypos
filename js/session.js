@@ -69,6 +69,7 @@
     add(targets || []);
 
     function current() { return words[wordIndex]; }
+    function wordStarted() { var w = current(); return !!w && w.typed.length > 0; }
     // At the start of a word that follows the end of a sentence or paragraph.
     // A chapter title ends neither: it belongs with the chapter it opens.
     function atSentenceEnd() {
@@ -129,6 +130,7 @@
       onCommit: function (fn) { listeners.push(fn); },
       state: function () { return { wordIndex: wordIndex, words: words }; },
       current: current,
+      wordStarted: wordStarted,
       atSentenceEnd: atSentenceEnd,
     };
   }
