@@ -2,9 +2,8 @@
 // keys, paragraphs, the instruction card, and what is recorded.
 import assert from 'node:assert/strict';
 import { step, freshPage, closePage, shots, PHONE, DESKTOP, nav, saveSettings, showCards, startExercise, typeWords, untypedWords,
-  typedCount, finishWithEffort, discard, openMore, seedExercises, history } from './harness.mjs';
+  typedCount, finishWithEffort, discard, openMore, seedExercises, history, wrongFirstLetter } from './harness.mjs';
 
-const wrongFirstLetter = (w) => (w[0] === 'z' ? 'y' : 'z') + w.slice(1);
 // The last typed copies of these words have no wrong letters.
 const lastTypedAreClean = (page, words) => page.evaluate((t) => [...document.querySelectorAll('.w')]
   .filter((e) => t.includes(e.textContent) && e.querySelector('.ok')).slice(-t.length).every((e) => !e.querySelector('.bad')), words);

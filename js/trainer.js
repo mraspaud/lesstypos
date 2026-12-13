@@ -190,8 +190,9 @@
       var options = analysisOptions(raw);
       var allAnalyses = FT.align.analyzeWords(raw.words, options);
       var tm = FT.timing.extract(raw.words, allAnalyses), expected = judged && expectedRatio(judged);
-      var counted = raw.words.map(function (w, i) { return i; }).filter(function (i) { return !FT.session.skipped(raw.words[i], options.equivalence); });
-      var words = counted.map(function (i) { return raw.words[i]; }), analyses = counted.map(function (i) { return allAnalyses[i]; });
+      var counts = raw.words.map(function (w) { return !FT.session.skipped(w, options.equivalence); });
+      var counted = function (x, i) { return counts[i]; };
+      var words = raw.words.filter(counted), analyses = allAnalyses.filter(counted);
       // Speed bursts: speed over the words finished inside the typing rounds,
       // over the rounds' duration (not the rests, not a partial last round).
       var activeMs = raw.durationMs, scored = analyses;

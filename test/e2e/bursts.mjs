@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { step, freshPage, closePage, shots, nav, startExercise, typeWords, typeNextWord, effortQuestion, effortReady, testTimings,
   realTimings, discard, openMore, current, keysSettled, typeOnFor, TYPING_STOPPED_MS, reload, saveSettings, visibleControls, history,
-  timeIsUp, beginNextWord, lastSession, lastEntry, rateEffort, untypedWords, typedCount } from './harness.mjs';
+  timeIsUp, beginNextWord, lastSession, lastEntry, rateEffort, untypedWords, typedCount, wrongFirstLetter } from './harness.mjs';
 
 const resting = (page) => page.locator('#timer').evaluate((el) => /Rest/.test(el.textContent));
 const typedOk = (page) => page.evaluate(() => document.querySelectorAll('.w .ok').length);
@@ -113,7 +113,7 @@ export default async function bursts() {
     try {
       await typeFirstOfTwoRounds(page);
       const [w] = await untypedWords(page, 1);
-      await page.keyboard.type((w[0] === 'z' ? 'y' : 'z') + w.slice(1) + ' ', { delay: 5 });   // a mistake within reach
+      await page.keyboard.type(wrongFirstLetter(w) + ' ', { delay: 5 });   // a mistake within reach
       await roundTwoReady(page);
       const typed = await typedCount(page);
       for (let i = 0; i < 2; i++) await page.keyboard.press('Backspace');

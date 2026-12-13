@@ -161,6 +161,8 @@ export async function beginNextWord(page) {
 }
 export const lastSession = (page) => page.evaluate(() => window.FT.ui.app.store.listSessions().then((l) => l[l.length - 1]));
 export const lastEntry = async (page) => (await history(page)).at(-1);
+// A word typed with a wrong first letter.
+export const wrongFirstLetter = (w) => (w[0] === 'z' ? 'y' : 'z') + w.slice(1);
 export const typedCount = (page) => page.evaluate(() => document.querySelectorAll('.w .l.ok, .w .l.bad').length);
 
 // After an exercise ends, page keys are ignored until the typing stops (FT.input.keysInFlight).
