@@ -38,6 +38,8 @@ async function typeFirstOfTwoRounds(page) {
   await typeWords(page, 12);
 }
 const roundTwoReady = (page) => page.getByText('Round 2 of 2: start typing when ready.').waitFor({ timeout: 8000 });
+const hintText = (page) => page.locator('#hint').textContent();
+const FINISH_THE_WORD = 'Time is up: finish the word.';
 const roundLength = async (page) => { const r = (await lastSession(page)).rounds[0]; return r.end - r.start; };
 const roundWords = async (page) => (await lastEntry(page)).burstRounds[0].words;
 
@@ -93,6 +95,10 @@ export default async function bursts() {
     try {
       await typeFirstOfTwoRounds(page);
       await beginNextWord(page);
+      await timeIsUp(page);
+      assert.equal(await hintText(page), FINISH_THE_WORD);
+      await page.locator('#timer', { hasText: /^Rest/ }).waitFor();
+      assert.notEqual(await hintText(page), FINISH_THE_WORD, 'the hint goes when the round ends');
       await roundTwoReady(page);
       await typeWords(page, 3);
       await rateEffort(page, 0);

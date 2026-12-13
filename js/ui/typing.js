@@ -256,6 +256,7 @@
     // not end the exercise yet.
     function endRound(end, now, keepOpen) {
       now = now == null ? performance.now() : now;
+      hint('');
       burst.rounds.push({ start: burst.start, end: end });
       var full = roundStats(burst.start, end);
       var res = FT.bursts.step(burst.target, full, burst.ref);
@@ -290,7 +291,10 @@
         var st = roundStats(burst.start, burst.start + Math.min(elapsed, burstRoundMs()));
         paintPace(st.wpm, burst.target);
         timerEl.textContent = 'Round ' + (burst.rounds.length + 1) + ' of ' + burst.total + ' · ' + clock(burstRoundMs() - elapsed);
-        if (elapsed >= burstRoundMs() && !waitingForWord(elapsed - burstRoundMs())) endRoundAtTimeUp(now);
+        if (elapsed >= burstRoundMs()) {
+          if (waitingForWord(elapsed - burstRoundMs())) hint('Time is up: finish the word.');
+          else endRoundAtTimeUp(now);
+        }
       } else if (burst.phase === 'rest') {
         var left = burst.restEnd - now, last = burst.last;
         timerEl.textContent = 'Rest · ' + clock(left);
