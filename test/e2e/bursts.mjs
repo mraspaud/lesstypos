@@ -69,6 +69,19 @@ export default async function bursts() {
     } finally { await realTimings(page); }
   });
 
+  await step('pausing while a burst round waits for its word ends the round at time-up', async () => {
+    try {
+      await typeOneRoundIntoAWord(page);
+      await page.waitForTimeout(1000);
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: /Finish and save/ }).waitFor();
+      await page.keyboard.press('Enter');
+      await rateEffort(page, 0);
+      assert.equal(await roundLength(page), ROUND_MS);
+      assert.equal(await roundWords(page), 12);
+    } finally { await realTimings(page); }
+  });
+
   await step('a word left unfinished when a burst round ends is closed, so the next round starts on a fresh word', async () => {
     try {
       await testTimings(page, { burstRoundMs: ROUND_MS, burstRestMs: 1000 });

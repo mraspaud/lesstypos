@@ -410,7 +410,8 @@
       paused = true;
       pausedAt = performance.now();
       // a burst round in progress ends at the pause (its window never holds a pause)
-      if (burst && burst.phase === 'run') endRound(pausedAt, null, true);
+      // (or at time-up, if the round was waiting for a word)
+      if (burst && burst.phase === 'run') endRound(pausedAt - burst.startNow >= burstRoundMs() ? burst.start + burstRoundMs() : pausedAt, null, true);
       var bar = document.getElementById('stopbar');
       bar.hidden = false;
       U.fill(bar, '<span>Paused.</span><button class="btn primary" type="button" id="fin"' + U.action(finish) + '>Finish and save <kbd>Enter</kbd></button>' +
