@@ -11,7 +11,15 @@ const { typist } = require('./helpers/typing');
 // and it does not count in the round.
 
 const FT = load();
-const { waitsForWord, FINISH_WORD_MS } = FT.exercises;
+const { waitsForWord, FINISH_WORD_MS } = FT.bursts;
+// A session of abcd efgh ijkl with 'abcd efgh ij' typed (a key every 100 ms
+// from 100), then the begun word skipped; returns its committed words.
+function wordsWithOneSkipped() {
+  const s = FT.session.create(['abcd', 'efgh', 'ijkl']);
+  typist(s, { at: 100 }).type('abcd efgh ij');
+  s.skip();
+  return s.state().words.filter((w) => w.committed);
+}
 
 test('time up in a begun word waits for the word to be finished', () => {
   assert.equal(waitsForWord(true, 0), true);
@@ -61,20 +69,14 @@ test('skipping does nothing before a letter of the word is typed', () => {
 });
 
 test('a skipped word does not count in its burst round', () => {
-  const s = FT.session.create(['abcd', 'efgh', 'ijkl']);
-  typist(s, { at: 100 }).type('abcd efgh ij');
-  s.skip();
-  const words = s.state().words.filter((w) => w.committed);
+  const words = wordsWithOneSkipped();
   assert.equal(FT.bursts.finishedWithin(words[2], 0, 5000), false);
   assert.equal(FT.bursts.roundStats(words, FT.align.analyzeWords(words), 0, 5000).words, 2);
 });
 
 test('a skipped word does not count in its round once the exercise is recorded', () => {
   const tr = FT.trainer.create({ seed: 12 });
-  const s = FT.session.create(['abcd', 'efgh', 'ijkl']);
-  typist(s, { at: 100 }).type('abcd efgh ij');
-  s.skip();
   const { summary } = tr.finish({ type: 'bursts', startedAt: Date.UTC(2026, 0, 1), durationMs: 5000,
-    words: s.state().words.filter((w) => w.committed), rounds: [{ start: 0, end: 5000 }] });
+    words: wordsWithOneSkipped(), rounds: [{ start: 0, end: 5000 }] });
   assert.equal(summary.rounds[0].words, 2);
 });

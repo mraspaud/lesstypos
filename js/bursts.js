@@ -6,6 +6,9 @@
 (function (FT) {
   'use strict';
   var UP = 1.02, DOWN = 0.98, MIN_ACC = 0.95, START_ABOVE = 1.1;
+  // A round whose time is up mid-word waits for that word, so that it does
+  // not end inside a word, but for at most FINISH_WORD_MS (design choice).
+  var FINISH_WORD_MS = 3000;
 
   function relaxedMedian(history) {
     var r = history.filter(FT.history.isComparableRelaxed).slice(-5);
@@ -24,6 +27,9 @@
     var b = bounds(ref), after = Math.min(b[1], Math.max(b[0], target * (met ? UP : DOWN)));
     return { before: target, after: after, result: met ? 'met' : 'missed', reason: reason };
   }
+
+  // Whether a round whose time was up msOver ms ago still waits for the current word.
+  function waitsForWord(wordStarted, msOver) { return wordStarted && msOver < FINISH_WORD_MS; }
 
   function wordEnd(w) { return w.tEnd != null ? w.tEnd : w.stream[w.stream.length - 1].t; }
   // A word the app closed (a skip) was not finished by the typist.
@@ -70,5 +76,5 @@
     };
   }
 
-  FT.bursts = { MIN_ACC: MIN_ACC, START_ABOVE: START_ABOVE, create: create, initialTarget: initialTarget, step: step, roundStats: roundStats, finishedWithin: finishedWithin, relaxedMedian: relaxedMedian };
+  FT.bursts = { MIN_ACC: MIN_ACC, START_ABOVE: START_ABOVE, create: create, initialTarget: initialTarget, step: step, roundStats: roundStats, finishedWithin: finishedWithin, waitsForWord: waitsForWord, FINISH_WORD_MS: FINISH_WORD_MS, relaxedMedian: relaxedMedian };
 })(globalThis.FT);

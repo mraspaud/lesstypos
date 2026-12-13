@@ -248,7 +248,9 @@
     // ---------- speed bursts ----------
     // Rounds of BURST_ROUND_MS, each started by the first keystroke after a
     // BURST_REST_MS rest. A live pace bar compares the round's speed with the
-    // adaptive target (FT.bursts).
+    // adaptive target (FT.bursts). Time up mid-word, the round waits for that
+    // word (FT.bursts.waitsForWord) and ends at its separator; otherwise it
+    // ends at time-up.
     // Closes the current round at `end` (keystroke clock); returns true when
     // that finished the exercise. keepOpen: at a pause, the last round does
     // not end the exercise yet.
@@ -267,6 +269,8 @@
       skipUnfinishedWord();
       return false;
     }
+    function endRoundAtTimeUp(now, keepOpen) { return endRound(burst.start + burstRoundMs(), now, keepOpen); }
+    function waitingForWord(msOver) { return FT.bursts.waitsForWord(session.wordStarted(), msOver); }
     // The next round starts on a fresh word: one left unfinished is closed as typed.
     function skipUnfinishedWord() {
       if (!session.wordStarted()) return;
@@ -282,11 +286,11 @@
     function burstTick() {
       var now = performance.now(), timerEl = document.getElementById('timer');
       if (burst.phase === 'run') {
-        var elapsed = now - burst.startNow, end = burst.start + burstRoundMs();
+        var elapsed = now - burst.startNow;
         var st = roundStats(burst.start, burst.start + Math.min(elapsed, burstRoundMs()));
         paintPace(st.wpm, burst.target);
         timerEl.textContent = 'Round ' + (burst.rounds.length + 1) + ' of ' + burst.total + ' · ' + clock(burstRoundMs() - elapsed);
-        if (elapsed >= burstRoundMs() && !FT.exercises.waitsForWord(session.wordStarted(), elapsed - burstRoundMs())) endRound(end, now);
+        if (elapsed >= burstRoundMs() && !waitingForWord(elapsed - burstRoundMs())) endRoundAtTimeUp(now);
       } else if (burst.phase === 'rest') {
         var left = burst.restEnd - now, last = burst.last;
         timerEl.textContent = 'Rest · ' + clock(left);
@@ -327,9 +331,8 @@
       if (paused) { hint('Paused: <kbd>Esc</kbd> resumes, <kbd>Enter</kbd> saves, <kbd>Del</kbd> discards.'); return; } // typing never discards
       if (resting()) return;
       beginIfNeeded(t);
-      // time up mid-word: the word is finished first (FT.exercises.waitsForWord)
       var over = msOverRound(t), roundTimeUp = over != null && over >= 0;
-      if (roundTimeUp && !FT.exercises.waitsForWord(session.wordStarted(), over)) { endRound(burst.start + burstRoundMs()); return; }
+      if (roundTimeUp && !waitingForWord(over)) { endRoundAtTimeUp(); return; }
       if (hinted) { hint(''); hinted = false; }
       var before = session.state().wordIndex;
       session.input({ kind: 'text', data: data, t: t });
@@ -409,9 +412,11 @@
     function pause() {
       paused = true;
       pausedAt = performance.now();
-      // a burst round in progress ends at the pause (its window never holds a pause)
-      // (or at time-up, if the round was waiting for a word)
-      if (burst && burst.phase === 'run') endRound(pausedAt - burst.startNow >= burstRoundMs() ? burst.start + burstRoundMs() : pausedAt, null, true);
+      // a burst round in progress ends at the pause (its window never holds a
+      // pause), or at time-up if it was waiting for a word
+      if (burst && burst.phase === 'run') {
+        if (pausedAt - burst.startNow >= burstRoundMs()) endRoundAtTimeUp(null, true); else endRound(pausedAt, null, true);
+      }
       var bar = document.getElementById('stopbar');
       bar.hidden = false;
       U.fill(bar, '<span>Paused.</span><button class="btn primary" type="button" id="fin"' + U.action(finish) + '>Finish and save <kbd>Enter</kbd></button>' +

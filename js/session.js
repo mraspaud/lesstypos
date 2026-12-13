@@ -78,7 +78,7 @@
     // A chapter title ends neither: it belongs with the chapter it opens.
     function atSentenceEnd() {
       var prev = words[wordIndex - 1], cur = words[wordIndex];
-      if (!prev || (cur && cur.typed.length) || isTitle(prev)) return false;
+      if (!prev || wordStarted() || isTitle(prev)) return false;
       return FT.text.endsSentence(prev.target) || separatorOf(prev) === PARAGRAPH;
     }
 
