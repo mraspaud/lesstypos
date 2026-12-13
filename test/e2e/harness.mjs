@@ -151,6 +151,16 @@ export async function typeNextWord(page, delay = 8) {
   await page.keyboard.type(asTyped(w) + ' ', { delay });
   return true;
 }
+// The timer has run out: it stays at 0:00 while the word in progress is finished.
+export const timeIsUp = (page) => page.locator('#timer', { hasText: /\b0:00$/ }).waitFor({ state: 'attached' });
+// Types the first letters of the next word (all of a short one), without its space; returns the word.
+export async function beginNextWord(page) {
+  const [w] = await untypedWords(page, 1);
+  await page.keyboard.type(asTyped(w).slice(0, 2), { delay: 5 });
+  return asTyped(w);
+}
+export const lastSession = (page) => page.evaluate(() => window.FT.ui.app.store.listSessions().then((l) => l[l.length - 1]));
+export const lastEntry = async (page) => (await history(page)).at(-1);
 export const typedCount = (page) => page.evaluate(() => document.querySelectorAll('.w .l.ok, .w .l.bad').length);
 
 // After an exercise ends, page keys are ignored until the typing stops (FT.input.keysInFlight).

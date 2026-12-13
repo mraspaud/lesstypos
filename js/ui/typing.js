@@ -277,7 +277,7 @@
         var st = roundStats(burst.start, burst.start + Math.min(elapsed, burstRoundMs()));
         paintPace(st.wpm, burst.target);
         timerEl.textContent = 'Round ' + (burst.rounds.length + 1) + ' of ' + burst.total + ' · ' + clock(burstRoundMs() - elapsed);
-        if (elapsed >= burstRoundMs()) endRound(end, now);
+        if (elapsed >= burstRoundMs() && !FT.exercises.waitsForWord(session.wordStarted(), elapsed - burstRoundMs())) endRound(end, now);
       } else if (burst.phase === 'rest') {
         var left = burst.restEnd - now, last = burst.last;
         timerEl.textContent = 'Rest · ' + clock(left);
@@ -300,6 +300,8 @@
       document.getElementById('pacelabel').textContent = (wpm != null ? fix(wpm) + ' WPM · ' : '') + 'target ' + Math.round(target) + ' WPM';
     }
     function resting() { return burst && burst.phase === 'rest'; }
+    // Past the round's time at keystroke t (ms); negative before it, null outside a round.
+    function msOverRound(t) { return burst && burst.phase === 'run' ? t - (burst.start + burstRoundMs()) : null; }
 
     // ---------- input ----------
     function closeBriefing() {
@@ -316,6 +318,9 @@
       if (paused) { hint('Paused: <kbd>Esc</kbd> resumes, <kbd>Enter</kbd> saves, <kbd>Del</kbd> discards.'); return; } // typing never discards
       if (resting()) return;
       beginIfNeeded(t);
+      // time up mid-word: the word is finished first (FT.exercises.waitsForWord)
+      var over = msOverRound(t), roundTimeUp = over != null && over >= 0;
+      if (roundTimeUp && !FT.exercises.waitsForWord(session.wordStarted(), over)) { endRound(burst.start + burstRoundMs()); return; }
       if (hinted) { hint(''); hinted = false; }
       var before = session.state().wordIndex;
       session.input({ kind: 'text', data: data, t: t });
@@ -336,6 +341,7 @@
       }
       if (st.wordIndex >= st.words.length) { finish(); return; } // end of a prose text
       if (overtime && st.wordIndex !== before && session.atSentenceEnd()) { finish(); return; }
+      if (roundTimeUp && st.wordIndex !== before && endRound(t)) return;
       placeCaret();
       if (st.wordIndex !== before) { trimAbove(); showChapter(before); }
     }

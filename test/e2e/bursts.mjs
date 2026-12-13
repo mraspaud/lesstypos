@@ -1,7 +1,8 @@
 // Speed bursts (rounds and rests) and the benchmark (three timed trials).
 import assert from 'node:assert/strict';
 import { step, freshPage, closePage, shots, nav, startExercise, typeWords, typeNextWord, effortQuestion, effortReady, testTimings,
-  realTimings, discard, openMore, current, keysSettled, typeOnFor, TYPING_STOPPED_MS, reload, saveSettings, visibleControls, history } from './harness.mjs';
+  realTimings, discard, openMore, current, keysSettled, typeOnFor, TYPING_STOPPED_MS, reload, saveSettings, visibleControls, history,
+  timeIsUp, beginNextWord, lastSession, lastEntry, rateEffort } from './harness.mjs';
 
 const resting = (page) => page.locator('#timer').evaluate((el) => /Rest/.test(el.textContent));
 const typedOk = (page) => page.evaluate(() => document.querySelectorAll('.w .ok').length);
@@ -15,8 +16,58 @@ async function typeTrialUntil(page, done) {
   }
 }
 
+// A burst exercise of one round of ROUND_MS with twelve words typed into it.
+const ROUND_MS = 3000;
+async function typeOneRound(page) {
+  await testTimings(page, { burstRoundMs: ROUND_MS, burstRestMs: 1000 });
+  await startExercise(page, 'bursts', { minutes: 0.1 });
+  await typeWords(page, 12);
+}
+// The same, then the first letters of the next word until the round's time
+// is up; returns that word.
+async function typeOneRoundIntoAWord(page) {
+  await typeOneRound(page);
+  const word = await beginNextWord(page);
+  await timeIsUp(page);
+  return word;
+}
+const roundLength = async (page) => { const r = (await lastSession(page)).rounds[0]; return r.end - r.start; };
+const roundWords = async (page) => (await lastEntry(page)).burstRounds[0].words;
+
 export default async function bursts() {
   const page = await freshPage();
+
+  await step('a burst round whose time runs out mid-word ends once the word is typed, and counts it', async () => {
+    try {
+      const word = await typeOneRoundIntoAWord(page);
+      await page.waitForTimeout(500);
+      assert.ok(!(await effortQuestion(page).isVisible()), 'the round waits for the word');
+      await page.keyboard.type(word.slice(2) + ' ', { delay: 5 });
+      await rateEffort(page, 0);
+      assert.ok(await roundLength(page) > ROUND_MS);
+      assert.equal(await roundWords(page), 13);
+    } finally { await realTimings(page); }
+  });
+
+  await step('a burst round whose time runs out between words ends at time-up', async () => {
+    try {
+      await typeOneRound(page);
+      await rateEffort(page, 0);
+      assert.equal(await roundLength(page), ROUND_MS);
+      assert.equal(await roundWords(page), 12);
+    } finally { await realTimings(page); }
+  });
+
+  await step('a word begun as a burst round’s time runs out is waited for 3 s at most; the round then ends at time-up', async () => {
+    try {
+      await typeOneRoundIntoAWord(page);
+      const t0 = Date.now();
+      await rateEffort(page, 0);
+      assert.ok(Date.now() - t0 >= 2500, 'ended after ' + (Date.now() - t0) + ' ms');
+      assert.equal(await roundLength(page), ROUND_MS);
+      assert.equal(await roundWords(page), 12);
+    } finally { await realTimings(page); }
+  });
 
   await step('backspace is ignored during the rest between burst rounds', async () => {
     await testTimings(page, { burstRoundMs: 1500, burstRestMs: 4000 });
