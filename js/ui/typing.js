@@ -313,6 +313,8 @@
       document.getElementById('pacelabel').textContent = (wpm != null ? fix(wpm) + ' WPM · ' : '') + 'target ' + Math.round(target) + ' WPM';
     }
     function resting() { return burst && burst.phase === 'rest'; }
+    // Between rounds, also once the rest is over: no correction reaches back into the last round.
+    function betweenRounds() { return burst && burst.phase !== 'run'; }
     // Past the round's time at keystroke t (ms); negative before it, null outside a round.
     function msOverRound(t) { return burst && burst.phase === 'run' ? t - (burst.start + burstRoundMs()) : null; }
 
@@ -363,13 +365,13 @@
       return out.length ? out : ex.more(n);
     }
     function onBack(t) {
-      if (!live || paused || firstKeyAt == null || resting()) return;
+      if (!live || paused || firstKeyAt == null || betweenRounds()) return;
       var before = session.state().wordIndex;
       if (session.input({ kind: 'back', t: t }) === false) { blocked(); return; }
       repaintAround(before);
     }
     function onBackWord(t) {
-      if (!live || paused || firstKeyAt == null || resting()) return;
+      if (!live || paused || firstKeyAt == null || betweenRounds()) return;
       var before = session.state().wordIndex;
       if (!session.current().typed.length) session.input({ kind: 'back', t: t }); // step into a wrong previous word
       var w = session.current();
