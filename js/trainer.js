@@ -88,7 +88,8 @@
         waitingList: FT.effect.WAITING_LIST,
       };
       if (input.text) raw.text = { id: input.text.id, from: input.text.from, to: FT.books.placeReached(input.text.from, input.words) };
-      if (input.rounds) raw.rounds = input.rounds;
+      // rounded as the streams are, so the word that ends a round stays in it
+      if (input.rounds) raw.rounds = input.rounds.map(function (r) { return { start: FT.codec.roundTime(r.start), end: FT.codec.roundTime(r.end) }; });
       return raw;
     }
     function finish(input) {

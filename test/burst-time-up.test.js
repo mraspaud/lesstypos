@@ -80,3 +80,15 @@ test('a skipped word does not count in its round once the exercise is recorded',
     words: wordsWithOneSkipped(), rounds: [{ start: 0, end: 5000 }] });
   assert.equal(summary.rounds[0].words, 2);
 });
+
+test('the word whose space ends a round counts in it once recorded, whatever the digits of its time', () => {
+  for (const at of [100.5, 100.567, 100.565, 100.3]) {
+    const s = FT.session.create(['abcd', 'efgh', 'ijkl']);
+    const end = typist(s, { at }).type('abcd efgh ').t;
+    const words = s.state().words.filter((w) => w.committed);
+    const live = FT.bursts.roundStats(words, FT.align.analyzeWords(words), at, end).words;
+    const { summary } = FT.trainer.create({ seed: 12 }).finish({ type: 'bursts', startedAt: Date.UTC(2026, 0, 1), durationMs: 5000,
+      words, rounds: [{ start: at, end }] });
+    assert.equal(summary.rounds[0].words, live, 'typing from ' + at);
+  }
+});
