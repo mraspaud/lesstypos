@@ -538,7 +538,6 @@ test('a word’s explanation gives its typing, what its letters predict and why 
   assert.deepEqual(why.flagged, { errors: true, time: false });
   assert.equal(why.errorDays, 2);
   assert.equal(why.minDayN, 2);
-  assert.equal(why.days, 2);
   assert.ok(why.pWorse > 0.95 && why.latency.relative > 0);
 });
 

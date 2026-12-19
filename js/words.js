@@ -430,14 +430,14 @@
 
   // Why a word is judged as it is (the Sequences page), in the shape of a
   // sequence's explanation (FT.judgement.explain), or null for a word never
-  // judged: its typing as typed (typed) on how many days kept apart (days),
-  // what its letters predict, the probabilities and the days it did worse.
+  // judged: its typing as typed (typed), what its letters predict, the
+  // probabilities and the days it did worse.
   function explain(state, cfg, evaluation, key) {
     var c = evaluation.figures(key);
     if (!c) return null;
     var word = state.words[key], pending = c.unconfirmed || { errors: null, time: null };
     return {
-      kind: 'word', key: key, state: c.state, stage: word.stage, n: c.n, typed: c.typed, days: word.days.length,
+      kind: 'word', key: key, state: c.state, stage: word.stage, n: c.n, typed: c.typed,
       errorRate: c.errorRate, parentErrorRate: c.parentErrorRate, pWorse: c.pWorse, pWorseMatters: c.pWorseMatters,
       latency: { n: c.latN, relative: c.latRel, pSlower: c.pSlower, pSlowerMatters: c.pSlowerMatters },
       flagged: { errors: !!c.weak, time: !!c.hesitant }, unconfirmed: pending, outsideFdrSet: pending.errors === 'set' || pending.time === 'set',
