@@ -823,10 +823,11 @@ function typeWithBeautiful(tr, type, startedAt, { hard = 6, seed = 1 } = {}) {
   if (type === 'bursts') input.rounds = [{ start: 0, end: t }];
   return tr.finish(input);
 }
-// Two exercises a day over `days` days, from 1 Jan 2026.
-function daysWithBeautiful(tr, days, type = 'relaxed') {
+// Two exercises a day over `days` days, from 1 Jan 2026 (or `exercises` of them).
+const exerciseTime = (i) => Date.UTC(2026, 0, 1 + Math.floor(i / 2), 9 + i % 2);
+function daysWithBeautiful(tr, days, type = 'relaxed', exercises = 2 * days) {
   const raws = [];
-  for (let i = 0; i < 2 * days; i++) raws.push(typeWithBeautiful(tr, type, Date.UTC(2026, 0, 1 + Math.floor(i / 2), 9 + i % 2), { seed: i + 1 }).raw);
+  for (let i = 0; i < exercises; i++) raws.push(typeWithBeautiful(tr, type, exerciseTime(i), { seed: i + 1 }).raw);
   return raws;
 }
 
@@ -847,6 +848,13 @@ test('a word is judged against what the model predicted before its exercise, so 
   assert.deepEqual(plain(tr.profile().words.words), {});
   typeWithBeautiful(tr, 'relaxed', Date.UTC(2026, 0, 1, 10), { seed: 2 });
   assert.ok('water' in tr.profile().words.words);
+});
+
+test('the words’ judgement, asked on the day of an exercise, carries the stages that exercise left', () => {
+  const tr = FT.trainer.create({ seed: 21, now: () => exerciseTime(4) });
+  daysWithBeautiful(tr, 3, 'relaxed', 5);
+  assert.deepEqual(plain(tr.profile().words.words.beautiful.g), { name: 'weak' });
+  assert.equal(tr.evaluateWords().get('beautiful').stage.name, 'weak');
 });
 
 test('speed bursts never feed the words', () => {

@@ -304,6 +304,19 @@ export default async function insights() {
   await wordsYouStumbleOn();
 }
 
+// The contrast ratio of an element's text on its own background (WCAG 2:
+// relative luminance of sRGB colours).
+function contrastOf(locator) {
+  return locator.evaluate((el) => {
+    const luminance = (rgb) => {
+      const [r, g, b] = rgb.match(/[\d.]+/g).slice(0, 3).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const css = getComputedStyle(el), [a, b] = [luminance(css.color), luminance(css.backgroundColor)].sort((x, y) => y - x);
+    return (a + 0.05) / (b + 0.05);
+  });
+}
+
 // Words you stumble on (FT.words): a word worse than its letters predict is
 // in the Focus list as a word, its panel opens from there and from the
 // find field, and p practises it.
@@ -324,8 +337,11 @@ async function wordsYouStumbleOn() {
     await focusWord('beautiful').click();
     assert.equal(await explained(page), 'beautiful');
     assert.match(await page.locator('#why').textContent(), /its letters/);
-    const chip = await page.locator('#practise .seq').evaluate((el) => { const css = getComputedStyle(el); return { color: css.color, background: css.backgroundColor }; });
-    assert.notEqual(chip.color, chip.background, 'the word on the Practise button is legible');
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((t) => FT.theme.choose(t), theme);
+      assert.ok(await contrastOf(page.locator('#practise .seq')) >= 3, 'the word on the Practise button is legible in the ' + theme + ' theme');
+    }
+    await page.evaluate(() => FT.theme.choose('system'));
     await page.keyboard.press('p');
     await page.locator('.w').first().waitFor();
     assert.match(await page.locator('.ex-head .name').textContent(), /beautiful/);
@@ -334,10 +350,10 @@ async function wordsYouStumbleOn() {
     await discard(page);
   });
 
-  await step('the find field finds a word, and Enter opens its panel', async () => {
+  await step('the find field finds a word in any case, and Enter opens its panel', async () => {
     await nav(page, 'insights/focus');
     if (!(await page.locator('#allseq[open]').count())) await page.locator('#allseq > summary').click();
-    await find(page, 'beautiful');
+    await find(page, 'Beautiful');
     await page.locator('#wordrows tr[data-word="beautiful"]').waitFor();
     assert.equal(await page.locator('#seqcount').textContent(), '');
     await page.locator('#seqfind').press('Enter');

@@ -304,7 +304,6 @@
       evaluate: function () { return model.evaluate({ day: FT.days.number(now()) }); },
       explainWord: function (key) { return FT.words.explain(words.state(), model.config, words.evaluate(FT.days.number(now())), key); },
       evaluateWords: function () { return words.evaluate(FT.days.number(now())); },
-      wordState: function () { return words.state(); },
       substitutions: function (o) { return subs.matrix(o); },
       prematureSlips: function (o) { return subs.premature(o); },
       slipsApart: function (o) { return subs.apart(o); },

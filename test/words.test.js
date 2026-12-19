@@ -38,6 +38,11 @@ test('a word is known case-folded, without the punctuation around it, and only w
   assert.equal(FT.words.keyOf('...'), null);
 });
 
+test('a text sought among the words is folded as words are known, even short of a word', () => {
+  assert.equal(FT.words.fold('Can’t'), "can't");
+  assert.equal(FT.words.fold('BEA'), 'bea');
+});
+
 test('each occurrence of a word holds the keystrokes of its letters, not its separator nor its punctuation', () => {
   const found = plain(FT.words.occurrences(typedRecords(['Water,', 'the', 'water']), everyWord));
   assert.deepEqual(found.map((o) => [o.key, o.letters.map((r) => r.ch).join('')]), [['water', 'Water'], ['water', 'water']]);
@@ -453,6 +458,13 @@ const errorsUntilDay = (last) => (day) => day <= last;
 test('a word confirmed on 2 days enters training at once, never waiting its turn', () => {
   const { changes } = beautifulDays([6, 6], () => true);
   assert.deepEqual(changes, [{ key: 'beautiful', from: null, to: 'weak', reason: 'weak', reasons: ['errors'] }]);
+});
+
+test('a word’s judgement carries its training stage, as of the evaluation', () => {
+  const { state } = beautifulDays([6, 6], () => true);
+  const evaluation = FT.words.evaluate(state, CFG, 3);
+  assert.deepEqual(plain(evaluation.get('beautiful').stage), { name: 'weak' });
+  assert.equal(evaluation.get('water').stage, null);
 });
 
 test('a weak word whose last 2 days are clean starts improving, though all its typing still flags it', () => {

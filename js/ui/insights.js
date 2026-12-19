@@ -100,7 +100,7 @@
   // WORD_ROWS (design choice: a find seeks a word, not every word).
   function foundWords() {
     if (!seqFind) return [];
-    var sought = R.findText(seqFind).toLowerCase(), words = seqTable.words;
+    var sought = FT.words.fold(R.findText(seqFind)), words = seqTable.words;
     var found = R.sort(Object.keys(words).filter(function (k) { return k.indexOf(sought) >= 0; }), function (k) { return words[k].typed.n; }, true);
     var exact = found.indexOf(sought);
     return (exact > 0 ? [sought].concat(found.filter(function (k) { return k !== sought; })) : found).slice(0, WORD_ROWS);
@@ -108,13 +108,12 @@
   function wordTableHtml(found) {
     var words = seqTable.words;
     return '<h3>Words</h3>' + H.table(['Word', 'Status', 'Seen', 'Errors (first try)', 'Time vs its letters'], found.map(function (k) {
-      var c = words[k], stage = wordStage(k);
-      return H.row([H.cell(rowButton(k)), H.cell(statusPill(stage, c)), H.cell(c.typed.n, 'num'),
+      var c = words[k];
+      return H.row([H.cell(rowButton(k)), H.cell(statusPill(c.stage, c)), H.cell(c.typed.n, 'num'),
         H.cell(fix(c.typed.errors) + ' <span class="muted">vs ' + fix(c.typed.expected, 1) + ' expected</span>', 'num'), H.cell('×' + fix(c.latRel, 2), 'num')],
         ' class="clickable' + (wordSel === k ? ' selected' : '') + '" data-word="' + esc(k) + '"');
     }));
   }
-  function wordStage(k) { var w = app.trainer.wordState().words[k]; return w && w.stage; }
   function markGroupTabs() {
     app.$view.querySelectorAll('#allseq [data-tab]').forEach(function (tab) { tab.setAttribute('aria-pressed', groupApplies(tab.dataset.tab)); });
   }
@@ -209,7 +208,8 @@
   // A sequence that the list keys reach and that opens it.
   function rowButton(k) { return '<button type="button" class="rowbtn" data-row>' + seq(k) + '</button>'; }
   // In the find field, ↓ moves to the first result and Enter opens the
-  // sequence typed in full, else the first result: the first either way (exactFirst).
+  // sequence typed in full, else the word typed in full, else the first
+  // result (the sequence typed in full is the first, exactFirst).
   function onFindKey(e) {
     var first = document.querySelector('#seqrows [data-key]') || document.querySelector('#wordrows [data-word]');
     if (!first || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -218,8 +218,16 @@
       first.querySelector('[data-row]').focus();
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (first.dataset.word) selectWord(first); else selectSequence(first);
+      var chosen = exactRow() || first;
+      if (chosen.dataset.word) selectWord(chosen); else selectSequence(chosen);
     }
+  }
+  // The row of the sequence typed in full, else of the word typed in full (as
+  // words are known, FT.words.fold), or null.
+  function exactRow() {
+    var exact = R.findText(seqFind), word = FT.words.fold(exact);
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#seqrows [data-key], #wordrows [data-word]'));
+    return rows.filter(function (r) { return r.dataset.key === exact; })[0] || rows.filter(function (r) { return r.dataset.word === word; })[0] || null;
   }
   // The find field, in the fold opened, its text selected to type anew.
   function findSequence() {
@@ -312,7 +320,7 @@
     var lines = [
       ['Errors', 'An error on the first try in ' + fix(why.typed.errors) + ' of the ' + why.typed.n + ' times you typed it, about ' + fix(why.typed.expected, 1) +
         ' expected from its letters, as your other words bear them out. Probability that it is genuinely worse: ' + pct(why.pWorse, 0) + '.'],
-      ['Timing', 'Typed in ×' + fix(why.latency.relative, 2) + ' the time its letters predict, against your other words (' + fix(why.latency.n) + ' timed keystrokes). ' +
+      ['Timing', 'Typed in ×' + fix(why.latency.relative, 2) + ' the time its letters predict, against your other words (' + fix(why.latency.n) + ' recency-weighted timed occurrences). ' +
         'Probability that it is genuinely slower: ' + pct(why.latency.pSlower, 0) + '.'],
       ['Evidence', why.state === 'insufficient'
         ? fix(Math.floor(why.n * 10) / 10, 1) + ' of the ' + minN + ' recency-weighted occurrences needed (' + typedTimes(why.typed.n) + '; older typing counts less).'

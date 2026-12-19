@@ -16,9 +16,12 @@
   // can’t is can't); null for a word of fewer than MIN_LETTERS letters.
   var canon = FT.text.equivalence({ accents: false }).canon;
   function keyOf(target) {
-    var key = Array.from(String(target).replace(EDGE_PUNCTUATION, '')).map(canon).join('').toLowerCase();
+    var key = fold(String(target).replace(EDGE_PUNCTUATION, ''));
     return (key.match(/\p{L}/gu) || []).length >= MIN_LETTERS ? key : null;
   }
+  // Text as words are known: case-folded, its typographic characters as
+  // their ASCII equivalents (a word sought finds its key).
+  function fold(text) { return Array.from(text).map(canon).join('').toLowerCase(); }
   // Where a word's letters lie in its target, in characters: [from, to).
   function lettersSpan(target) {
     var chars = Array.from(target), lead = (target.match(/^[^\p{L}\p{N}]*/u)[0]), trail = (target.match(/[^\p{L}\p{N}]*$/u)[0]);
@@ -294,6 +297,7 @@
     items.forEach(function (x) {
       var e = x.evidence, r = e.count >= cfg.minN ? judgeFully(x) : estimatesOnly(x, hyper, cfg);
       r.key = x.key; r.n = e.count; r.errors = e.errors; r.latN = e.latencyCount; r.typed = typedAsCalibrated(state.words[x.key], x.calibration);
+      r.stage = state.words[x.key].stage;
       out[x.key] = r;
     });
     J.replicate(out, function (k) { return daysWorse(state, state.words[k]); }, cfg);
@@ -447,8 +451,8 @@
 
   // The words' learner, kept in the profile beside the sequence model
   // (FT.model, whose settings it shares: cfg). Its judgement changes only
-  // with the day asked about or new evidence, so it is computed once per
-  // (day, ingest), as the sequences' is.
+  // with the day asked about, new evidence or new stages, so it is computed
+  // once per (day, ingest or session ended), as the sequences' is.
   function create(stored, cfg) {
     var st = unpack(stored), changes = 0, cached = null;
     function evaluated(day) {
@@ -463,14 +467,19 @@
         ingest(st, records, meta, cfg, predictor(model.evaluate({ day: meta.day }), { minN: cfg.minN, rawCount: model.rawCount }));
       },
       evaluate: evaluated,
-      endSession: function (meta) { return endSession(st, evaluated(meta.day), meta, cfg); },
+      // The stages after a session, which the judgement then carries.
+      endSession: function (meta) {
+        var stageChanges = endSession(st, evaluated(meta.day), meta, cfg);
+        changes++;
+        return stageChanges;
+      },
       trainingTargets: function (day) { return trainingTargets(st, evaluated(day), day); },
       toJSON: function () { return pack(st); },
       state: function () { return st; },
     };
   }
 
-  FT.words = { create: create, keyOf: keyOf, occurrences: occurrences, predictor: predictor, cost: cost,
+  FT.words = { create: create, keyOf: keyOf, fold: fold, occurrences: occurrences, predictor: predictor, cost: cost,
     emptyState: emptyState, ingest: ingest, evaluate: evaluate, explain: explain, endSession: endSession, trainingTargets: trainingTargets, forExercise: forExercise,
     pack: pack, unpack: unpack };
 })(globalThis.FT);
