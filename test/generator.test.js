@@ -274,6 +274,17 @@ test('each word in training comes 3 times an exercise, never within 3 words of i
   }
 });
 
+test('beside sequences, the words in training take about a quarter of the target places until each has come 3 times', () => {
+  let words = 0, places = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const all = targetedWords(seed, { targets: [sequence('str', true, 1), sequence('ght', false, 1)], words: THREE_WORDS });
+    const targetPlaces = all.filter((w) => w.target);
+    const lastWord = targetPlaces.map((w) => !!w.wordTarget).lastIndexOf(true);
+    words += 9; places += lastWord + 1;
+  }
+  assert.ok(Math.abs(words / places - 0.25) < 0.05, String(words / places));
+});
+
 test('a word in training is a target word, marked as one; one due for its check, a check', () => {
   const words = targetedWords(1, { words: THREE_WORDS });
   assert.ok(words.filter((w) => w.target === 'beautiful').every((w) => w.wordTarget === true));
