@@ -107,6 +107,14 @@
       for (var j = 0; j < cands.length; j++) { r -= ws[j]; if (r <= 0) break; }
       return cands[Math.min(j, cands.length - 1)];
     }
+    // One of the targets, weighted by priority.
+    function byPriority(pool) {
+      var total = 0;
+      pool.forEach(function (t) { total += t.priority; });
+      var r = pickRng() * total;
+      for (var i = 0; i < pool.length - 1; i++) { r -= pool[i].priority; if (r <= 0) break; }
+      return pool[i];
+    }
     // A carrier word for a context: among the words containing it (idxs:
     // their ranks, ascending), near the frontier and not used for it lately,
     // by rank. With fewer than MIN_CARRIERS in the whole list there is no
@@ -137,10 +145,7 @@
     function chooseTarget(list, kinds) {
       var pool = list.length > 1 ? list.filter(function (t) { return t.key !== lastTarget; }) : list;
       if (kinds) pool = ofKindBehind(pool, kinds);
-      var total = 0;
-      pool.forEach(function (t) { total += t.priority; });
-      var r = pickRng() * total, pick = pool[pool.length - 1];
-      for (var i = 0; i < pool.length; i++) { r -= pool[i].priority; if (r <= 0) { pick = pool[i]; break; } }
+      var pick = byPriority(pool);
       lastTarget = pick.key;
       if (kinds) { kinds.all++; if (pick.errors) kinds.errors++; }
       return pick;
@@ -204,13 +209,6 @@
       var pick = byPriority(pool);
       wordTimes[pick.key] = (wordTimes[pick.key] || 0) + 1;
       return pick;
-    }
-    function byPriority(pool) {
-      var total = 0;
-      pool.forEach(function (t) { total += t.priority; });
-      var r = pickRng() * total;
-      for (var i = 0; i < pool.length - 1; i++) { r -= pool[i].priority; if (r <= 0) break; }
-      return pool[i];
     }
 
     function next(n, ctx) {
