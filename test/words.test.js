@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, plain } = require('./helpers/load');
 const { near } = require('./helpers/assert');
+const { gauss, randomWords } = require('./helpers/model');
 
 // Functionality: words you stumble on. A word is judged against what its
 // letter sequences predict (FT.words), so a word can be flagged when its
@@ -185,7 +186,6 @@ test('a word state survives storage, compactly', () => {
 // occurrences or more (design choice: words repeat less than sequences),
 // within a posterior FDR set of words alone, and only with minN
 // occurrences or more.
-const { gauss, randomWords } = require('./helpers/model');
 // Every keystroke slips with chance 3% and takes its context's time, with noise.
 const NOISE = { p: 0.03, log: 0 };
 // Days of typing: on each, `count` words drawn from `vocabulary`; each
@@ -424,7 +424,7 @@ test('a word never typed, or a name every object has, has no explanation', () =>
   assert.equal(FT.words.explain(state, CFG, evaluation, 'constructor'), null);
 });
 
-test('the focus list reads each word’s typing as typed, its errors expected as calibrated', () => {
+test('the focus list reads each word’s typing as typed, not weighted for recency', () => {
   const { state } = beautifulDays([6, 6], () => true);
   const c = plain(FT.words.evaluate(state, CFG, 2).get('beautiful'));
   assert.equal(c.typed.n, 12);
