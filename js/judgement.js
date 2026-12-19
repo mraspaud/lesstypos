@@ -64,10 +64,11 @@
   function pSlowerBy(post, logExcess) { return S.normCdf((post.mu - post.parentMu - logExcess) / post.sd); }
 
   // Judges one context's evidence against its parent's estimate (made
-  // without that evidence). meansOnly: only the shrunk estimates.
+  // without that evidence). meansOnly: only the shrunk estimates, and the
+  // parent's rate as it is judged against.
   function judge(evidence, parentRate, parentMu, hyper, cfg, meansOnly) {
     var post = posterior(evidence, parentRate, parentMu, hyper), m = post.m, rate = post.rate, mu = post.mu;
-    if (meansOnly) return { errorRate: rate, mu: mu };
+    if (meansOnly) return { errorRate: rate, mu: mu, parentErrorRate: m };
     var pWorse = pErrorsAbove(post, m);
     var pSlower = post.timed ? pSlowerBy(post, 0) : 0.5;
     var insufficient = evidence.count < cfg.minN;

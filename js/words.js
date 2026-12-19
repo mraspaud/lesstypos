@@ -150,7 +150,7 @@
   // typing the model was built from. An exercise dated before the latest
   // day joins it (days only move forward); a later one settles it.
   function ingest(state, records, meta, cfg, predict) {
-    if (meta.day > state.lastDay) settleLastDay(state, meta.day);
+    if (meta.day > state.lastDay) { settleLastDay(state, meta.day); letGoOfForgotten(state, cfg); }
     var day = state.lastDay, before = {};
     occurrences(records, meta.counted).forEach(function (o) {
       var word = state.words[o.key];
@@ -182,6 +182,18 @@
     });
     state.lastDay = day;
     state.pooled = emptyTally(day);
+  }
+
+  // Design choice: the evidence of a word typed fewer than cfg.minN times,
+  // none of it in the KEPT_DAYS days before the latest, is let go, unless the word is
+  // in training: it would need minN occurrences more to be judged, and by
+  // then such old typing weighs little (recency). So the words kept stay
+  // bounded by those typed of late.
+  function letGoOfForgotten(state, cfg) {
+    Object.keys(state.words).forEach(function (k) {
+      var word = state.words[k], latest = word.days[word.days.length - 1];
+      if (!word.stage && state.lastDay - latest.day > KEPT_DAYS && typedTimes(word) < cfg.minN) delete state.words[k];
+    });
   }
 
   // Replication by day (product decision: 2 separate days, cfg.minDays): a
@@ -278,17 +290,27 @@
       x.parentRate = expectedRate(x.evidence) * x.calibration.errors; x.parentMu = x.calibration.centre;
     });
     var hyper = J.hyperFor(items, WORD_PRIOR);
+    var judgeFully = function (x) { return J.judge(x.evidence, x.parentRate, x.parentMu, hyper, cfg); };
     items.forEach(function (x) {
-      var r = J.judge(x.evidence, x.parentRate, x.parentMu, hyper, cfg), e = x.evidence;
-      if (r.insufficient) r.weak = r.hesitant = false;
+      var e = x.evidence, r = e.count >= cfg.minN ? judgeFully(x) : estimatesOnly(x, hyper, cfg);
       r.key = x.key; r.n = e.count; r.errors = e.errors; r.latN = e.latencyCount; r.typed = typedAsCalibrated(state.words[x.key], x.calibration);
       out[x.key] = r;
     });
     J.replicate(out, function (k) { return daysWorse(state, state.words[k]); }, cfg);
     J.keepFdrSets(out);
     J.labelStates(out);
-    return { all: out, get: function (k) { return Object.prototype.hasOwnProperty.call(out, k) ? out[k] : undefined; }, hyper: hyper,
+    var get = function (k) { return Object.prototype.hasOwnProperty.call(out, k) ? out[k] : undefined; };
+    return { all: out, get: get, hyper: hyper,
+      // A word's judgement with its probabilities, worked out on demand for
+      // a word typed too little to be judged.
+      figures: function (k) { var r = get(k); return r && r.insufficient ? Object.assign(judgeFully(byKey[k]), r) : r; },
       forStages: function (k) { return stagesView(state.words[k], byKey[k], hyper, cfg); } };
+  }
+  // A word typed fewer than minN times is not judged, so only its estimates
+  // are worked out, not the probabilities of a deficit (the costly part).
+  function estimatesOnly(x, hyper, cfg) {
+    var r = FT.judgement.items.judge(x.evidence, x.parentRate, x.parentMu, hyper, cfg, true);
+    return Object.assign(r, { parentMu: x.parentMu, latRel: Math.exp(r.mu - x.parentMu), insufficient: true, weak: false, hesitant: false });
   }
 
   // A word's typing as typed, not weighted: { n, errors, expected }, the
@@ -411,7 +433,7 @@
   // judged: its typing as typed (typed) on how many days kept apart (days),
   // what its letters predict, the probabilities and the days it did worse.
   function explain(state, cfg, evaluation, key) {
-    var c = evaluation.get(key);
+    var c = evaluation.figures(key);
     if (!c) return null;
     var word = state.words[key], pending = c.unconfirmed || { errors: null, time: null };
     return {

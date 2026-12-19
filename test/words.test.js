@@ -321,6 +321,40 @@ test('a word typed fewer than minN times is not judged, whatever its errors', ()
   assert.equal(word.weak || word.hesitant, false);
 });
 
+// How often FT.stats.betaCdf, the costly part of judging errors, runs in f.
+function betaTailsIn(f) {
+  const betaCdf = FT.stats.betaCdf;
+  let calls = 0;
+  FT.stats.betaCdf = (...args) => { calls++; return betaCdf(...args); };
+  try { f(); } finally { FT.stats.betaCdf = betaCdf; }
+  return calls;
+}
+
+test('a word typed fewer than minN times is not weighed for a deficit until its figures are asked for', () => {
+  const state = FT.words.emptyState();
+  for (let day = 1; day <= 3; day++) beautifulAmongOthers(state, day, 2, alwaysWrong);
+  assert.equal(betaTailsIn(() => FT.words.evaluate(state, CFG, 3)), 0);
+  const why = FT.words.explain(state, CFG, FT.words.evaluate(state, CFG, 3), 'beautiful');
+  assert.equal(why.state, 'insufficient');
+  assert.ok(why.pWorse > 0.5, String(why.pWorse));
+  assert.ok(why.errorRate > why.parentErrorRate);
+});
+
+// Design choice: the evidence of a word typed fewer than minN times, none
+// of it in the 30 days before the latest, is let go: it would need minN
+// occurrences more to be judged, and by then such old typing weighs little
+// (recency).
+test('a word typed fewer than minN times and not for over 30 days is let go, unless it is in training', () => {
+  const state = FT.words.emptyState();
+  ingestDay(state, ['beautiful', 'house', 'house', 'house', 'house', 'house', 'house', 'house', 'house'], 1);
+  ingestDay(state, ['water'], 1);
+  state.words.water.stage = { name: 'improving' };
+  ingestDay(state, ['people'], 31);
+  assert.ok('beautiful' in state.words);
+  ingestDay(state, ['people'], 32);
+  assert.deepEqual(Object.keys(state.words).sort(), ['house', 'people', 'water']);
+});
+
 test('the words flagged keep a posterior FDR of at most 5% of each kind', () => {
   const mild = Object.fromEntries(NOISE_WORDS.slice(0, 40).map((w, i) => [w, { p: 0.03 + 0.002 * i, log: 0.01 * (i % 20) }]));
   const state = typeDays({ vocabulary: NOISE_WORDS, keystroke: (w) => mild[w] || NOISE, seed: 3 });
