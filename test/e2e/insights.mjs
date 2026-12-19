@@ -324,6 +324,8 @@ async function wordsYouStumbleOn() {
     await focusWord('beautiful').click();
     assert.equal(await explained(page), 'beautiful');
     assert.match(await page.locator('#why').textContent(), /its letters/);
+    const chip = await page.locator('#practise .seq').evaluate((el) => { const css = getComputedStyle(el); return { color: css.color, background: css.backgroundColor }; });
+    assert.notEqual(chip.color, chip.background, 'the word on the Practise button is legible');
     await page.keyboard.press('p');
     await page.locator('.w').first().waitFor();
     assert.match(await page.locator('.ex-head .name').textContent(), /beautiful/);

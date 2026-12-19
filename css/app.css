@@ -95,6 +95,7 @@ kbd {
 }
 .btn:hover { border-color: var(--muted); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+.btn.primary .seq { color: var(--accent); }
 .btn.danger { color: var(--err); }
 .btn.armed { background: var(--err); color: var(--bg); border-color: var(--err); }
 .btn:disabled { opacity: 0.45; cursor: default; }
