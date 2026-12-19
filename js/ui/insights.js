@@ -280,17 +280,27 @@
     var confirmation = FT.fmt.confirmation(why, parent);
     if (confirmation) lines.push(['Confirmation', confirmation]);
     lines.push(['Judgement', FT.fmt.statePill(why.state) + judgementReason(why, parent)]);
-    var nextCheck = why.stage && FT.fmt.nextCheck(why.stage, U.today());
-    if (why.stage) lines.push(['Training', FT.fmt.stagePill(why.stage.name) + (why.stage.joins ? ' until ' + esc(joinDate(why.stage.joins)) + ', then trained. If you practise it yourself before then, it stays in the comparison under Progress: Is training helping?, counted as practised by you.' : '') +
-      (nextCheck ? ', ' + nextCheck : '') + (why.stage.regressed ? ', returned after a failed check' : '')]);
+    if (why.stage) lines.push(trainingLine(why.stage, why.stage.joins ? ' until ' + esc(joinDate(why.stage.joins)) + ', then trained. If you practise it yourself before then, it stays in the comparison under Progress: Is training helping?, counted as practised by you.' : ''));
     if (app.layout) { var movementType = movement(k); if (movementType) lines.push(['Movement', esc(movementType)]); }
     lines.push(['Seen in', esc(why.examples.join(', '))]);
+    paintWhy(el, seq(k), why, lines, practiseButton(k), focus);
+  }
+  // The why panel: its heading (named: the item, as markup), its state and
+  // stage, the lines, and what follows them; focus: move focus to it.
+  function paintWhy(el, named, why, lines, footer, focus) {
     el.className = 'panel stack';
-    U.fill(el, '<h2>' + seq(k) + ': ' + esc(FT.fmt.stateLabel(why.state)) + (why.stage ? ', ' + esc(FT.fmt.stageLabel(why.stage.name)) : '') + '</h2><dl class="why">' +
-      lines.map(function (l) { return '<dt>' + l[0] + '</dt><dd>' + l[1] + '</dd>'; }).join('') + '</dl>' + practiseButton(k));
+    U.fill(el, '<h2>' + named + ': ' + esc(FT.fmt.stateLabel(why.state)) + (why.stage ? ', ' + esc(FT.fmt.stageLabel(why.stage.name)) : '') + '</h2><dl class="why">' +
+      lines.map(function (l) { return '<dt>' + l[0] + '</dt><dd>' + l[1] + '</dd>'; }).join('') + '</dl>' + footer);
     var heading = el.querySelector('h2');
     heading.setAttribute('tabindex', '-1');
     if (focus) heading.focus();
+  }
+  // A stage's line in the why panel: the stage, when it is next checked,
+  // and whether it came back after a failed check; more: what the stage
+  // calls for besides (markup).
+  function trainingLine(stage, more) {
+    var nextCheck = FT.fmt.nextCheck(stage, U.today());
+    return ['Training', FT.fmt.stagePill(stage.name) + (more || '') + (nextCheck ? ', ' + nextCheck : '') + (stage.regressed ? ', returned after a failed check' : '')];
   }
 
   // Why a word is judged as it is (FT.words.explain): against what its
@@ -311,16 +321,8 @@
     var confirmation = FT.fmt.confirmation(why, against);
     if (confirmation) lines.push(['Confirmation', confirmation]);
     lines.push(['Judgement', FT.fmt.statePill(why.state) + (why.state === 'insufficient' ? ': not enough evidence yet to judge it.' : '')]);
-    var nextCheck = why.stage && FT.fmt.nextCheck(why.stage, U.today());
-    if (why.stage) lines.push(['Training', FT.fmt.stagePill(why.stage.name) + (nextCheck ? ', ' + nextCheck : '') + (why.stage.regressed ? ', returned after a failed check' : '')]);
-    el.className = 'panel stack';
-    var practise = function () { U.startExercise('targeted', { pinnedWord: k, minutes: 3 }); };
-    U.fill(el, '<h2>' + seq(k) + ' ' + FT.fmt.wordMarker() + ': ' + esc(FT.fmt.stateLabel(why.state)) + (why.stage ? ', ' + esc(FT.fmt.stageLabel(why.stage.name)) : '') + '</h2><dl class="why">' +
-      lines.map(function (l) { return '<dt>' + l[0] + '</dt><dd>' + l[1] + '</dd>'; }).join('') + '</dl>' +
-      '<div class="row">' + U.keyButton({ label: 'Practise ' + seq(k) + ' for 3 minutes', key: 'p', id: 'practise', kind: 'primary', onClick: practise }) + '</div>');
-    var heading = el.querySelector('h2');
-    heading.setAttribute('tabindex', '-1');
-    if (focus) heading.focus();
+    if (why.stage) lines.push(trainingLine(why.stage));
+    paintWhy(el, seq(k) + ' ' + FT.fmt.wordMarker(), why, lines, practiseRow(k, { pinnedWord: k }), focus);
   }
 
   // The evidence of a sequence with too little, against the bar to judge it.
@@ -342,7 +344,11 @@
       U.dropShortcut('p');   // a sequence opened before may have left it
       return '<p class="muted">No word in the word list contains it, so it cannot be practised.</p>';
     }
-    var practise = function () { U.startExercise('targeted', { pinned: [k], minutes: 3 }); };
+    return practiseRow(k, { pinned: [k] });
+  }
+  // The button (p) that practises k for 3 minutes; pinned: what the exercise is built around.
+  function practiseRow(k, pinned) {
+    var practise = function () { U.startExercise('targeted', Object.assign({ minutes: 3 }, pinned)); };
     return '<div class="row">' + U.keyButton({ label: 'Practise ' + seq(k) + ' for 3 minutes', key: 'p', id: 'practise', kind: 'primary', onClick: practise }) + '</div>';
   }
 
