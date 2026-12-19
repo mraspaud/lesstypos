@@ -234,30 +234,62 @@ test('a hard word typed on a single day is not yet confirmed, however often it w
   assert.deepEqual(plain(word.unconfirmed), { errors: 'days', time: null });
 });
 
+// Words typed cleanly beside "beautiful", every day of these tests.
+const OTHERS = ['water', 'house', 'people', 'little', 'should', 'think', 'great', 'where'];
+// A day of "beautiful", typed `times` times as `keystroke` says, among OTHERS typed cleanly.
+const beautifulAmongOthers = (state, day, times, keystroke, predict) =>
+  ingestDay(state, [...OTHERS, ...Array(times).fill('beautiful')], day, { keystroke: (w, pos) => (w === 'beautiful' ? keystroke(w, pos) : {}), predict });
+const alwaysWrong = () => ({ err: 1 });
+
 test('a day counts towards replication with 2 occurrences of the word or more, not with 1', () => {
-  const hardOnce = typeDays({ vocabulary: NOISE_WORDS, count: 100, days: 12, keystroke: () => NOISE });
-  const once = (state, times) => {
-    for (let day = 13; day <= 22; day++) {
-      FT.words.ingest(state, typedRecords(Array(times).fill('beautiful'), () => ({ err: 1 })), { day, session: day, counted: everyWord }, CFG, flatPrediction(NOISE.p));
-    }
+  const daysOf = (times) => {
+    const state = typeDays({ vocabulary: NOISE_WORDS, count: 100, days: 12 });
+    for (let day = 13; day <= 22; day++) beautifulAmongOthers(state, day, times, alwaysWrong, flatPrediction(NOISE.p));
     return FT.words.evaluate(state, CFG, 22).get('beautiful');
   };
-  const onceADay = once(hardOnce, 1);
+  const onceADay = daysOf(1);
   assert.equal(onceADay.errDays, 0);
   assert.equal(onceADay.state, 'emerging');
-  assert.equal(once(typeDays({ vocabulary: NOISE_WORDS, count: 100, days: 12 }), 2).state, 'weak');
+  assert.equal(daysOf(2).state, 'weak');
 });
 
 test('days merged into the old tally still count towards replication', () => {
   const state = FT.words.emptyState();
-  for (let day = 1; day <= 32; day++) ingestDay(state, Array(day <= 2 ? 2 : 1).fill('beautiful'), day, { keystroke: () => ({ err: 1 }) });
+  for (let day = 1; day <= 32; day++) beautifulAmongOthers(state, day, day <= 2 ? 2 : 1, alwaysWrong);
   assert.equal(state.words.beautiful.days[0].day, 3);
   assert.equal(FT.words.evaluate(state, CFG, 32).get('beautiful').errDays, 2);
 });
 
+// Functionality: a word is judged against its letters' prediction as the
+// other words bear it out (design choice, as a sequence is judged against
+// its parent's estimate without its own typing): the errors predicted are
+// scaled by the other words' errors over theirs, and the time is centred on
+// the other words' time against their letters, overall and on each day. So
+// what the prediction misses for all words alike (the model trims slow
+// outliers, and short contexts are made up mostly of the commonest words)
+// flags no word.
+test('when every word is slower than its letters predict, by the same, none is judged slower', () => {
+  const state = typeDays({ vocabulary: NOISE_WORDS, keystroke: () => ({ p: 0.03, log: 0.2 }) });
+  assert.deepEqual(flaggedWords(state), []);
+});
+
+test('when every word slips more than its letters predict, by the same, none is judged to have more errors', () => {
+  const state = typeDays({ vocabulary: NOISE_WORDS, keystroke: () => ({ p: 0.06, log: 0 }) });
+  assert.deepEqual(flaggedWords(state), []);
+});
+
+test('a day counts as slower only when the word was slower against its letters than the other words that day', () => {
+  const state = FT.words.emptyState();
+  for (let day = 1; day <= 6; day++) {
+    ingestDay(state, [...OTHERS, 'beautiful', 'beautiful'], day, { keystroke: (w) => ({ logRatio: w === 'beautiful' || day > 3 ? 0.5 : 0 }) });
+  }
+  const word = FT.words.evaluate(state, CFG, 6).get('beautiful');
+  assert.equal(word.latDays, 3);
+});
+
 test('a word typed fewer than minN times is not judged, whatever its errors', () => {
   const state = FT.words.emptyState();
-  for (let day = 1; day <= 3; day++) ingestDay(state, ['beautiful', 'beautiful'], day, { keystroke: () => ({ err: 1 }) });
+  for (let day = 1; day <= 3; day++) beautifulAmongOthers(state, day, 2, alwaysWrong);
   const word = FT.words.evaluate(state, CFG, 3).get('beautiful');
   assert.equal(word.state, 'insufficient');
   assert.equal(word.weak || word.hesitant, false);
@@ -318,7 +350,7 @@ function beautifulDays(counts, wrong, state = FT.words.emptyState()) {
   const changes = [];
   counts.forEach((n, i) => {
     const day = i + 1;
-    ingestDay(state, Array(n).fill('beautiful'), day, { keystroke: (w, pos) => ({ err: wrong(day) && pos === 2 ? 1 : 0 }), predict: flatPrediction(0.005) });
+    beautifulAmongOthers(state, day, n, (w, pos) => ({ err: wrong(day) && pos === 2 ? 1 : 0 }), flatPrediction(0.005));
     changes.push(...plain(FT.words.endSession(state, FT.words.evaluate(state, CFG, day), { session: day, day }, CFG)));
   });
   return { state, changes, stage: state.words.beautiful.stage };

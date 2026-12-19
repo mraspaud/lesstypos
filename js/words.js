@@ -96,15 +96,17 @@
   // (occurrences), errors (those with an error), expected (the errors
   // expected, the sum of expectedError), latencyCount, latencySum,
   // latencySquares (its clean keystrokes' log ratios against their
-  // contexts) }; old, the older days merged into one tally (its day the
-  // occurrence-weighted mean), or null; worse, the days merged there that
-  // did worse than predicted [in errors, in time] (dayWorse); session, [the
-  // last session it was typed in, its occurrences there]; stage
-  // (FT.stages). Design choice: 30 days apart, as such old typing weighs
-  // little (FT.evidence's recency).
+  // contexts), worse (once its day is over: whether it did worse that day
+  // [in errors, in time] as 1 or 0, dayWorse) }; old, the older days merged
+  // into one tally (its day the occurrence-weighted mean), or null; worse,
+  // the days merged there that did worse [in errors, in time]; session,
+  // [the last session it was typed in, its occurrences there]; stage
+  // (FT.stages). state.pooled: every word's typing on the latest day
+  // (state.lastDay), pooled. Design choice: 30 days apart, as such old
+  // typing weighs little (FT.evidence's recency).
   var KEPT_DAYS = 30;
-  var DAY_FIELDS = ['day', 'n', 'errors', 'expected', 'latencyCount', 'latencySum', 'latencySquares'];
-  function emptyState() { return { words: {}, lastDay: 0 }; }
+  var DAY_FIELDS = ['day', 'n', 'errors', 'expected', 'latencyCount', 'latencySum', 'latencySquares'], SUM_FIELDS = DAY_FIELDS.slice(1);
+  function emptyState() { return { words: {}, lastDay: 0, pooled: emptyTally(0) }; }
   function emptyTally(day) { return { day: day, n: 0, errors: 0, expected: 0, latencyCount: 0, latencySum: 0, latencySquares: 0 }; }
   function wordOf(state, key) {
     return state.words[key] || (state.words[key] = { days: [], old: null, worse: [0, 0], session: null, stage: null });
@@ -116,19 +118,24 @@
     tally.n++; tally.errors += c.error; tally.expected += c.expectedError;
     tally.latencyCount += c.latencyCount; tally.latencySum += c.latencySum; tally.latencySquares += c.latencySquares;
   }
-  function merged(a, b) {
-    var out = emptyTally((a.day * a.n + b.day * b.n) / (a.n + b.n || 1));
-    DAY_FIELDS.slice(1).forEach(function (f) { out[f] = a[f] + b[f]; });
+  // a + weight x b (by default 1), and a - b, over SUM_FIELDS, on a's day.
+  function plus(a, b, weight) {
+    var out = { day: a.day }, w = FT.valueOr(weight, 1);
+    SUM_FIELDS.forEach(function (f) { out[f] = a[f] + w * b[f]; });
     return out;
   }
+  function minus(a, b) { return plus(a, b, -1); }
+  function merged(a, b) { return Object.assign(plus(a, b), { day: (a.day * a.n + b.day * b.n) / (a.n + b.n || 1) }); }
 
   // Adds one exercise's typing (FT.timing records) to the evidence; predict:
   // predictor's, from the model before the exercise. meta: { day, session,
   // counted (counted(wordIndex): whether the word counts) }. Each keystroke
   // is predicted knowing the word's occurrences before the exercise, the
-  // typing the model was built from.
+  // typing the model was built from. An exercise dated before the latest
+  // day joins it (days only move forward); a later one settles it.
   function ingest(state, records, meta, cfg, predict) {
-    var day = Math.max(meta.day, state.lastDay), before = {};
+    if (meta.day > state.lastDay) settleLastDay(state, meta.day);
+    var day = state.lastDay, before = {};
     occurrences(records, meta.counted).forEach(function (o) {
       var word = state.words[o.key];
       if (!(o.key in before)) before[o.key] = word ? typedTimes(word) : 0;
@@ -136,113 +143,156 @@
       if (!c) return;
       word = wordOf(state, o.key);
       addToDay(word, day, c);
+      addCost(state.pooled, c);
       word.session = word.session && word.session[0] === meta.session ? [meta.session, word.session[1] + 1] : [meta.session, 1];
     });
-    state.lastDay = day;
   }
   function addToDay(word, day, c) {
     var latest = word.days[word.days.length - 1];
     if (!latest || latest.day < day) word.days.push(latest = emptyTally(day));
     addCost(latest, c);
     while (word.days.length > KEPT_DAYS) {
-      var oldest = word.days.shift(), worse = dayWorse(oldest);
-      word.old = word.old ? merged(word.old, oldest) : oldest;
-      word.worse = [word.worse[0] + worse.errors, word.worse[1] + worse.latency];
+      var oldest = word.days.shift();
+      word.worse = [word.worse[0] + oldest.worse[0], word.worse[1] + oldest.worse[1]];
+      word.old = word.old ? merged(word.old, oldest) : plus(oldest, emptyTally(0));
     }
+  }
+  // The latest day is over: each word typed on it keeps whether it did
+  // worse than the other words that day.
+  function settleLastDay(state, day) {
+    Object.keys(state.words).forEach(function (k) {
+      var days = state.words[k].days, latest = days[days.length - 1];
+      if (latest && latest.day === state.lastDay) latest.worse = worseOnDay(latest, state.pooled);
+    });
+    state.lastDay = day;
+    state.pooled = emptyTally(day);
   }
 
   // Replication by day (product decision: 2 separate days, cfg.minDays): a
   // day counts when it holds MIN_DAY_N occurrences or more of the word
   // (design choice: words repeat less often than sequences, whose days
-  // need cfg.minDayN keystrokes) and the word did worse than predicted
-  // that day: more occurrences with an error than expected, or a mean
-  // time above its letters'.
+  // need cfg.minDayN keystrokes) and the word did worse against its letters
+  // than the other words that day against theirs (as a sequence is
+  // compared with its parent's other typing that day): more errors than
+  // expected, in proportion, or more time. Returns [in errors, in time],
+  // each 1 or 0, for a word's tally t of a day whose typing pooled is.
   var MIN_DAY_N = 2;
-  function dayWorse(t) {
-    var counts = t.n >= MIN_DAY_N;
-    return { errors: counts && t.errors > t.expected, latency: counts && t.latencyCount > 0 && t.latencySum > 0 };
+  function worseOnDay(t, pooled) {
+    var rest = minus(pooled, t), counts = t.n >= MIN_DAY_N;
+    var errors = counts && rest.expected > 0 && t.errors * rest.expected > t.expected * rest.errors;
+    var latency = counts && t.latencyCount > 0 && rest.latencyCount > 0 && t.latencySum / t.latencyCount > rest.latencySum / rest.latencyCount;
+    return [+errors, +latency];
+  }
+  // On how many days a word did worse: { errors, latency }, the days merged
+  // into its old tally and the latest day, so far, included.
+  function daysWorse(state, word) {
+    var out = { errors: word.worse[0], latency: word.worse[1] };
+    word.days.forEach(function (t) {
+      var worse = t.worse || worseOnDay(t, state.pooled);
+      out.errors += worse[0]; out.latency += worse[1];
+    });
+    return out;
   }
 
   // A word's typing weighted for recency, as a sequence's (FT.evidence):
   // each tally by 0.5^(later occurrences / cfg.halfLifeObs) times the
   // FSRS-shaped decay of its age in days (FT.stats.recencyWeight), for its
-  // expected errors too; the judgement's evidence (FT.judgement).
+  // expected errors too; as the judgement's evidence (FT.judgement), whose
+  // count is n.
   function tallies(word) { return word.old ? [word.old].concat(word.days) : word.days; }
   function aggregate(list, day, cfg) {
-    var sum = { count: 0, errors: 0, expected: 0, latencyCount: 0, latencySum: 0, latencySquares: 0 }, later = 0;
+    var sum = emptyTally(day), later = 0;
     for (var i = list.length - 1; i >= 0; i--) {
-      var t = list[i], w = Math.pow(0.5, later / cfg.halfLifeObs) * FT.stats.recencyWeight(day - t.day, cfg.stabilityDays);
-      sum.count += w * t.n; sum.errors += w * t.errors; sum.expected += w * t.expected;
-      sum.latencyCount += w * t.latencyCount; sum.latencySum += w * t.latencySum; sum.latencySquares += w * t.latencySquares;
+      var t = list[i];
+      sum = plus(sum, t, Math.pow(0.5, later / cfg.halfLifeObs) * FT.stats.recencyWeight(day - t.day, cfg.stabilityDays));
       later += t.n;
     }
-    return sum;
+    return asEvidence(sum);
   }
-  function expectedRate(evidence) { return evidence.count > 0 ? evidence.expected / evidence.count : 0; }
+  function asEvidence(sum) { return Object.assign({ count: sum.n }, sum); }
+  function expectedRate(evidence) { return evidence.n > 0 ? evidence.expected / evidence.n : 0; }
+
+  // A word's prediction as the other words bear it out (design choice, as a
+  // sequence is judged against its parent's estimate without its own
+  // typing): errors, the other words' errors over the errors expected of
+  // them (each plus 1, so that few words leave it near 1), which scales the
+  // errors expected; centre, the other words' mean log time ratio against
+  // their letters. So what the prediction misses for every word alike (the
+  // model trims slow outliers, and short contexts are made up mostly of the
+  // commonest words) flags none. own, all: a word's evidence, all words'.
+  function calibration(own, all) {
+    var rest = minus(all, own);
+    return { errors: (rest.errors + 1) / (rest.expected + 1), centre: rest.latencyCount > 0 ? rest.latencySum / rest.latencyCount : 0 };
+  }
 
   // The judgement of every word on `day`, as the sequences' (FT.judgement)
-  // with the word's prediction in the place of the parent: the chance of an
-  // occurrence with an error, beta-binomial with an empirical-Bayes prior
-  // centred on the expected rate (Efron & Morris 1975), and the mean log
-  // time ratio against its letters', a normal model centred on 0. Flagged
-  // when credibly worse by the sequences' margins, replicated on cfg.minDays
-  // days (dayWorse) and within the posterior FDR set of its kind among the
-  // words alone (Müller, Parmigiani & Rice 2006), apart from the sequences;
-  // only with cfg.minN (recency-weighted) occurrences or more.
+  // with the word's calibrated prediction in the place of the parent: the
+  // chance of an occurrence with an error, beta-binomial with an
+  // empirical-Bayes prior centred on the expected rate (Efron & Morris
+  // 1975), and the mean log time ratio against its letters', a normal model
+  // centred on the other words'. Flagged when credibly worse by the
+  // sequences' margins, replicated on cfg.minDays days (worseOnDay) and
+  // within the posterior FDR set of its kind among the words alone
+  // (Müller, Parmigiani & Rice 2006), apart from the sequences; only with
+  // cfg.minN (recency-weighted) occurrences or more.
   // Design choice: the prior strength of the error rates, estimated from
   // the words as the sequences' is, is held to 10-50 occurrences, so a word
   // typed a few dozen times can show its own difficulty when most words are
   // as their letters predict (the method of moments then puts it in the
-  // thousands). In simulation (test/words.test.js), 50 found a word with 6%
-  // errors per keystroke against 1% predicted, over 30 occurrences, in 11
-  // runs of 12 and flagged no word typed as predicted; 20 or 30 flagged such
-  // words, and 100 found the hard word in half the runs.
+  // thousands). In simulation (as test/words.test.js types), 50 found a
+  // word with 6% errors per keystroke against 1% predicted, over 30
+  // occurrences, in 11 runs of 12, and in 36 runs of 127 words typed as
+  // predicted it flagged one; 20 or 30 flagged several such words, and 100
+  // found the hard word in half the runs.
   // Limitation: the expected rate is bounded as a parent's is
   // (FT.judgement), so a word expected to hold an error more than half the
   // time is judged against one half.
   var WORD_PRIOR = { kappa: { fallback: 50, unbounded: 50, min: 10, max: 50 } };
   function evaluate(state, cfg, day) {
-    var J = FT.judgement.items, out = {};
+    var J = FT.judgement.items, out = {}, byKey = {}, all = emptyTally(day);
     var items = Object.keys(state.words).map(function (k) {
-      var evidence = aggregate(tallies(state.words[k]), day, cfg);
-      return { key: k, evidence: evidence, parentRate: expectedRate(evidence), parentMu: 0 };
+      var x = byKey[k] = { key: k, evidence: aggregate(tallies(state.words[k]), day, cfg) };
+      all = plus(all, x.evidence);
+      return x;
+    });
+    items.forEach(function (x) {
+      x.calibration = calibration(x.evidence, all);
+      x.parentRate = expectedRate(x.evidence) * x.calibration.errors; x.parentMu = x.calibration.centre;
     });
     var hyper = J.hyperFor(items, WORD_PRIOR);
     items.forEach(function (x) {
-      var r = J.judge(x.evidence, x.parentRate, 0, hyper, cfg), e = x.evidence;
+      var r = J.judge(x.evidence, x.parentRate, x.parentMu, hyper, cfg), e = x.evidence;
       if (r.insufficient) r.weak = r.hesitant = false;
       r.key = x.key; r.n = e.count; r.errors = e.errors; r.latN = e.latencyCount;
       out[x.key] = r;
     });
-    J.replicate(out, function (k) { return daysWorse(state.words[k]); }, cfg);
+    J.replicate(out, function (k) { return daysWorse(state, state.words[k]); }, cfg);
     J.keepFdrSets(out);
     J.labelStates(out);
-    var evidenceOf = {};
-    items.forEach(function (x) { evidenceOf[x.key] = x.evidence; });
-    return { all: out, get: function (k) { return out[k]; }, hyper: hyper,
-      forStages: function (k) { return stagesView(state.words[k], evidenceOf[k], hyper, cfg); } };
+    return { all: out, get: function (k) { return Object.prototype.hasOwnProperty.call(out, k) ? out[k] : undefined; }, hyper: hyper,
+      forStages: function (k) { return stagesView(state.words[k], byKey[k], hyper, cfg); } };
   }
 
   // What the training stages read of a word (FT.stages), as of a sequence
   // (FT.judgement): the probabilities of a deficit of at least half the
   // margin that flags it, on all its typing and on its recent typing (null
-  // without enough of it), each against its own prediction.
-  function stagesView(word, all, hyper, cfg) {
+  // without enough of it), each against its own prediction, calibrated.
+  function stagesView(word, item, hyper, cfg) {
     var recent = recentTyping(word, cfg);
-    var deficits = function (e) { return FT.judgement.items.halfMarginDeficits(e, expectedRate(e), 0, hyper, cfg, true); };
-    return { all: deficits(all), recent: recent && deficits(recent) };
+    var deficits = function (e) {
+      return FT.judgement.items.halfMarginDeficits(e, expectedRate(e) * item.calibration.errors, item.calibration.centre, hyper, cfg, true);
+    };
+    return { all: deficits(item.evidence), recent: recent && deficits(asEvidence(recent)) };
   }
   // A word's recent typing, as a sequence's (FT.evidence.recentTyping): its
   // latest days, pooled, from the newest back until they hold at least
   // cfg.recentN occurrences on at least cfg.recentDays days; null until it
   // has typed that much in the days kept apart.
   function recentTyping(word, cfg) {
-    var sum = { count: 0, errors: 0, expected: 0, latencyCount: 0, latencySum: 0, latencySquares: 0 };
+    var sum = emptyTally(0);
     for (var i = word.days.length - 1, days = 1; i >= 0; i--, days++) {
-      var t = word.days[i];
-      sum.count += t.n; sum.errors += t.errors; sum.expected += t.expected;
-      sum.latencyCount += t.latencyCount; sum.latencySum += t.latencySum; sum.latencySquares += t.latencySquares;
-      if (days >= cfg.recentDays && sum.count >= cfg.recentN) return sum;
+      sum = plus(sum, word.days[i]);
+      if (days >= cfg.recentDays && sum.n >= cfg.recentN) return sum;
     }
     return null;
   }
@@ -287,21 +337,20 @@
   // The words one exercise trains: the first WORDS_PER_EXERCISE (design choice).
   var WORDS_PER_EXERCISE = 3;
   function forExercise(targets) { return targets.slice(0, WORDS_PER_EXERCISE); }
-  // On how many days a word did worse than predicted: { errors, latency },
-  // the days merged into its old tally included.
-  function daysWorse(word) {
-    var out = { errors: word.worse[0], latency: word.worse[1] };
-    word.days.forEach(function (t) { var d = dayWorse(t); out.errors += d.errors; out.latency += d.latency; });
-    return out;
-  }
-
   // Stored form (design choice): each tally as an array in DAY_FIELDS'
-  // order, its sums to 9 significant digits, far below any decision threshold.
+  // order, its sums to 9 significant digits, far below any decision
+  // threshold, then its verdict, once settled, as one number (errors + 2 x
+  // time).
   function sig9(x) { return x === 0 ? 0 : +x.toPrecision(9); }
-  function packTally(t) { return DAY_FIELDS.map(function (f, i) { return i >= 3 ? sig9(t[f]) : t[f]; }); }
+  function packTally(t) {
+    var fields = DAY_FIELDS.map(function (f, i) { return i >= 2 ? sig9(t[f]) : t[f]; });
+    if (t.worse) fields.push(t.worse[0] + 2 * t.worse[1]);
+    return fields;
+  }
   function unpackTally(fields) {
     var t = {};
     DAY_FIELDS.forEach(function (f, i) { t[f] = fields[i]; });
+    if (fields.length > DAY_FIELDS.length) { var v = fields[DAY_FIELDS.length]; t.worse = [v % 2, v >> 1]; }
     return t;
   }
   function pack(state) {
@@ -312,11 +361,11 @@
       if (w.stage) stored.g = w.stage;
       words[k] = stored;
     });
-    return { words: words, lastDay: state.lastDay };
+    return { words: words, lastDay: state.lastDay, pooled: packTally(state.pooled) };
   }
   function unpack(stored) {
     if (!stored) return emptyState();
-    var state = { words: {}, lastDay: stored.lastDay };
+    var state = { words: {}, lastDay: stored.lastDay, pooled: unpackTally(stored.pooled) };
     Object.keys(stored.words).forEach(function (k) {
       var w = stored.words[k];
       state.words[k] = { days: w.d.map(unpackTally), old: w.o ? unpackTally(w.o) : null, worse: w.w || [0, 0], session: w.s, stage: w.g || null };
@@ -324,7 +373,40 @@
     return state;
   }
 
-  FT.words = { MIN_LETTERS: MIN_LETTERS, KEPT_DAYS: KEPT_DAYS, keyOf: keyOf, occurrences: occurrences, predictor: predictor, cost: cost,
-    emptyState: emptyState, ingest: ingest, evaluate: evaluate, endSession: endSession, trainingTargets: trainingTargets, forExercise: forExercise,
+  // Why a word is judged as it is (the Sequences page), or null for a word
+  // never judged.
+  function explain(state, cfg, evaluation, key) {
+    var c = evaluation.get(key);
+    if (!c) return null;
+    return { kind: 'word', key: key, state: c.state, stage: state.words[key].stage };
+  }
+
+  // The words' learner, kept in the profile beside the sequence model
+  // (FT.model, whose settings it shares: cfg). Its judgement changes only
+  // with the day asked about or new evidence, so it is computed once per
+  // (day, ingest), as the sequences' is.
+  function create(stored, cfg) {
+    var st = unpack(stored), changes = 0, cached = null;
+    function evaluated(day) {
+      if (!cached || cached.day !== day || cached.changes !== changes) cached = { day: day, changes: changes, evaluation: evaluate(st, cfg, day) };
+      return cached.evaluation;
+    }
+    return {
+      // An exercise's typing, each word against what model (FT.model)
+      // predicted before it; meta: { day, session, counted }.
+      ingest: function (records, meta, model) {
+        changes++;
+        ingest(st, records, meta, cfg, predictor(model.evaluate({ day: meta.day }), { minN: cfg.minN, rawCount: model.rawCount }));
+      },
+      evaluate: evaluated,
+      endSession: function (meta) { return endSession(st, evaluated(meta.day), meta, cfg); },
+      trainingTargets: function (day) { return trainingTargets(st, evaluated(day), day); },
+      toJSON: function () { return pack(st); },
+      state: function () { return st; },
+    };
+  }
+
+  FT.words = { create: create, MIN_LETTERS: MIN_LETTERS, KEPT_DAYS: KEPT_DAYS, keyOf: keyOf, occurrences: occurrences, predictor: predictor, cost: cost,
+    emptyState: emptyState, ingest: ingest, evaluate: evaluate, explain: explain, endSession: endSession, trainingTargets: trainingTargets, forExercise: forExercise,
     WORDS_PER_EXERCISE: WORDS_PER_EXERCISE, pack: pack, unpack: unpack };
 })(globalThis.FT);
