@@ -47,6 +47,11 @@
       explain: function (key, when) { return FT.judgement.explain(st, cfg, evaluate(when), key); },
       endSession: function (meta) { return FT.stages.endSession(st, evaluate({ day: meta.day }), meta, cfg); },
       trainingTargets: function (when) { return FT.stages.trainingTargets(st, evaluate({ day: when.day }), when); },
+      // How many keystrokes a context holds in all, unweighted (FT.words).
+      rawCount: function (key) {
+        var c = st.contexts[key];
+        return c ? c.buckets.reduce(function (n, b) { return n + b.count; }, 0) : 0;
+      },
       config: cfg,
       state: function () { return st; },
       toJSON: function () { return { state: FT.evidence.pack(st) }; },

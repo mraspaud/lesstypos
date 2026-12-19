@@ -43,8 +43,7 @@
   // What the sequence model predicts of a keystroke (evaluation:
   // FT.judgement.evaluate's, before the exercise): { errorRate, mu } of its
   // longest context with at least opts.minN timed keystrokes, as the fluency
-  // index predicts (FT.model.timedContext), else the overall error rate and
-  // the typical time (mu 0). Design choices: a context whose keystrokes are
+  // index predicts (FT.model.timedContext); null without one. Design choices: a context whose keystrokes are
   // over OWN_SHARE the word's own occurrences so far (ownCount, against
   // opts.rawCount(context), its keystrokes in all) would predict the word
   // from itself and hide its difficulty, so a shorter one predicts it; the
@@ -54,9 +53,8 @@
   // word makes it up.
   var OWN_SHARE = 0.25;
   function predictor(evaluation, opts) {
-    var typical = { errorRate: evaluation.global.rate, mu: 0 };
     return function (record, ownCount) {
-      var full = record.ctx + record.ch, shortest = Math.min(record.wordInitial ? 2 : 1, full.length), fallback = typical;
+      var full = record.ctx + record.ch, shortest = Math.min(record.wordInitial ? 2 : 1, full.length), fallback = null;
       for (var k = Math.min(FT.evidence.MAX_ORDER, full.length); k >= shortest; k--) {
         var c = evaluation.get(full.slice(-k));
         if (!c || c.latN < opts.minN) continue;
@@ -67,7 +65,9 @@
     };
   }
 
-  // An occurrence's cost against its prediction (predict: predictor's):
+  // An occurrence's cost against its prediction (predict: predictor's),
+  // null when a letter has none (design choice: a word is judged against
+  // what its letters predict, so it waits until the model knows them):
   // error, whether it holds a first-try error (1) or not (0), and
   // expectedError, the chance its keystrokes predict of one, as the model
   // treats keystrokes as independent: 1 - the product of their chances of
@@ -77,8 +77,10 @@
   // word are not independent (design choice).
   function cost(letters, predict, ownCount) {
     var out = { error: 0, expectedError: 0, latencyCount: 0, latencySum: 0, latencySquares: 0 }, noError = 1, errors = 0;
-    letters.forEach(function (r) {
-      var c = predict(r, ownCount);
+    var predicted = letters.map(function (r) { return predict(r, ownCount); });
+    if (predicted.indexOf(null) >= 0) return null;
+    letters.forEach(function (r, i) {
+      var c = predicted[i];
       noError *= 1 - c.errorRate; errors += r.err;
       if (r.clean && r.logRatio != null && isFinite(r.logRatio)) {
         var residual = r.logRatio - c.mu;
@@ -126,9 +128,12 @@
   function ingest(state, records, meta, cfg, predict) {
     var day = Math.max(meta.day, state.lastDay), before = {};
     occurrences(records, meta.counted).forEach(function (o) {
-      var word = wordOf(state, o.key);
-      if (!(o.key in before)) before[o.key] = typedTimes(word);
-      addToDay(word, day, cost(o.letters, predict, before[o.key]));
+      var word = state.words[o.key];
+      if (!(o.key in before)) before[o.key] = word ? typedTimes(word) : 0;
+      var c = cost(o.letters, predict, before[o.key]);
+      if (!c) return;
+      word = wordOf(state, o.key);
+      addToDay(word, day, c);
       word.session = word.session && word.session[0] === meta.session ? [meta.session, word.session[1] + 1] : [meta.session, 1];
     });
     state.lastDay = day;
@@ -182,13 +187,17 @@
   // days (dayWorse) and within the posterior FDR set of its kind among the
   // words alone (Müller, Parmigiani & Rice 2006), apart from the sequences;
   // only with cfg.minN (recency-weighted) occurrences or more.
-  // Design choice: a word's prior weighs as much as WORD_PRIOR.max
-  // occurrences at most, so a word typed a few dozen times can show its own
-  // difficulty when most words are as their letters predict; the margins,
-  // replication and the FDR set keep chance out. Limitation: the expected
+  // Design choice: the prior strength of the error rates, estimated from
+  // the words as the sequences' is, is held to 10-50 occurrences, so a word
+  // typed a few dozen times can show its own difficulty when most words are
+  // as their letters predict (the method of moments then puts it in the
+  // thousands). In simulation (test/words.test.js), 50 found a word with 6%
+  // errors per keystroke against 1% predicted, over 30 occurrences, in 11
+  // runs of 12 and flagged no word typed as predicted; 20 or 30 flagged such
+  // words, and 100 found the hard word in half the runs. Limitation: the expected
   // rate is bounded as a parent's is (FT.judgement), so a word expected to
   // hold an error more than half the time is judged against one half.
-  var WORD_PRIOR = { fallback: 20, unbounded: 20, min: 2, max: 20 };
+  var WORD_PRIOR = { kappa: { fallback: 50, unbounded: 50, min: 10, max: 50 } };
   function evaluate(state, cfg, day) {
     var J = FT.judgement.items, out = {};
     var items = Object.keys(state.words).map(function (k) {

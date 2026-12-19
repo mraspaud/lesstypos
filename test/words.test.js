@@ -56,7 +56,7 @@ test('a word not counted (skipped) has no occurrence, nor does a letter never ty
 // A judgement of these contexts, each { mu, errorRate, latN }, the rest
 // untimed; typed: how many keystrokes each context holds in all (raw).
 function judged(contexts, { typed = {}, globalRate = 0.02 } = {}) {
-  const all = Object.fromEntries(Object.entries(contexts).map(([key, c]) => [key, { key, latN: 100, ...c }]));
+  const all = Object.fromEntries(Object.entries(contexts).map(([key, c]) => [key, { key, latN: 100, errorRate: 0, mu: 0, ...c }]));
   return { evaluation: { get: (k) => all[k], global: { rate: globalRate } }, rawCount: (k) => typed[k] ?? 1000 };
 }
 // The cost of a word typed after "the" (too short to be judged itself).
@@ -72,8 +72,11 @@ test('an occurrence is expected to hold an error with the chance that any of its
   assert.equal(cost.error, 0);
 });
 
+// Every letter of "water" (after "the") predicted alike.
+const WATER = { ' w': {}, wa: {}, at: {}, te: {}, er: {} };
+
 test('an occurrence with errors counts one error, however many of its keystrokes slipped', () => {
-  const model = judged({});
+  const model = judged(WATER);
   assert.equal(costOf(['water'], (w, pos) => ({ err: pos > 2 ? 1 : 0 }), model).error, 1);
 });
 
@@ -85,11 +88,19 @@ test('each clean keystroke is timed against its context: its log time ratio less
   near(cost.latencySquares, 0.4 ** 2 + 0.7 ** 2 + 0.5 ** 2 + 0.5 ** 2);
 });
 
-test('a keystroke is predicted from its longest context with enough timed keystrokes, else from all typing', () => {
-  const model = judged({ wat: { errorRate: 0.3, latN: 5 }, at: { errorRate: 0.1, mu: 0.2 } }, { globalRate: 0.05 });
+test('a keystroke is predicted from its longest context with enough timed keystrokes', () => {
+  const model = judged({ ...WATER, wat: { errorRate: 0.3, latN: 5 }, at: { errorRate: 0.1, mu: 0.2 } });
   const cost = costOf(['water'], (w, pos) => ({ logRatio: pos === 2 ? 0.2 : 0 }), model);
-  near(cost.expectedError, 1 - 0.95 ** 4 * 0.9);
+  near(cost.expectedError, 0.1);
   near(cost.latencySum, 0);
+});
+
+// Design choice: a word is judged against what its letters predict, so an
+// occurrence counts only once the model can predict each of its letters
+// (a new typist's first exercise has nothing to predict from).
+test('an occurrence with a letter the model cannot predict yet has no cost', () => {
+  const { er, ...unknownR } = WATER;
+  assert.equal(costOf(['water'], () => ({}), judged({ ...unknownR, r: { latN: 7 } })), null);
 });
 
 // Design choice: a context made up mostly of the word itself would predict
@@ -97,7 +108,7 @@ test('a keystroke is predicted from its longest context with enough timed keystr
 // predicted from a shorter context while the word's occurrences so far are
 // over a quarter of the context's keystrokes.
 test('a context made up mostly of the word’s own occurrences gives way to a shorter one', () => {
-  const contexts = { aut: { errorRate: 0.4 }, ut: { errorRate: 0.1 } };
+  const contexts = { ' a': {}, au: {}, aut: { errorRate: 0.4 }, ut: { errorRate: 0.1 }, to: {} };
   const typed = { aut: 30, ut: 1000 };
   const auto = (ownCount) => costOf(['auto'], () => ({}), judged(contexts, { typed, globalRate: 0 }), ownCount).expectedError;
   near(auto(7), 0.4);
@@ -105,7 +116,7 @@ test('a context made up mostly of the word’s own occurrences gives way to a sh
 });
 
 test('the first letter is predicted from the context with the space before it, never from the letter alone', () => {
-  const contexts = { ' w': { errorRate: 0.3 }, w: { errorRate: 0.1 } };
+  const contexts = { ...WATER, ' w': { errorRate: 0.3 }, w: { errorRate: 0.1 } };
   const cost = costOf(['water'], () => ({}), judged(contexts, { typed: { ' w': 10 }, globalRate: 0 }), 100);
   near(cost.expectedError, 0.3);
 });
@@ -261,4 +272,37 @@ test('the words flagged keep a posterior FDR of at most 5% of each kind', () => 
     assert.ok(flagged.length >= 1, flag);
     assert.ok(flagged.reduce((s, w) => s + 1 - w[p], 0) / flagged.length <= 0.05, flag);
   }
+});
+
+// Days of typing fed to the sequence model and to the words, each word
+// predicted by the model as it stood before the day; on each, 400 words of
+// NOISE_WORDS, with "beautiful" every 100th; its keystrokes slip with
+// chance hardP, the others' with 1%.
+function typeDaysWithModel({ seed, hardP = 0.01, days = 10 }) {
+  const model = FT.model.create(), state = FT.words.emptyState(), rng = FT.rng(seed);
+  const keystroke = (w) => ({ err: rng() < (w === 'beautiful' ? hardP : 0.01) ? 1 : 0, logRatio: 0.25 * gauss(rng) });
+  for (let day = 1; day <= days; day++) {
+    const words = Array.from({ length: 400 }, (_, i) => (i % 100 === 50 ? 'beautiful' : NOISE_WORDS[Math.floor(rng() * NOISE_WORDS.length)]));
+    const records = typedRecords(words, keystroke);
+    const predict = FT.words.predictor(model.evaluate({ day }), { minN: CFG.minN, rawCount: model.rawCount });
+    FT.words.ingest(state, records, { day, session: day, counted: everyWord }, CFG, predict);
+    model.ingest(records, { session: day, day });
+  }
+  return { model, state };
+}
+
+test('words typed as the sequence model predicts them, over many seeds, are about never flagged', () => {
+  const flagged = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((seed) => flaggedWords(typeDaysWithModel({ seed }).state));
+  assert.ok(flagged.length <= 1, JSON.stringify(flagged));
+});
+
+// Functionality: the user's "beautiful" (typed 14 times over 9 days, with
+// errors in 10): its errors spread over "bea", "eau" and "ful", so no
+// sequence stands out alone, while the word does, against the prediction
+// of the sequence model itself (FT.model).
+test('a word with errors spread over its letters is flagged, while none of its sequences is', () => {
+  const { model, state } = typeDaysWithModel({ seed: 11, hardP: 0.06 });
+  assert.deepEqual(flaggedWords(state), ['beautiful']);
+  const sequences = model.evaluate({ day: 10 }), inWord = (k) => ' beautiful '.includes(k);
+  assert.deepEqual(plain(Object.values(sequences.all).filter((c) => inWord(c.key) && (c.weak || c.hesitant)).map((c) => c.key)), []);
 });

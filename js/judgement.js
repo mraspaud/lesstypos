@@ -84,13 +84,13 @@
   // of error rates; sigma2, the keystroke variance of log time ratios; tau2,
   // the variance of contexts' mean log ratios around their parents'.
   // items: [{ evidence, parentRate, parentMu }].
-  // kappa: the bounds of the prior strength, HYPER.kappa's unless given.
-  function hyperFor(items, kappa) {
-    var sigma2 = keystrokeVariance(items);
-    return { kappa: priorStrength(items, kappa || HYPER.kappa), sigma2: sigma2, tau2: contextVariance(items, sigma2) };
+  // prior: { kappa (its bounds), errorsMinCount } in place of HYPER's.
+  function hyperFor(items, prior) {
+    var sigma2 = keystrokeVariance(items), p = Object.assign({}, HYPER, prior);
+    return { kappa: priorStrength(items, p), sigma2: sigma2, tau2: contextVariance(items, sigma2) };
   }
-  function priorStrength(items, bounds) {
-    var big = items.filter(function (x) { return x.evidence.count >= HYPER.errorsMinCount; });
+  function priorStrength(items, p) {
+    var bounds = p.kappa, big = items.filter(function (x) { return x.evidence.count >= p.errorsMinCount; });
     var kappa = bounds.fallback;
     if (big.length >= HYPER.minContexts) {
       var spread = 0, sampling = 0, binomial = 0;
