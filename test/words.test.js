@@ -167,3 +167,98 @@ test('a word state survives storage, compactly', () => {
   assert.deepEqual(plain(FT.words.pack(back)), stored);
   near(back.words.water.days[0].latencySum, st.words.water.days[0].latencySum, 1e-8);
 });
+
+// Functionality: the judgement of words, against what their letters
+// predict, with the safeguards of the sequences': credible and large enough
+// to matter (FT.model's margins), replicated on 2 separate days, each with 2
+// occurrences or more (design choice: words repeat less than sequences),
+// within a posterior FDR set of words alone, and only with minN
+// occurrences or more.
+const { gauss, randomWords } = require('./helpers/model');
+// Every keystroke slips with chance 3% and takes its context's time, with noise.
+const NOISE = { p: 0.03, log: 0 };
+// Days of typing: on each, `count` words drawn from `vocabulary`; each
+// keystroke as `keystroke(word)` says ({ p, log }), NOISE otherwise; the
+// model predicting NOISE exactly. Returns the word state.
+function typeDays({ vocabulary, count = 400, days = 10, seed = 1, keystroke = () => NOISE, dayOf = (i) => i + 1, state = FT.words.emptyState() }) {
+  const rng = FT.rng(seed);
+  for (let i = 0; i < days; i++) {
+    const words = Array.from({ length: count }, () => vocabulary[Math.floor(rng() * vocabulary.length)]);
+    const typed = (w) => { const k = keystroke(w); return { err: rng() < k.p ? 1 : 0, logRatio: k.log + 0.25 * gauss(rng) }; };
+    FT.words.ingest(state, typedRecords(words, typed), { day: dayOf(i), session: i + 1, counted: everyWord }, CFG, flatPrediction(NOISE.p));
+  }
+  return state;
+}
+const judgedWords = (state) => Object.values(FT.words.evaluate(state, CFG, state.lastDay).all);
+const flaggedWords = (state) => judgedWords(state).filter((w) => w.weak || w.hesitant).map((w) => w.key);
+const NOISE_WORDS = randomWords(FT, 150, 7).filter((w) => w.length >= 4);
+const HARD = { p: 0.12, log: 0 }, SLOW = { p: 0.03, log: 0.4 };
+const oneHardWord = (hard, how) => (w) => (w === hard ? how : NOISE);
+
+test('words typed as their letters predict, over many seeds, are about never flagged', () => {
+  const flagged = [1, 2, 3, 4, 5].flatMap((seed) => flaggedWords(typeDays({ vocabulary: NOISE_WORDS, seed })));
+  assert.ok(flagged.length <= 1, JSON.stringify(flagged));
+});
+
+test('among words typed as predicted, one with more errors than its letters predict is flagged for its errors', () => {
+  const state = typeDays({ vocabulary: [...NOISE_WORDS, 'beautiful'], keystroke: oneHardWord('beautiful', HARD) });
+  assert.deepEqual(flaggedWords(state), ['beautiful']);
+  const word = FT.words.evaluate(state, CFG, state.lastDay).get('beautiful');
+  assert.equal(word.state, 'weak');
+  assert.ok(word.errorRate > word.parentErrorRate * 1.25);
+});
+
+test('among words typed as predicted, one slower than its letters predict is flagged for its time', () => {
+  const state = typeDays({ vocabulary: [...NOISE_WORDS, 'beautiful'], keystroke: oneHardWord('beautiful', SLOW) });
+  assert.deepEqual(flaggedWords(state), ['beautiful']);
+  const word = FT.words.evaluate(state, CFG, state.lastDay).get('beautiful');
+  assert.equal(word.state, 'hesitant');
+  near(word.latRel, Math.exp(0.4), 0.1);
+});
+
+test('a hard word typed on a single day is not yet confirmed, however often it was typed', () => {
+  const state = typeDays({ vocabulary: [...NOISE_WORDS, 'beautiful'], keystroke: oneHardWord('beautiful', HARD), dayOf: () => 1 });
+  const word = FT.words.evaluate(state, CFG, 1).get('beautiful');
+  assert.equal(word.state, 'emerging');
+  assert.deepEqual(plain(word.unconfirmed), { errors: 'days', time: null });
+});
+
+test('a day counts towards replication with 2 occurrences of the word or more, not with 1', () => {
+  const hardOnce = typeDays({ vocabulary: NOISE_WORDS, count: 100, days: 12, keystroke: () => NOISE });
+  const once = (state, times) => {
+    for (let day = 13; day <= 22; day++) {
+      FT.words.ingest(state, typedRecords(Array(times).fill('beautiful'), () => ({ err: 1 })), { day, session: day, counted: everyWord }, CFG, flatPrediction(NOISE.p));
+    }
+    return FT.words.evaluate(state, CFG, 22).get('beautiful');
+  };
+  const onceADay = once(hardOnce, 1);
+  assert.equal(onceADay.errDays, 0);
+  assert.equal(onceADay.state, 'emerging');
+  assert.equal(once(typeDays({ vocabulary: NOISE_WORDS, count: 100, days: 12 }), 2).state, 'weak');
+});
+
+test('days merged into the old tally still count towards replication', () => {
+  const state = FT.words.emptyState();
+  for (let day = 1; day <= 32; day++) ingestDay(state, Array(day <= 2 ? 2 : 1).fill('beautiful'), day, { keystroke: () => ({ err: 1 }) });
+  assert.equal(state.words.beautiful.days[0].day, 3);
+  assert.equal(FT.words.evaluate(state, CFG, 32).get('beautiful').errDays, 2);
+});
+
+test('a word typed fewer than minN times is not judged, whatever its errors', () => {
+  const state = FT.words.emptyState();
+  for (let day = 1; day <= 3; day++) ingestDay(state, ['beautiful', 'beautiful'], day, { keystroke: () => ({ err: 1 }) });
+  const word = FT.words.evaluate(state, CFG, 3).get('beautiful');
+  assert.equal(word.state, 'insufficient');
+  assert.equal(word.weak || word.hesitant, false);
+});
+
+test('the words flagged keep a posterior FDR of at most 5% of each kind', () => {
+  const mild = Object.fromEntries(NOISE_WORDS.slice(0, 40).map((w, i) => [w, { p: 0.03 + 0.002 * i, log: 0.01 * (i % 20) }]));
+  const state = typeDays({ vocabulary: NOISE_WORDS, keystroke: (w) => mild[w] || NOISE, seed: 3 });
+  const words = judgedWords(state);
+  for (const [flag, p] of [['weak', 'pWorseMatters'], ['hesitant', 'pSlowerMatters']]) {
+    const flagged = words.filter((w) => w[flag]);
+    assert.ok(flagged.length >= 1, flag);
+    assert.ok(flagged.reduce((s, w) => s + 1 - w[p], 0) / flagged.length <= 0.05, flag);
+  }
+});

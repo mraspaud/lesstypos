@@ -103,7 +103,7 @@
   function emptyState() { return { words: {}, lastDay: 0 }; }
   function emptyTally(day) { return { day: day, n: 0, errors: 0, expected: 0, latencyCount: 0, latencySum: 0, latencySquares: 0 }; }
   function wordOf(state, key) {
-    return state.words[key] || (state.words[key] = { days: [], old: null, session: null, stage: null });
+    return state.words[key] || (state.words[key] = { days: [], old: null, worse: null, session: null, stage: null });
   }
   function typedTimes(word) {
     return word.days.reduce(function (n, t) { return n + t.n; }, word.old ? word.old.n : 0);
@@ -138,9 +138,81 @@
     if (!latest || latest.day < day) word.days.push(latest = emptyTally(day));
     addCost(latest, c);
     while (word.days.length > KEPT_DAYS) {
-      var oldest = word.days.shift();
+      var oldest = word.days.shift(), worse = dayWorse(oldest);
       word.old = word.old ? merged(word.old, oldest) : oldest;
+      word.worse = [(word.worse ? word.worse[0] : 0) + worse.errors, (word.worse ? word.worse[1] : 0) + worse.latency];
     }
+  }
+
+  // Replication by day (product decision: 2 separate days, cfg.minDays): a
+  // day counts when it holds MIN_DAY_N occurrences or more of the word
+  // (design choice: words repeat less often than sequences, whose days
+  // need cfg.minDayN keystrokes) and the word did worse than predicted
+  // that day: more occurrences with an error than expected, or a mean
+  // time above its letters'.
+  var MIN_DAY_N = 2;
+  function dayWorse(t) {
+    var counts = t.n >= MIN_DAY_N;
+    return { errors: counts && t.errors > t.expected, latency: counts && t.latencyCount > 0 && t.latencySum > 0 };
+  }
+
+  // A word's typing weighted for recency, as a sequence's (FT.evidence):
+  // each tally by 0.5^(later occurrences / cfg.halfLifeObs) times the
+  // FSRS-shaped decay of its age in days (FT.stats.recencyWeight), for its
+  // expected errors too; the judgement's evidence (FT.judgement).
+  function tallies(word) { return word.old ? [word.old].concat(word.days) : word.days; }
+  function aggregate(list, day, cfg) {
+    var sum = { count: 0, errors: 0, expected: 0, latencyCount: 0, latencySum: 0, latencySquares: 0 }, later = 0;
+    for (var i = list.length - 1; i >= 0; i--) {
+      var t = list[i], w = Math.pow(0.5, later / cfg.halfLifeObs) * FT.stats.recencyWeight(day - t.day, cfg.stabilityDays);
+      sum.count += w * t.n; sum.errors += w * t.errors; sum.expected += w * t.expected;
+      sum.latencyCount += w * t.latencyCount; sum.latencySum += w * t.latencySum; sum.latencySquares += w * t.latencySquares;
+      later += t.n;
+    }
+    return sum;
+  }
+  function expectedRate(evidence) { return evidence.count > 0 ? evidence.expected / evidence.count : 0; }
+
+  // The judgement of every word on `day`, as the sequences' (FT.judgement)
+  // with the word's prediction in the place of the parent: the chance of an
+  // occurrence with an error, beta-binomial with an empirical-Bayes prior
+  // centred on the expected rate (Efron & Morris 1975), and the mean log
+  // time ratio against its letters', a normal model centred on 0. Flagged
+  // when credibly worse by the sequences' margins, replicated on cfg.minDays
+  // days (dayWorse) and within the posterior FDR set of its kind among the
+  // words alone (Müller, Parmigiani & Rice 2006), apart from the sequences;
+  // only with cfg.minN (recency-weighted) occurrences or more.
+  // Design choice: a word's prior weighs as much as WORD_PRIOR.max
+  // occurrences at most, so a word typed a few dozen times can show its own
+  // difficulty when most words are as their letters predict; the margins,
+  // replication and the FDR set keep chance out. Limitation: the expected
+  // rate is bounded as a parent's is (FT.judgement), so a word expected to
+  // hold an error more than half the time is judged against one half.
+  var WORD_PRIOR = { fallback: 20, unbounded: 20, min: 2, max: 20 };
+  function evaluate(state, cfg, day) {
+    var J = FT.judgement.items, out = {};
+    var items = Object.keys(state.words).map(function (k) {
+      var evidence = aggregate(tallies(state.words[k]), day, cfg);
+      return { key: k, evidence: evidence, parentRate: expectedRate(evidence), parentMu: 0 };
+    });
+    var hyper = J.hyperFor(items, WORD_PRIOR);
+    items.forEach(function (x) {
+      var r = J.judge(x.evidence, x.parentRate, 0, hyper, cfg), e = x.evidence;
+      if (r.insufficient) r.weak = r.hesitant = false;
+      r.key = x.key; r.n = e.count; r.errors = e.errors; r.latN = e.latencyCount;
+      out[x.key] = r;
+    });
+    J.replicate(out, function (k) { return daysWorse(state.words[k]); }, cfg);
+    J.keepFdrSets(out);
+    J.labelStates(out);
+    return { all: out, get: function (k) { return out[k]; }, hyper: hyper };
+  }
+  // On how many days a word did worse than predicted: { errors, latency },
+  // the days merged into its old tally included.
+  function daysWorse(word) {
+    var out = { errors: word.worse ? word.worse[0] : 0, latency: word.worse ? word.worse[1] : 0 };
+    word.days.forEach(function (t) { var d = dayWorse(t); out.errors += d.errors; out.latency += d.latency; });
+    return out;
   }
 
   // Stored form (design choice): each tally as an array in DAY_FIELDS'
@@ -156,7 +228,7 @@
     var words = {};
     Object.keys(state.words).forEach(function (k) {
       var w = state.words[k], stored = { d: w.days.map(packTally), s: w.session };
-      if (w.old) stored.o = packTally(w.old);
+      if (w.old) { stored.o = packTally(w.old); stored.w = w.worse; }
       if (w.stage) stored.g = w.stage;
       words[k] = stored;
     });
@@ -167,11 +239,11 @@
     var state = { words: {}, lastDay: stored.lastDay };
     Object.keys(stored.words).forEach(function (k) {
       var w = stored.words[k];
-      state.words[k] = { days: w.d.map(unpackTally), old: w.o ? unpackTally(w.o) : null, session: w.s, stage: w.g || null };
+      state.words[k] = { days: w.d.map(unpackTally), old: w.o ? unpackTally(w.o) : null, worse: w.w || null, session: w.s, stage: w.g || null };
     });
     return state;
   }
 
   FT.words = { MIN_LETTERS: MIN_LETTERS, KEPT_DAYS: KEPT_DAYS, keyOf: keyOf, occurrences: occurrences, predictor: predictor, cost: cost,
-    emptyState: emptyState, ingest: ingest, pack: pack, unpack: unpack };
+    emptyState: emptyState, ingest: ingest, evaluate: evaluate, pack: pack, unpack: unpack };
 })(globalThis.FT);

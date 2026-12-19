@@ -84,13 +84,14 @@
   // of error rates; sigma2, the keystroke variance of log time ratios; tau2,
   // the variance of contexts' mean log ratios around their parents'.
   // items: [{ evidence, parentRate, parentMu }].
-  function hyperFor(items) {
+  // kappa: the bounds of the prior strength, HYPER.kappa's unless given.
+  function hyperFor(items, kappa) {
     var sigma2 = keystrokeVariance(items);
-    return { kappa: priorStrength(items), sigma2: sigma2, tau2: contextVariance(items, sigma2) };
+    return { kappa: priorStrength(items, kappa || HYPER.kappa), sigma2: sigma2, tau2: contextVariance(items, sigma2) };
   }
-  function priorStrength(items) {
+  function priorStrength(items, bounds) {
     var big = items.filter(function (x) { return x.evidence.count >= HYPER.errorsMinCount; });
-    var kappa = HYPER.kappa.fallback;
+    var kappa = bounds.fallback;
     if (big.length >= HYPER.minContexts) {
       var spread = 0, sampling = 0, binomial = 0;
       big.forEach(function (x) {
@@ -98,9 +99,9 @@
         spread += (r - m) * (r - m); sampling += m * (1 - m) / x.evidence.count; binomial += m * (1 - m);
       });
       spread /= big.length; sampling /= big.length; binomial /= big.length;
-      kappa = spread - sampling > 1e-9 ? binomial / (spread - sampling) - 1 : HYPER.kappa.unbounded;
+      kappa = spread - sampling > 1e-9 ? binomial / (spread - sampling) - 1 : bounds.unbounded;
     }
-    return clamp(kappa, HYPER.kappa.min, HYPER.kappa.max);
+    return clamp(kappa, bounds.min, bounds.max);
   }
   function keystrokeVariance(items) {
     var squares = 0, df = 0;
@@ -161,13 +162,15 @@
   // the hysteresis of the stages (FT.stages) leaves room for.
   function stagesView(state, cfg, agg, c, hypers) {
     var recent = E.recentTyping(state, c.key, cfg), hyper = hypers[c.order];
-    var deficits = function (evidence, h) {
-      var post = posterior(evidence, c.parentErrorRate, c.parentMu, h);
-      return { errors: pErrorsAbove(post, post.m + cfg.minErrAbs / 2),
-        time: c.lateKey || !post.timed ? 0 : pSlowerBy(post, Math.log(1 + (cfg.minLatRel - 1) / 2)) };
-    };
-    return { all: deficits(agg[c.key], hyper),
-      recent: recent && deficits(recent, hyper) };
+    var deficits = function (evidence) { return halfMarginDeficits(evidence, c.parentErrorRate, c.parentMu, hyper, cfg, !c.lateKey); };
+    return { all: deficits(agg[c.key]), recent: recent && deficits(recent) };
+  }
+  // The probabilities of a deficit of at least half the margin that flags
+  // an item, in errors and, when its time is judged (timeJudged), in time.
+  function halfMarginDeficits(evidence, parentRate, parentMu, hyper, cfg, timeJudged) {
+    var post = posterior(evidence, parentRate, parentMu, hyper);
+    return { errors: pErrorsAbove(post, post.m + cfg.minErrAbs / 2),
+      time: !timeJudged || !post.timed ? 0 : pSlowerBy(post, Math.log(1 + (cfg.minLatRel - 1) / 2)) };
   }
 
   function aggregateAll(state, cfg, day) {
@@ -230,10 +233,15 @@
 
   function confirmAcrossDays(state, cfg, out) {
     var pooled = E.pooledLastDay(state);
+    replicate(out, function (k) { return E.daysWorse(state, k, cfg, pooled); }, cfg);
+  }
+  // Keeps the flags replicated on cfg.minDays days or more; daysWorse(key):
+  // { errors, latency }, the days it did worse on.
+  function replicate(out, daysWorse, cfg) {
     Object.keys(out).forEach(function (k) {
       var c = out[k];
       if (!(c.weak || c.hesitant)) { c.errDays = c.latDays = null; return; }
-      var worse = E.daysWorse(state, k, cfg, pooled);
+      var worse = daysWorse(k);
       c.errDays = worse.errors; c.latDays = worse.latency;
       var replicated = { errors: worse.errors >= cfg.minDays, time: worse.latency >= cfg.minDays };
       KINDS.forEach(function (kind) {
@@ -318,5 +326,10 @@
     };
   }
 
-  FT.judgement = { evaluate: evaluate, explain: explain };
+  // The steps of the judgement that other kinds of items share (FT.words):
+  // judge one item against its expected rate and time, the hyperparameters
+  // of a population of items, replication by day, the posterior FDR sets,
+  // the labels, and the probabilities the stages read.
+  FT.judgement = { evaluate: evaluate, explain: explain,
+    items: { judge: judge, hyperFor: hyperFor, replicate: replicate, keepFdrSets: keepFdrSets, labelStates: labelStates, halfMarginDeficits: halfMarginDeficits } };
 })(globalThis.FT);
