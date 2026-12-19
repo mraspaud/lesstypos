@@ -304,6 +304,14 @@ test('when every word slips more than its letters predict, by the same, none is 
   assert.deepEqual(flaggedWords(state), []);
 });
 
+test('the errors a word is expected to make, as shown, are its letters’ prediction as the other words bear it out', () => {
+  const state = typeDays({ vocabulary: NOISE_WORDS, keystroke: () => ({ p: 0.06, log: 0 }) });
+  const [key] = NOISE_WORDS, predicted = state.words[key].days.reduce((sum, t) => sum + t.expected, 0);
+  const { typed } = FT.words.evaluate(state, CFG, state.lastDay).get(key);
+  assert.ok(typed.expected > 1.5 * predicted, `${typed.expected} against ${predicted} predicted`);
+  near(typed.expected / typed.errors, 1, 0.25);
+});
+
 test('a day counts as slower only when the word was slower against its letters than the other words that day', () => {
   const state = FT.words.emptyState();
   for (let day = 1; day <= 6; day++) {
@@ -410,6 +418,18 @@ test('a word with errors spread over its letters is flagged, while none of its s
   assert.deepEqual(flaggedWords(state), ['beautiful']);
   const sequences = model.evaluate({ day: 10 }), inWord = (k) => ' beautiful '.includes(k);
   assert.deepEqual(plain(Object.values(sequences.all).filter((c) => inWord(c.key) && (c.weak || c.hesitant)).map((c) => c.key)), []);
+});
+
+// As a sequence's (FT.evidence), a word's typing weighs less the more
+// occurrences came after it and the older it is.
+test('a word’s older typing weighs less in its judgement, by the occurrences after it and by its age', () => {
+  const state = FT.words.emptyState();
+  ingestDay(state, Array(200).fill('water'), 1);
+  near(FT.words.evaluate(state, CFG, 1).get('water').n, 200);
+  assert.ok(FT.words.evaluate(state, CFG, 200).get('water').n < 150);
+  ingestDay(state, Array(200).fill('water'), 2);
+  const n = FT.words.evaluate(state, CFG, 2).get('water').n;
+  assert.ok(n > 200 && n < 250, String(n));
 });
 
 // Functionality: a flagged word is trained in stages, as a sequence is

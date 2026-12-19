@@ -841,6 +841,14 @@ test('a word with more errors than its letters predict, on several days, is trai
   assert.equal(ex.words.filter((w) => w.word === 'beautiful' && w.target === 'beautiful').length, 3);
 });
 
+test('a word is judged against what the model predicted before its exercise, so the first exercise’s words wait', () => {
+  const tr = FT.trainer.create({ seed: 24, now: () => Date.UTC(2026, 0, 1, 12) });
+  typeWithBeautiful(tr, 'relaxed', Date.UTC(2026, 0, 1, 9));
+  assert.deepEqual(plain(tr.profile().words.words), {});
+  typeWithBeautiful(tr, 'relaxed', Date.UTC(2026, 0, 1, 10), { seed: 2 });
+  assert.ok('water' in tr.profile().words.words);
+});
+
 test('speed bursts never feed the words', () => {
   const tr = FT.trainer.create({ seed: 22, now: () => Date.UTC(2026, 0, 4, 12) });
   daysWithBeautiful(tr, 3, 'bursts');
