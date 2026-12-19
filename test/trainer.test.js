@@ -796,3 +796,61 @@ test('a rebuild reproduces the fluency index', () => {
   assert.ok(tr.history()[4].fluencyWpm > 0);
   assert.deepEqual(plain(fields(rebuilt.history())), plain(fields(tr.history())));
 });
+
+// Functionality: words you stumble on (FT.words), end to end: the trainer
+// judges each word against what the sequence model predicted before the
+// exercise, trains the flagged ones in targeted practice, keeps their
+// evidence in the profile, and a rebuild gives it again. Speed bursts never
+// feed it (product decision), as they never feed the sequences.
+const EVERYDAY = ['water', 'house', 'people', 'little', 'should', 'think', 'great', 'where', 'there', 'about', 'other', 'which', 'their', 'would', 'these', 'thing'];
+// An exercise of `type` over these words, each 3 times, with "beautiful"
+// among them `hard` times, typed at 120 ms a key; every "beautiful" slips
+// on one of its letters, in turn, then is corrected.
+function typeWithBeautiful(tr, type, startedAt, { hard = 6, seed = 1 } = {}) {
+  const rng = FT.rng(seed), targets = [];
+  for (let i = 0; i < 3; i++) EVERYDAY.forEach((w) => targets.push(w));
+  for (let i = 0; i < hard; i++) targets.splice(Math.floor(rng() * targets.length), 0, 'beautiful');
+  const s = FT.session.create(targets);
+  let t = 0, slips = 0;
+  for (const w of s.state().words.slice()) {
+    Array.from(w.target + ' ').forEach((ch, pos) => {
+      if (w.target === 'beautiful' && pos === slips % 9) { s.input({ kind: 'text', data: 'z', t: (t += 120) }); s.input({ kind: 'back', t: (t += 150) }); }
+      s.input({ kind: 'text', data: ch, t: (t += 120) });
+    });
+    if (w.target === 'beautiful') slips++;
+  }
+  const input = { type, startedAt, durationMs: t, words: s.state().words.filter((x) => x.committed) };
+  if (type === 'bursts') input.rounds = [{ start: 0, end: t }];
+  return tr.finish(input);
+}
+// Two exercises a day over `days` days, from 1 Jan 2026.
+function daysWithBeautiful(tr, days, type = 'relaxed') {
+  const raws = [];
+  for (let i = 0; i < 2 * days; i++) raws.push(typeWithBeautiful(tr, type, Date.UTC(2026, 0, 1 + Math.floor(i / 2), 9 + i % 2), { seed: i + 1 }).raw);
+  return raws;
+}
+
+test('a word with more errors than its letters predict, on several days, is trained as a word in targeted practice', () => {
+  const tr = FT.trainer.create({ seed: 21, now: () => Date.UTC(2026, 0, 4, 12) });
+  daysWithBeautiful(tr, 3);
+  const [word] = tr.wordTargets();
+  assert.equal(word.key, 'beautiful');
+  assert.equal(word.kind, 'word');
+  assert.equal(tr.explainWord('beautiful').state, 'weak');
+  const ex = tr.newExercise({ type: 'targeted' });
+  assert.equal(ex.words.filter((w) => w.word === 'beautiful' && w.target === 'beautiful').length, 3);
+});
+
+test('speed bursts never feed the words', () => {
+  const tr = FT.trainer.create({ seed: 22, now: () => Date.UTC(2026, 0, 4, 12) });
+  daysWithBeautiful(tr, 3, 'bursts');
+  assert.deepEqual(plain(tr.profile().words.words), {});
+});
+
+test('a rebuild from the raw exercises gives the same words and their stages', () => {
+  const tr = FT.trainer.create({ seed: 23, now: () => Date.UTC(2026, 0, 4, 12) });
+  const raws = daysWithBeautiful(tr, 3);
+  const rebuilt = FT.trainer.rebuild(JSON.parse(JSON.stringify(raws)), { seed: 23 });
+  assert.ok(tr.profile().words.words.beautiful.g, 'beautiful has a stage');
+  assert.deepEqual(plain(rebuilt.profile().words), plain(tr.profile().words));
+});
