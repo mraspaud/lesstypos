@@ -249,10 +249,10 @@
   // them (each plus 1, so that few words leave it near 1), which scales the
   // errors expected; centre, the other words' mean log time ratio against
   // their letters. So what the prediction misses for every word alike flags
-  // none: in the backup of 11 Dec, the keystrokes of words were on average
-  // about 9% slower than their contexts predicted (perhaps because the
-  // model trims slow outliers and short contexts are made up mostly of the
-  // commonest words; not checked). own, all: a word's evidence, all words'.
+  // none. In the backup of 11 Dec, untrimmed, the keystrokes of words were
+  // on average about 9% slower than their contexts predicted; trimmed as
+  // the model trims (cost), their occurrences were about 2% faster. own,
+  // all: a word's evidence, all words'.
   function calibration(own, all) {
     var rest = minus(all, own);
     return { errors: (rest.errors + 1) / (rest.expected + 1), centre: rest.latencyCount > 0 ? rest.latencySum / rest.latencyCount : 0 };
@@ -260,28 +260,27 @@
 
   // The judgement of every word on `day`, as the sequences' (FT.judgement)
   // with the word's calibrated prediction in the place of the parent: the
-  // chance of an occurrence with an error, beta-binomial with an
-  // empirical-Bayes prior centred on the expected rate (Efron & Morris
-  // 1975), and the mean log time ratio against its letters', a normal model
-  // centred on the other words'. Flagged when credibly worse by the
-  // sequences' margins, replicated on cfg.minDays days (worseOnDay) and
-  // within the posterior FDR set of its kind among the words alone
-  // (Müller, Parmigiani & Rice 2006), apart from the sequences; only with
-  // cfg.minN (recency-weighted) occurrences or more.
-  // Design choice: the prior strength of the error rates, estimated from
-  // the words as the sequences' is, is held to 10-50 occurrences, so a word
-  // typed a few dozen times can show its own difficulty when most words are
-  // as their letters predict (the method of moments then puts it in the
-  // thousands). In simulation (as test/words.test.js types), 50 found a
-  // word with 6% errors per keystroke against 1% predicted, over 30
-  // occurrences, in 11 runs of 12, and in 36 runs of 127 words typed as
-  // predicted it flagged one; 20 or 30 flagged several such words, and 100
-  // found the hard word in half the runs.
+  // chance of an occurrence with an error, beta-binomial with a prior
+  // centred on the expected rate, and the mean log time ratio against its
+  // letters', a normal model centred on the other words'. Flagged when
+  // credibly worse by the sequences' margins, replicated on cfg.minDays
+  // days (worseOnDay) and within the posterior FDR set of its kind among
+  // the words alone (Müller, Parmigiani & Rice 2006), apart from the
+  // sequences; only with cfg.minN (recency-weighted) occurrences or more.
+  // Design choice: the prior strength of the error rates is held to at most
+  // 50 occurrences (at least 10). Estimated by the method of moments as the
+  // sequences' is, it comes out above when most words are as their letters
+  // predict (about 70 on the backup of 11 Dec, unbounded in simulation), so
+  // in effect it is a fixed strength of 50, chosen for power: not an
+  // empirical-Bayes prior in the sense of Efron & Morris (1975), and the
+  // posterior FDR of 5% holds only as far as this chosen prior does.
+  // tools/word_simulation.js compares strengths (prior: another in its
+  // place).
   // Limitation: the expected rate is bounded as a parent's is
   // (FT.judgement), so a word expected to hold an error more than half the
   // time is judged against one half.
   var WORD_PRIOR = { kappa: { fallback: 50, unbounded: 50, min: 10, max: 50 } };
-  function evaluate(state, cfg, day) {
+  function evaluate(state, cfg, day, prior) {
     var J = FT.judgement.items, out = {}, byKey = {}, all = emptyTally(day);
     var items = Object.keys(state.words).map(function (k) {
       var x = byKey[k] = { key: k, evidence: aggregate(tallies(state.words[k]), day, cfg) };
@@ -292,7 +291,7 @@
       x.calibration = calibration(x.evidence, all);
       x.parentRate = expectedRate(x.evidence) * x.calibration.errors; x.parentMu = x.calibration.centre;
     });
-    var hyper = J.hyperFor(items, WORD_PRIOR);
+    var hyper = J.hyperFor(items, prior || WORD_PRIOR);
     var judgeFully = function (x) { return J.judge(x.evidence, x.parentRate, x.parentMu, hyper, cfg); };
     items.forEach(function (x) {
       var e = x.evidence, r = e.count >= cfg.minN ? judgeFully(x) : estimatesOnly(x, hyper, cfg);

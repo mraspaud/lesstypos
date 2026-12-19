@@ -368,6 +368,16 @@ test('a word typed fewer than minN times and not for over 30 days is let go, unl
   assert.deepEqual(Object.keys(state.words).sort(), ['house', 'people', 'water']);
 });
 
+// Design choice: the prior strength of the error rates is held to at most
+// 50 occurrences; the method of moments puts it above when most words
+// are as their letters predict, so in effect it is fixed at 50, chosen for
+// power (tools/word_simulation.js compares others, given in its place).
+test('the error rates of words are judged with a prior strength of 50 occurrences, or another given for comparison', () => {
+  const state = typeDays({ vocabulary: NOISE_WORDS, count: 200, days: 3 });
+  assert.equal(FT.words.evaluate(state, CFG, 3).hyper.kappa, 50);
+  assert.equal(FT.words.evaluate(state, CFG, 3, { kappa: { fallback: 20, unbounded: 20, min: 10, max: 20 } }).hyper.kappa, 20);
+});
+
 test('the words flagged keep a posterior FDR of at most 5% of each kind', () => {
   const mild = Object.fromEntries(NOISE_WORDS.slice(0, 40).map((w, i) => [w, { p: 0.03 + 0.002 * i, log: 0.01 * (i % 20) }]));
   const state = typeDays({ vocabulary: NOISE_WORDS, keystroke: (w) => mild[w] || NOISE, seed: 3 });
