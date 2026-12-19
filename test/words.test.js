@@ -306,3 +306,64 @@ test('a word with errors spread over its letters is flagged, while none of its s
   const sequences = model.evaluate({ day: 10 }), inWord = (k) => ' beautiful '.includes(k);
   assert.deepEqual(plain(Object.values(sequences.all).filter((c) => inWord(c.key) && (c.weak || c.hesitant)).map((c) => c.key)), []);
 });
+
+// Functionality: a flagged word is trained in stages, as a sequence is
+// (FT.stages): weak -> improving -> consolidating -> mastered, moved by its
+// recent typing (its latest days holding 20 occurrences or more on 2 days
+// or more) with the sequences' hysteresis. Words never wait their turn:
+// the waiting list of the effect measure takes sequences and slip pairs only.
+// Days of "beautiful": on day i, typed counts[i - 1] times, every one with
+// an error when wrong(day), else clean; one session a day.
+function beautifulDays(counts, wrong, state = FT.words.emptyState()) {
+  const changes = [];
+  counts.forEach((n, i) => {
+    const day = i + 1;
+    ingestDay(state, Array(n).fill('beautiful'), day, { keystroke: (w, pos) => ({ err: wrong(day) && pos === 2 ? 1 : 0 }), predict: flatPrediction(0.005) });
+    changes.push(...plain(FT.words.endSession(state, FT.words.evaluate(state, CFG, day), { session: day, day }, CFG)));
+  });
+  return { state, changes, stage: state.words.beautiful.stage };
+}
+const errorsUntilDay = (last) => (day) => day <= last;
+
+test('a word confirmed on 2 days enters training at once, never waiting its turn', () => {
+  const { changes } = beautifulDays([6, 6], () => true);
+  assert.deepEqual(changes, [{ key: 'beautiful', from: null, to: 'weak', reason: 'weak', reasons: ['errors'] }]);
+});
+
+test('a weak word whose last 2 days are clean starts improving, though all its typing still flags it', () => {
+  const { state, stage } = beautifulDays([6, 6, 6, 6, 12, 12], errorsUntilDay(4));
+  assert.equal(FT.words.evaluate(state, CFG, 6).get('beautiful').weak, true);
+  assert.equal(stage.name, 'improving');
+});
+
+test('a clean streak on a single day does not graduate a weak word', () => {
+  assert.equal(beautifulDays([6, 6, 6, 6, 30], errorsUntilDay(4)).stage.name, 'weak');
+});
+
+// Design choice: a word's check passes when the word is typed 2 times or
+// more in a session (a sequence's needs 10 keystrokes in 3 distinct words).
+test('an improving word starts consolidating in a session that types it twice without a deficit', () => {
+  const twice = beautifulDays([6, 6, 6, 6, 12, 12, 2], errorsUntilDay(4)).state.words.beautiful.stage;
+  assert.deepEqual(plain(twice), { name: 'consolidating', interval: 1, due: 8 });
+  assert.equal(beautifulDays([6, 6, 6, 6, 12, 12, 1], errorsUntilDay(4)).stage.name, 'improving');
+});
+
+// Functionality: the words in training, as targets: errors before
+// slowness, then by priority (the stage's demand x (1 + the excess)), and
+// an exercise takes the first 3 (design choice).
+const target = (key, o = {}) => ({ key, kind: 'word', priority: 1, errors: true, due: false, ...o });
+
+test('the words in training are targets, those with more errors first, each by its stage’s demand and excess', () => {
+  const { state } = beautifulDays([6, 6], () => true);
+  const [t] = plain(FT.words.trainingTargets(state, FT.words.evaluate(state, CFG, 2), 2));
+  assert.equal(t.key, 'beautiful');
+  assert.equal(t.kind, 'word');
+  assert.equal(t.stage, 'weak');
+  assert.equal(t.errors, true);
+  assert.ok(t.priority > 1 && t.excess > 0);
+});
+
+test('an exercise trains at most 3 words', () => {
+  const targets = ['water', 'house', 'beautiful', 'people'].map((k) => target(k));
+  assert.deepEqual(plain(FT.words.forExercise(targets).map((t) => t.key)), ['water', 'house', 'beautiful']);
+});

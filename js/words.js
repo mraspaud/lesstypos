@@ -217,8 +217,76 @@
     J.replicate(out, function (k) { return daysWorse(state.words[k]); }, cfg);
     J.keepFdrSets(out);
     J.labelStates(out);
-    return { all: out, get: function (k) { return out[k]; }, hyper: hyper };
+    var evidenceOf = {};
+    items.forEach(function (x) { evidenceOf[x.key] = x.evidence; });
+    return { all: out, get: function (k) { return out[k]; }, hyper: hyper,
+      forStages: function (k) { return stagesView(state.words[k], evidenceOf[k], hyper, cfg); } };
   }
+
+  // What the training stages read of a word (FT.stages), as of a sequence
+  // (FT.judgement): the probabilities of a deficit of at least half the
+  // margin that flags it, on all its typing and on its recent typing (null
+  // without enough of it), each against its own prediction.
+  function stagesView(word, all, hyper, cfg) {
+    var recent = recentTyping(word, cfg);
+    var deficits = function (e) { return FT.judgement.items.halfMarginDeficits(e, expectedRate(e), 0, hyper, cfg, true); };
+    return { all: deficits(all), recent: recent && deficits(recent) };
+  }
+  // A word's recent typing, as a sequence's (FT.evidence.recentTyping): its
+  // latest days, pooled, from the newest back until they hold at least
+  // cfg.recentN occurrences on at least cfg.recentDays days; null until it
+  // has typed that much in the days kept apart.
+  function recentTyping(word, cfg) {
+    var sum = { count: 0, errors: 0, expected: 0, latencyCount: 0, latencySum: 0, latencySquares: 0 };
+    for (var i = word.days.length - 1, days = 1; i >= 0; i--, days++) {
+      var t = word.days[i];
+      sum.count += t.n; sum.errors += t.errors; sum.expected += t.expected;
+      sum.latencyCount += t.latencyCount; sum.latencySum += t.latencySum; sum.latencySquares += t.latencySquares;
+      if (days >= cfg.recentDays && sum.count >= cfg.recentN) return sum;
+    }
+    return null;
+  }
+
+  // The stages after a session, as a sequence's (FT.stages.advance; no
+  // waiting list for words). Design choice: a word's check passes when the
+  // word is typed WORD_STAGES.reviewN times or more in the session (a
+  // sequence's needs keystrokes in several distinct words).
+  var WORD_STAGES = { reviewN: 2, reviewWords: 1 };
+  function seenIn(word, session) {
+    var n = word.session && word.session[0] === session ? word.session[1] : 0;
+    return { count: n, distinctWords: n ? 1 : 0 };
+  }
+  function endSession(state, evaluation, meta, cfg) {
+    var changes = [], stageCfg = Object.assign({}, cfg, { stages: WORD_STAGES });
+    Object.keys(state.words).forEach(function (k) {
+      var word = state.words[k], j = evaluation.get(k);
+      if (!word.stage && !(j.weak || j.hesitant)) return;
+      var item = { key: k, stage: word.stage, judged: j, view: function () { return evaluation.forStages(k); }, seen: seenIn(word, meta.session), waits: false };
+      var change = FT.stages.advance(item, meta.day, stageCfg);
+      if (change) changes.push(change);
+      word.stage = item.stage;
+    });
+    return changes;
+  }
+
+  // The words to practise on `day`, as the sequences (FT.stages.trainingTargets):
+  // those with more errors first, then by priority, the stage's demand x (1 +
+  // the larger excess, in errors or time); a word's own frequency already
+  // brought it to judgement, so it is not weighed again (design choice).
+  function trainingTargets(state, evaluation, day) {
+    var out = [];
+    Object.keys(state.words).forEach(function (k) {
+      var stage = state.words[k].stage, demand = FT.stages.demand(stage, day);
+      if (!demand) return;
+      var j = evaluation.get(k), excess = Math.max(0, j.errorRate / j.parentErrorRate - 1, j.latRel - 1);
+      out.push({ key: k, kind: 'word', stage: stage.name, due: stage.name === 'consolidating' || stage.name === 'mastered',
+        state: j.state, priority: demand * (1 + excess), excess: excess, errors: !!j.weak });
+    });
+    return out.sort(function (a, b) { return b.errors - a.errors || b.priority - a.priority; });
+  }
+  // The words one exercise trains: the first WORDS_PER_EXERCISE (design choice).
+  var WORDS_PER_EXERCISE = 3;
+  function forExercise(targets) { return targets.slice(0, WORDS_PER_EXERCISE); }
   // On how many days a word did worse than predicted: { errors, latency },
   // the days merged into its old tally included.
   function daysWorse(word) {
@@ -257,5 +325,6 @@
   }
 
   FT.words = { MIN_LETTERS: MIN_LETTERS, KEPT_DAYS: KEPT_DAYS, keyOf: keyOf, occurrences: occurrences, predictor: predictor, cost: cost,
-    emptyState: emptyState, ingest: ingest, evaluate: evaluate, pack: pack, unpack: unpack };
+    emptyState: emptyState, ingest: ingest, evaluate: evaluate, endSession: endSession, trainingTargets: trainingTargets, forExercise: forExercise,
+    WORDS_PER_EXERCISE: WORDS_PER_EXERCISE, pack: pack, unpack: unpack };
 })(globalThis.FT);
