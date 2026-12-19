@@ -15,26 +15,29 @@
   var percent = function (x) { return Math.round(x * 1000) / 10 + '%'; };
 
   // Builders. ctx: { corpus, frontier, nextSeed(), trainingTargets(),
-  // contrastPairs() (the confirmed slip pairs in training, FT.subs) };
-  // o: the request ({ type, pinned, text, batch }). Every exercise gets its
-  // own stream of words.
+  // contrastPairs() (the confirmed slip pairs in training, FT.subs),
+  // wordTargets() (the words in training, FT.words) }; o: the request
+  // ({ type, pinned (sequences), pinnedWord, text, batch }). Every exercise
+  // gets its own stream of words.
   function generated(def) {
     return function (ctx, o) {
-      var pinned = def.targets && o.pinned && o.pinned.length;
-      var shares = def.shares, targets = [], contrast = [];
+      var pinned = def.targets && ((o.pinned && o.pinned.length) || o.pinnedWord);
+      var shares = def.shares, targets = [], contrast = [], words = [];
       if (pinned) {
-        targets = FT.stages.forExercise(o.pinned.map(function (k) { return { key: k, priority: 1, stage: 'weak' }; }));
+        if (o.pinned) targets = FT.stages.forExercise(o.pinned.map(function (k) { return { key: k, priority: 1, stage: 'weak' }; }));
+        if (o.pinnedWord) words = [{ key: o.pinnedWord, kind: 'word', priority: 1, stage: 'weak', pinned: true }];
         shares = PINNED_SHARES;
       } else if (def.targets) {
         targets = FT.stages.forExercise(ctx.trainingTargets());
       }
       if (def.contrast && !pinned) contrast = contrastSets(ctx);
+      if (def.words && !pinned) words = FT.words.forExercise(ctx.wordTargets());
       var frontier = def.familiar ? Math.max(def.familiar * ctx.frontier, FAMILIAR_FLOOR) : ctx.frontier;
       var gen = FT.generator.create({ corpus: ctx.corpus, seed: ctx.nextSeed(), shares: shares });
-      var request = { frontier: frontier, targets: targets, contrast: contrast };
-      return { type: o.type, words: gen.next(FIRST_BATCH, request), more: function (n) { return gen.next(n, request); }, targets: targets,
+      var request = { frontier: frontier, targets: targets, contrast: contrast, words: words };
+      return { type: o.type, words: gen.next(FIRST_BATCH, request), more: function (n) { return gen.next(n, request); }, targets: targets, wordTargets: words,
         contrast: contrast.map(function (s) { return { intended: s.intended, typed: s.typed }; }),
-        noTargets: !!def.reportsMissingTargets && !pinned && !targets.length && !contrast.length };
+        noTargets: !!def.reportsMissingTargets && !pinned && !targets.length && !contrast.length && !words.length };
     };
   }
   // The contrast words (FT.contrast) of each slip pair in training that has some.
@@ -147,23 +150,28 @@
     },
     targeted: {
       name: 'Targeted practice',
-      build: generated({ targets: true, contrast: true, shares: TARGETED_SHARES, reportsMissingTargets: true }),
+      build: generated({ targets: true, contrast: true, words: true, shares: TARGETED_SHARES, reportsMissingTargets: true }),
       feeds: { sequences: true, substitutions: true, slipEvidence: true },
       card: function (settings, exercise) { return targetedCard(exercise); },
     },
   };
 
   // The targeted card names what the exercise holds: the sequences in
-  // training, the contrast words of slip pairs (FT.contrast), or both. With
-  // contrast words it asks for accuracy before speed. Before an exercise is
-  // built, it has sequences.
+  // training, the contrast words of slip pairs (FT.contrast), the words you
+  // stumble on (FT.words), or a word chosen to practise. With contrast words
+  // it asks for accuracy before speed. Before an exercise is built, it has
+  // sequences.
   function targetedCard(exercise) {
     var sequences = !exercise || !!(exercise.targets && exercise.targets.length), pairs = (exercise && exercise.contrast) || [];
+    var words = (exercise && exercise.wordTargets) || [], chosen = words.length === 1 && words[0].pinned ? words[0].key : null;
     var contrast = pairs.length ? 'words that help you tell ' + listed(pairs.map(function (p) { return p.intended + ' from ' + p.typed; })) : null;
+    var mixed = [contrast, words.length && !chosen ? 'the words you stumble on, a few times each' : null].filter(Boolean);
     var pace = 'Your normal, relaxed pace' + (contrast ? ', accuracy before speed' : '') + '; keep the rhythm even.';
-    if (!sequences && contrast) return ['Everyday words, and some chosen for letters that are easy to swap. ' + pace, 'It mixes in ' + contrast + '.'];
+    if (chosen) return ['Everyday words, with ' + chosen + ' every few words. ' + pace, 'It brings ' + chosen + ' back often, never twice in a row, always among other words.'];
+    if (!sequences && contrast && mixed.length === 1) return ['Everyday words, and some chosen for letters that are easy to swap. ' + pace, 'It mixes in ' + contrast + '.'];
+    if (!sequences && mixed.length) return ['Everyday words, and some chosen for you. ' + pace, 'It mixes in ' + listed(mixed) + '.'];
     return ['Words that carry the sequences in your focus list. ' + pace,
-      'It gives the sequences you are training many varied repetitions' + (contrast ? ', and mixes in ' + contrast : '') + '.'];
+      'It gives the sequences you are training many varied repetitions' + (mixed.length ? ', and mixes in ' + listed(mixed) : '') + '.'];
   }
   // a, b and c.
   function listed(items) { return items.length > 1 ? items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1] : items[0]; }

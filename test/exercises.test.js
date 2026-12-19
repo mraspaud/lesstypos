@@ -129,8 +129,10 @@ test('restarting a benchmark gives a fresh sample', () => {
 // reviews or every slower sequence: due reviews and the others are chosen
 // apart, and the others keep a few places beside the ones with more errors.
 const targetOf = (key, stage, { errors = false, due = false, priority = 1 } = {}) => ({ key, stage, errors, due, priority, excess: 0.5 });
-const exerciseTargets = (targets) => FT.exercises.build({ corpus: FT.corpus.get('en'), frontier: 2000, nextSeed: () => 1,
-  trainingTargets: () => targets, contrastPairs: () => [] }, { type: 'targeted' });
+// What the trainer gives an exercise to build from (FT.exercises.build's ctx): nothing in training, unless o says.
+const exerciseCtx = (o = {}) => ({ corpus: FT.corpus.get('en'), frontier: 266, nextSeed: () => 9, trainingTargets: () => [], contrastPairs: () => [],
+  wordTargets: () => [], ...o });
+const exerciseTargets = (targets) => FT.exercises.build(exerciseCtx({ frontier: 2000, nextSeed: () => 1, trainingTargets: () => targets }), { type: 'targeted' });
 const MANY_ERRORS = ['th', 'he', 'in', 'er', 'an', 're', 'on', 'at', 'en', 'nd', 'ti', 'es'].map((k) => targetOf(k, 'weak', { errors: true }));
 const DUE_REVIEW = targetOf('or', 'consolidating', { due: true, priority: 0.3 });
 const SLOWER = targetOf('ing', 'weak'), IMPROVING = targetOf('te', 'improving', { priority: 0.6 });
@@ -152,4 +154,32 @@ test('the places one kind of sequence cannot fill go to the other kind', () => {
   const fewErrors = keysOf([...MANY_ERRORS.slice(0, 2), ...manySlower]);
   assert.equal(fewErrors.length, 10);
   assert.ok(fewErrors.includes('th') && fewErrors.includes('he'));
+});
+
+// Functionality: words you stumble on (FT.words) are trained in targeted
+// practice, after the sequences, and a word can be practised on its own
+// (pinned), as a sequence can.
+const word = (key) => ({ key, kind: 'word', priority: 1, stage: 'weak', errors: true });
+const timesOf = (ex, key) => ex.words.filter((w) => w.word === key && w.target === key).length;
+
+test('targeted practice trains the words in training, at most 3 of them; relaxed practice does not', () => {
+  const ctx = exerciseCtx({ wordTargets: () => ['beautiful', 'because', 'through', 'people'].map(word) });
+  const targeted = FT.exercises.build(ctx, { type: 'targeted' });
+  assert.deepEqual(plain(targeted.wordTargets.map((t) => t.key)), ['beautiful', 'because', 'through']);
+  assert.deepEqual(['beautiful', 'because', 'through', 'people'].map((k) => timesOf(targeted, k)), [3, 3, 3, 0]);
+  assert.equal(targeted.noTargets, false);
+  assert.equal(FT.exercises.build(ctx, { type: 'relaxed' }).words.filter((w) => w.target).length, 0);
+});
+
+test('a pinned word gives an exercise built around it, without the targets in training', () => {
+  const ctx = exerciseCtx({ trainingTargets: () => [{ key: 'str', priority: 1, stage: 'weak', errors: true }], wordTargets: () => [word('because')] });
+  const ex = FT.exercises.build(ctx, { type: 'targeted', pinnedWord: 'beautiful' });
+  assert.ok(timesOf(ex, 'beautiful') > 50, String(timesOf(ex, 'beautiful')));
+  assert.deepEqual(plain([...new Set(ex.words.filter((w) => w.target).map((w) => w.target))]), ['beautiful']);
+  assert.equal(ex.noTargets, false);
+});
+
+test('the targeted card says it mixes in the words you stumble on', () => {
+  const ex = FT.exercises.build(exerciseCtx({ wordTargets: () => [word('beautiful')] }), { type: 'targeted' });
+  assert.match(FT.exercises.instructions('targeted', {}, ex).counts, /words you stumble on/);
 });

@@ -59,7 +59,7 @@
     function newExercise(o) {
       return FT.exercises.build({
         corpus: corpus, frontier: difficulty.state().frontier, nextSeed: exerciseSeed,
-        trainingTargets: targets, contrastPairs: contrastPairs,
+        trainingTargets: targets, contrastPairs: contrastPairs, wordTargets: function () { return []; },
       }, o);
     }
     // The contrast pairs of the confirmed slip pairs in training
