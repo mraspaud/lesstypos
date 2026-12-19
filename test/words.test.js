@@ -81,12 +81,34 @@ test('an occurrence with errors counts one error, however many of its keystrokes
   assert.equal(costOf(['water'], (w, pos) => ({ err: pos > 2 ? 1 : 0 }), model).error, 1);
 });
 
-test('each clean keystroke is timed against its context: its log time ratio less the context’s', () => {
+// Design choice: an occurrence is timed once, by the mean of its clean
+// keystrokes, as it is one trial for its errors: the keystrokes of one
+// occurrence need not vary independently (a word typed in a slow moment is
+// slow throughout).
+test('an occurrence is timed once: the mean of its clean keystrokes’ log time ratios less their contexts’', () => {
   const model = judged({ ' w': { mu: 0.1 }, wa: { mu: -0.2 }, at: { mu: 0 }, te: { mu: 0.3 }, er: { mu: 0 } });
-  const cost = costOf(['water'], (w, pos) => (pos === 3 ? { err: 1 } : { logRatio: 0.5 }), model);
-  assert.equal(cost.latencyCount, 4);
-  near(cost.latencySum, (0.5 - 0.1) + (0.5 + 0.2) + 0.5 + 0.5);
-  near(cost.latencySquares, 0.4 ** 2 + 0.7 ** 2 + 0.5 ** 2 + 0.5 ** 2);
+  const cost = costOf(['water'], (w, pos) => (pos >= 3 ? { err: 1 } : { logRatio: 0.5 }), model);
+  const mean = ((0.5 - 0.1) + (0.5 + 0.2) + 0.5) / 3;
+  assert.equal(cost.latencyCount, 1);
+  near(cost.latencySum, mean);
+  near(cost.latencySquares, mean ** 2);
+});
+
+test('an occurrence without a clean keystroke is not timed', () => {
+  const cost = costOf(['water'], () => ({ err: 1 }), judged(WATER));
+  assert.equal(cost.latencyCount, 0);
+  assert.equal(cost.latencySum, 0);
+});
+
+// As the sequence model trims each context's keystrokes (Van Selst &
+// Jolicoeur 1994, FT.evidence), here among the keystrokes of an occurrence,
+// on their ratios to their contexts' (design choice: an occurrence is the
+// unit of time). So, as for sequences, one long pause is an outlier, not
+// the word's time.
+test('a keystroke far slower than the others of its occurrence is trimmed as an outlier', () => {
+  const residuals = [0.02, -0.03, 0.01, 0, Math.log(4)];
+  const cost = costOf(['water'], (w, pos) => ({ logRatio: residuals[pos] }), judged(WATER));
+  near(cost.latencySum, 0);
 });
 
 test('a keystroke is predicted from its longest context with enough timed keystrokes', () => {
@@ -140,8 +162,8 @@ test('a word keeps each day’s occurrences, those with an error, the errors exp
   assert.equal(day.n, 3);
   assert.equal(day.errors, 2);
   near(day.expected, 3 * (1 - 0.99 ** 5));
-  assert.equal(day.latencyCount, 4 + 4 + 5);
-  near(day.latencySum, 0.8);
+  assert.equal(day.latencyCount, 3);
+  near(day.latencySum, 0.2);
 });
 
 test('an exercise dated before the latest day joins the latest day: days only move forward', () => {
@@ -305,14 +327,21 @@ test('the words flagged keep a posterior FDR of at most 5% of each kind', () => 
 });
 
 // Days of typing fed to the sequence model and to the words, each word
-// predicted by the model as it stood before the day; on each, 400 words of
-// NOISE_WORDS, with "beautiful" every 100th; its keystrokes slip with
-// chance hardP, the others' with 1%.
-function typeDaysWithModel({ seed, hardP = 0.01, days = 10 }) {
+// predicted by the model as it stood before the day; on each, `count` words
+// of `vocabulary`, with "beautiful" every 100th; its keystrokes slip with
+// chance hardP, the others' with 1%, each occurrence's keystrokes sharing an offset of spread occurrenceSd (a word
+// typed in a slow moment is slow throughout); skew: 1 draws the words
+// uniformly, more draws the first ones more often, as a text's commonest
+// words are.
+function typeDaysWithModel({ seed, hardP = 0.01, days = 10, vocabulary = NOISE_WORDS, count = 400, skew = 1, occurrenceSd = 0 }) {
   const model = FT.model.create(), state = FT.words.emptyState(), rng = FT.rng(seed);
-  const keystroke = (w) => ({ err: rng() < (w === 'beautiful' ? hardP : 0.01) ? 1 : 0, logRatio: 0.25 * gauss(rng) });
+  let offset = 0;
+  const keystroke = (w, pos) => {
+    if (pos === 0 && occurrenceSd) offset = occurrenceSd * gauss(rng);
+    return { err: rng() < (w === 'beautiful' ? hardP : 0.01) ? 1 : 0, logRatio: offset + 0.25 * gauss(rng) };
+  };
   for (let day = 1; day <= days; day++) {
-    const words = Array.from({ length: 400 }, (_, i) => (i % 100 === 50 ? 'beautiful' : NOISE_WORDS[Math.floor(rng() * NOISE_WORDS.length)]));
+    const words = Array.from({ length: count }, (_, i) => (i % 100 === 50 ? 'beautiful' : vocabulary[Math.floor(rng() ** skew * vocabulary.length)]));
     const records = typedRecords(words, keystroke);
     const predict = FT.words.predictor(model.evaluate({ day }), { minN: CFG.minN, rawCount: model.rawCount });
     FT.words.ingest(state, records, { day, session: day, counted: everyWord }, CFG, predict);
@@ -323,6 +352,12 @@ function typeDaysWithModel({ seed, hardP = 0.01, days = 10 }) {
 
 test('words typed as the sequence model predicts them, over many seeds, are about never flagged', () => {
   const flagged = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((seed) => flaggedWords(typeDaysWithModel({ seed }).state));
+  assert.ok(flagged.length <= 1, JSON.stringify(flagged));
+});
+
+test('words typed as the sequence model predicts them, each occurrence slower or faster throughout, are about never flagged', () => {
+  const vocabulary = randomWords(FT, 300, 7).filter((w) => w.length >= 4);
+  const flagged = [1, 2, 3, 4].flatMap((seed) => flaggedWords(typeDaysWithModel({ seed, vocabulary, count: 600, skew: 2, occurrenceSd: 0.3 }).state));
   assert.ok(flagged.length <= 1, JSON.stringify(flagged));
 });
 

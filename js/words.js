@@ -73,24 +73,33 @@
   // error, whether it holds a first-try error (1) or not (0), and
   // expectedError, the chance its keystrokes predict of one, as the model
   // treats keystrokes as independent: 1 - the product of their chances of
-  // no error; and its clean keystrokes' log time ratios less their
-  // contexts' (the session's scale cancels in the ratio), summed with
-  // their squares. An occurrence is one trial, since the errors within one
-  // word are not independent (design choice).
+  // no error; and its time, the mean log time ratio of its clean keystrokes
+  // less their contexts' (the session's scale cancels in the ratio), as
+  // latencyCount 1 (0 without a clean keystroke), latencySum and
+  // latencySquares. Design choice: an occurrence is one trial for its
+  // errors and one measure of its time, since the keystrokes of one word
+  // are not independent (a word typed in a slow moment is slow
+  // throughout). Its keystrokes are trimmed as the sequence model trims a
+  // context's (Van Selst & Jolicoeur 1994, FT.evidence), here among them,
+  // on their ratios to their contexts' (design choice), so that, as for
+  // sequences, one long pause is an outlier and not the word's time.
   function cost(letters, predict, ownCount) {
-    var out = { error: 0, expectedError: 0, latencyCount: 0, latencySum: 0, latencySquares: 0 }, noError = 1, errors = 0;
     var predicted = letters.map(function (r) { return predict(r, ownCount); });
     if (predicted.indexOf(null) >= 0) return null;
+    var noError = 1, errors = 0, residuals = [];
     letters.forEach(function (r, i) {
       var c = predicted[i];
       noError *= 1 - c.errorRate; errors += r.err;
-      if (r.clean && r.logRatio != null && isFinite(r.logRatio)) {
-        var residual = r.logRatio - c.mu;
-        out.latencyCount++; out.latencySum += residual; out.latencySquares += residual * residual;
-      }
+      if (r.clean && r.logRatio != null && isFinite(r.logRatio)) residuals.push(r.logRatio - c.mu);
     });
-    out.error = Math.min(errors, 1); out.expectedError = 1 - noError;
-    return out;
+    var time = meanTrimmed(residuals);
+    return { error: Math.min(errors, 1), expectedError: 1 - noError,
+      latencyCount: time === null ? 0 : 1, latencySum: time || 0, latencySquares: time === null ? 0 : time * time };
+  }
+  function meanTrimmed(logRatios) {
+    if (!logRatios.length) return null;
+    var kept = FT.stats.vjTrim(logRatios.map(Math.exp)).map(Math.log);
+    return FT.stats.mean(kept);
   }
 
   // The evidence of each word (state.words[key]): days, the tallies of its
