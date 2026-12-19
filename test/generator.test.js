@@ -246,3 +246,48 @@ test('the random sample of a targeted exercise is pinned word for word', () => {
     'three', 'should', 'almost', 'next', 'while', 'making', 'every', 'support', 'live', 'car', 'had', 'because', 'doing', 'had', 'health',
     'part', 'without', 'house', 'much', 'often', 'him', 'air', 'find', 'four', 'during', 'times', 'end', "can't", 'other', 'what']);
 });
+
+// Functionality: words you stumble on (FT.words) are trained as words of
+// their own in targeted practice: each at most 3 times an exercise, never
+// within 3 words of itself, so always mixed with other words, and among the
+// sequences' targets rather than in their place (design choices).
+const TARGETED = { random: 0.2, target: 0.5, maintenance: 0.15 };
+const word = (key, o = {}) => ({ key, kind: 'word', priority: 1, stage: 'weak', errors: true, ...o });
+const THREE_WORDS = [word('beautiful'), word('because', { errors: false }), word('through', { stage: 'consolidating', due: true })];
+const targetedWords = (seed, request, n = 400) =>
+  FT.generator.create({ corpus: FT.corpus.get('en'), seed, shares: TARGETED }).next(n, { frontier: 266, targets: [], contrast: [], ...request });
+const timesOf = (words, key) => words.filter((w) => w.target === key).length;
+// The fewest words between two occurrences of the same word target.
+function closestRepeat(words, key) {
+  const at = words.map((w, i) => (w.word === key ? i : -1)).filter((i) => i >= 0);
+  return Math.min(...at.slice(1).map((i, k) => i - at[k] - 1));
+}
+
+test('each word in training comes 3 times an exercise, never within 3 words of itself, among the sequences’ targets', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const words = targetedWords(seed, { targets: [sequence('str', true, 1), sequence('ght', false, 1)], words: THREE_WORDS });
+    for (const t of THREE_WORDS) {
+      assert.equal(timesOf(words, t.key), 3, seed + ' ' + t.key);
+      assert.ok(closestRepeat(words, t.key) >= 3, seed + ' ' + t.key);
+    }
+    assert.ok(words.some((w) => w.target === 'str') && words.some((w) => w.target === 'ght'));
+  }
+});
+
+test('a word in training is a target word; one due for its check, a check', () => {
+  const words = targetedWords(1, { words: THREE_WORDS });
+  assert.deepEqual(plain([...new Set(words.filter((w) => w.target === 'beautiful').map((w) => w.source))]), ['target']);
+  assert.deepEqual(plain([...new Set(words.filter((w) => w.target === 'through').map((w) => w.source))]), ['maintenance']);
+});
+
+test('a pinned word comes in every target place, never within 3 words of itself', () => {
+  const words = targetedWords(5, { words: [word('beautiful', { pinned: true })] });
+  assert.ok(timesOf(words, 'beautiful') >= 60, String(timesOf(words, 'beautiful')));
+  assert.ok(closestRepeat(words, 'beautiful') >= 3);
+});
+
+test('words in training leave the random sample as it was, word for word', () => {
+  const randomOf = (words) => plain(words.filter((w) => w.source === 'random').map((w) => w.word).slice(0, 60));
+  const targets = [sequence('str', true, 1)];
+  assert.deepEqual(randomOf(targetedWords(266, { targets, words: THREE_WORDS })), randomOf(targetedWords(266, { targets })));
+});
