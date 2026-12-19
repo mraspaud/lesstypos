@@ -345,9 +345,17 @@
     });
     return out.sort(function (a, b) { return b.errors - a.errors || b.priority - a.priority; });
   }
-  // The words one exercise trains: the first WORDS_PER_EXERCISE (design choice).
+  // The words one exercise trains (design choice): WORDS_PER_EXERCISE, a due
+  // check keeping one place of its own and filling those the words in
+  // training leave; the others chosen by kind, as the sequences'
+  // (FT.stages.byKind).
   var WORDS_PER_EXERCISE = 3;
-  function forExercise(targets) { return targets.slice(0, WORDS_PER_EXERCISE); }
+  function forExercise(targets) {
+    var checks = targets.filter(function (t) { return t.due; }), training = targets.filter(function (t) { return !t.due; });
+    var chosen = checks.slice(0, checks.length && Math.max(1, WORDS_PER_EXERCISE - training.length));
+    chosen = chosen.concat(FT.stages.byKind(training, WORDS_PER_EXERCISE - chosen.length));
+    return targets.filter(function (t) { return chosen.indexOf(t) >= 0; });
+  }
   // Stored form (design choice): each tally as an array in DAY_FIELDS'
   // order, its sums to 9 significant digits, far below any decision
   // threshold, then its verdict, once settled, as one number (errors + 2 x

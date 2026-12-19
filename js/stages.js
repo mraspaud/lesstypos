@@ -192,13 +192,18 @@
   var EXERCISE_TARGETS = { training: 10, errors: 7, reviews: 10 };
   function forExercise(targets) {
     var reviews = targets.filter(function (t) { return t.due; }).slice(0, EXERCISE_TARGETS.reviews);
-    var training = targets.filter(function (t) { return !t.due; });
-    var errors = training.filter(function (t) { return t.errors; }), others = training.filter(function (t) { return !t.errors; });
-    var errorPlaces = Math.max(EXERCISE_TARGETS.errors, EXERCISE_TARGETS.training - others.length);
-    var chosen = errors.slice(0, errorPlaces);
-    chosen = chosen.concat(others.slice(0, EXERCISE_TARGETS.training - chosen.length), reviews);
+    var chosen = byKind(targets.filter(function (t) { return !t.due; }), EXERCISE_TARGETS.training).concat(reviews);
     return targets.filter(function (t) { return chosen.indexOf(t) >= 0; });
   }
+  // `places` of the targets in training (not due), in their order: about
+  // EXERCISE_TARGETS.errors in EXERCISE_TARGETS.training with more errors,
+  // the rest of the other kind, each kind filling the places the other cannot.
+  function byKind(training, places) {
+    var errors = training.filter(function (t) { return t.errors; }), others = training.filter(function (t) { return !t.errors; });
+    var errorPlaces = Math.max(Math.round(places * EXERCISE_TARGETS.errors / EXERCISE_TARGETS.training), places - others.length);
+    var chosen = errors.slice(0, errorPlaces);
+    return chosen.concat(others.slice(0, places - chosen.length));
+  }
 
-  FT.stages = { DEFAULTS: STAGE_CFG, next: next, demand: demand, endSession: endSession, advance: advance, trainingTargets: trainingTargets, forExercise: forExercise };
+  FT.stages = { DEFAULTS: STAGE_CFG, next: next, demand: demand, endSession: endSession, advance: advance, trainingTargets: trainingTargets, forExercise: forExercise, byKind: byKind };
 })(globalThis.FT);

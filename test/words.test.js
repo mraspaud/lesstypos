@@ -379,8 +379,8 @@ test('an improving word starts consolidating in a session that types it twice wi
 });
 
 // Functionality: the words in training, as targets: errors before
-// slowness, then by priority (the stage's demand x (1 + the excess)), and
-// an exercise takes the first 3 (design choice).
+// slowness, then by priority (the stage's demand x (1 + the excess)); an
+// exercise takes 3 of them (design choice).
 const target = (key, o = {}) => ({ key, kind: 'word', priority: 1, errors: true, due: false, ...o });
 
 test('the words in training are targets, those with more errors first, each by its stage’s demand and excess', () => {
@@ -393,9 +393,39 @@ test('the words in training are targets, those with more errors first, each by i
   assert.ok(t.priority > 1 && t.excess > 0);
 });
 
+const chosenKeys = (targets) => plain(FT.words.forExercise(targets).map((t) => t.key));
+const slower = (key, o = {}) => target(key, { errors: false, ...o });
+
 test('an exercise trains at most 3 words', () => {
   const targets = ['water', 'house', 'beautiful', 'people'].map((k) => target(k));
-  assert.deepEqual(plain(FT.words.forExercise(targets).map((t) => t.key)), ['water', 'house', 'beautiful']);
+  assert.deepEqual(chosenKeys(targets), ['water', 'house', 'beautiful']);
+});
+
+// Design choice: as the sequences (FT.stages.forExercise), about 7 of 10
+// places go to words with more errors and the rest to words only slower,
+// each kind filling the places the other cannot; a due check keeps one
+// place of its own.
+test('words with more errors take 2 of the 3 places and words only slower 1, each kind filling the places the other cannot', () => {
+  const errors = ['water', 'house', 'people', 'little'].map((k) => target(k));
+  const slow = ['think', 'great', 'where', 'should'].map((k) => slower(k));
+  assert.deepEqual(chosenKeys([...errors, slow[0]]), ['water', 'house', 'think']);
+  assert.deepEqual(chosenKeys(errors), ['water', 'house', 'people']);
+  assert.deepEqual(chosenKeys([errors[0], ...slow]), ['water', 'think', 'great']);
+});
+
+test('a due check keeps one of the 3 places, however many words wait in training', () => {
+  const state = typeDays({ vocabulary: NOISE_WORDS, count: 100, days: 3 });
+  const [due, ...weak] = NOISE_WORDS.slice(0, 4);
+  weak.forEach((k) => { state.words[k].stage = { name: 'weak' }; });
+  state.words[due].stage = { name: 'consolidating', interval: 1, due: 3 };
+  const chosen = FT.words.forExercise(FT.words.trainingTargets(state, FT.words.evaluate(state, CFG, 3), 3));
+  assert.equal(chosen.length, 3);
+  assert.ok(chosen.some((t) => t.key === due && t.due), JSON.stringify(plain(chosen)));
+});
+
+test('due checks fill the places the words in training leave', () => {
+  const checks = ['water', 'house', 'people'].map((k) => target(k, { due: true, stage: 'consolidating' }));
+  assert.deepEqual(chosenKeys([target('beautiful'), ...checks]), ['beautiful', 'water', 'house']);
 });
 
 // Functionality: why a word is judged as it is (the Sequences page's
