@@ -136,20 +136,28 @@
     var changes = [];
     Object.keys(state.contexts).forEach(function (k) {
       var c = state.contexts[k], j = evaluation.get(k);
-      if (!j) return;
-      var seen = observedIn(c, meta.session);
-      if (!c.stage && !(j.weak || j.hesitant)) return;
-      var unjudged = j.insufficient || j.redundant, flagged = j.weak || j.hesitant;
-      var read = unjudged ? UNJUDGED : readings(evaluation.forStages(k));
-      var nx = next(c.stage, { flagged: flagged, suspect: read.suspect, cleared: read.cleared,
-        noLongerWorse: !flagged && (unjudged || !suspectedOnAll(j, cfg)),
-        localN: seen.count, localWords: seen.distinctWords, day: meta.day,
-        waits: !!meta.drawable && !c.stage && meta.waits(k) }, cfg);
-      var from = c.stage ? c.stage.name : null, to = nx ? nx.name : null;
-      if (from !== to) changes.push({ key: k, from: from, to: to, reason: j.state, reasons: reasonsOf(j) });
-      c.stage = nx;
+      if (!j || (!c.stage && !(j.weak || j.hesitant))) return;
+      var item = { key: k, stage: c.stage, judged: j, view: function () { return evaluation.forStages(k); }, seen: observedIn(c, meta.session),
+        waits: !!meta.drawable && !c.stage && meta.waits(k) };
+      var change = advance(item, meta.day, cfg);
+      if (change) changes.push(change);
+      c.stage = item.stage;
     });
     return changes;
+  }
+  // One item's stage after a session, set on item: { key, stage, judged
+  // (its judgement), view() (what the stages read of it, forStages), seen
+  // (this session's { count, distinctWords }), waits }. Returns the change,
+  // or null.
+  function advance(item, day, cfg) {
+    var j = item.judged, unjudged = j.insufficient || j.redundant, flagged = j.weak || j.hesitant;
+    var read = unjudged ? UNJUDGED : readings(item.view());
+    var nx = next(item.stage, { flagged: flagged, suspect: read.suspect, cleared: read.cleared,
+      noLongerWorse: !flagged && (unjudged || !suspectedOnAll(j, cfg)),
+      localN: item.seen.count, localWords: item.seen.distinctWords, day: day, waits: item.waits }, cfg);
+    var from = item.stage ? item.stage.name : null, to = nx ? nx.name : null;
+    item.stage = nx;
+    return from !== to ? { key: item.key, from: from, to: to, reason: j.state, reasons: reasonsOf(j) } : null;
   }
 
   // Why a context is flagged, by the measure it is worse on: errors (weak)
@@ -192,5 +200,5 @@
     return targets.filter(function (t) { return chosen.indexOf(t) >= 0; });
   }
 
-  FT.stages = { DEFAULTS: STAGE_CFG, next: next, demand: demand, endSession: endSession, trainingTargets: trainingTargets, forExercise: forExercise };
+  FT.stages = { DEFAULTS: STAGE_CFG, next: next, demand: demand, endSession: endSession, advance: advance, trainingTargets: trainingTargets, forExercise: forExercise };
 })(globalThis.FT);
