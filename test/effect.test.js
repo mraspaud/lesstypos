@@ -72,6 +72,15 @@ test('an exercise counts the words chosen for each sequence', () => {
   assert.deepEqual({ ...seen.targeted }, { in: 2, ti: 1 });
 });
 
+// A word you stumble on (FT.words) is trained as itself: a word of 4
+// letters is no carrier chosen for the sequence of the same letters, so a
+// waiting sequence is not marked practised by the typist when the word is trained.
+test('a word trained as a word you stumble on is no word chosen for a sequence', () => {
+  const typed = typedWords(FT, [{ word: 'down', source: 'target', target: 'down', wordTarget: true }, { word: 'town', source: 'target', target: 'own' }], 'down town ');
+  const seen = FT.effect.tally({ words: typed, analyses: FT.align.analyzeWords(typed, {}), options: {} });
+  assert.deepEqual({ ...seen.targeted }, { own: 1 });
+});
+
 // ---------- trained against waiting ----------
 const DAYS = FT.effect.WAITING_DAYS;
 const sequenceSeen = (key, [n, errors, timed = 0, logSum = 0]) => ({ sequences: { [key]: [n, errors, timed, logSum] }, presses: {}, slips: {} });

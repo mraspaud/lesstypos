@@ -274,8 +274,10 @@ test('each word in training comes 3 times an exercise, never within 3 words of i
   }
 });
 
-test('a word in training is a target word; one due for its check, a check', () => {
+test('a word in training is a target word, marked as one; one due for its check, a check', () => {
   const words = targetedWords(1, { words: THREE_WORDS });
+  assert.ok(words.filter((w) => w.target === 'beautiful').every((w) => w.wordTarget === true));
+  assert.ok(words.filter((w) => w.target && !THREE_WORDS.some((t) => t.key === w.target)).every((w) => !w.wordTarget));
   assert.deepEqual(plain([...new Set(words.filter((w) => w.target === 'beautiful').map((w) => w.source))]), ['target']);
   assert.deepEqual(plain([...new Set(words.filter((w) => w.target === 'through').map((w) => w.source))]), ['maintenance']);
 });

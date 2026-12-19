@@ -64,9 +64,11 @@
     Object.keys(analysesOf).forEach(function (key) { out[key] = slipTally(analysesOf[key], m.options).presses[intendedOf[key]] || 0; });
     return out;
   }
+  // A word trained as itself (FT.words: meta.wordTarget) is no carrier
+  // chosen for a sequence.
   function targetedWords(words) {
     var out = {};
-    words.forEach(function (w) { if (w.meta && w.meta.target) out[w.meta.target] = (out[w.meta.target] || 0) + 1; });
+    words.forEach(function (w) { if (w.meta && w.meta.target && !w.meta.wordTarget) out[w.meta.target] = (out[w.meta.target] || 0) + 1; });
     return out;
   }
   // The presses of each intended key and the finger confusions among them

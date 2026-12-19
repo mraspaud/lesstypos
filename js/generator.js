@@ -220,13 +220,13 @@
       var out = [];
       while (out.length < n) {
         var r = slotRng();
-        var source = 'frontier', words = null, tgt = null, chosen = null;
+        var source = 'frontier', words = null, tgt = null, chosen = null, asWord = false;
         if (r < shares.random) {
           source = 'random'; words = [randomWord(R)];
         } else if (r < shares.random + shares.target && (contrast.length || training.length || wordTargets.length)) {
           source = 'target';
           tgt = wordTargets.length ? wordTarget(wordTargets, contrast.length + training.length > 0) : null;
-          if (tgt) { words = [tgt.key]; if (tgt.due) source = 'maintenance'; }
+          if (tgt) { words = [tgt.key]; asWord = true; if (tgt.due) source = 'maintenance'; }
           if (!words && contrast.length && (!training.length || pickRng() < CONTRAST_OF_TARGETS)) { chosen = contrastWord(contrast, wordsMade + 1); words = chosen && [chosen.word]; }
           if (!words && training.length) { tgt = chooseTarget(training, trainingKinds); words = carrierFor(tgt, R); }
         } else if (r < shares.random + shares.target + shares.maintenance && maint.length) {
@@ -237,6 +237,7 @@
         for (var i = 0; i < words.length; i++) {
           var item = { word: words[i], source: source };
           if (tgt) item.target = tgt.key;
+          if (asWord) item.wordTarget = true;
           if (chosen) item.contrast = chosen.contrast;
           emit(out, item);
         }
