@@ -90,6 +90,16 @@
     return stageLabel(stage || 'improving') + ': ×' + fix(c.latRel, 1) + ' against ' + against + ' now';
   }
 
+  // Why a word is in the focus list (FT.words), against what its letters
+  // predict: its errors as typed, or its time; else its stage.
+  function wordReason(c, stage) {
+    if (c.weak) return 'errors on ' + fix(c.typed.errors) + ' of ' + c.typed.n + ' times typed, about ' + fix(c.typed.expected) + ' expected from its letters';
+    if (c.hesitant) return fix(c.latRel, 1) + '× slower than its letters predict';
+    return stageLabel(stage || 'improving') + ': ×' + fix(c.latRel, 1) + ' against its letters now';
+  }
+  // A quiet mark for a word among sequences.
+  function wordMarker() { return '<span class="pill">word</span>'; }
+
   // Why a sequence is, or is not yet, confirmed (FT.judgement.explain), for
   // errors and time apart, against its shorter sequence (html): the measures
   // it is flagged on first, then those seen on too few days or left out of
@@ -108,16 +118,16 @@
         : worseOn(m) + ', but ' + m.notClearly + ' (probability ' + pct(m.matters(why), 0) + ').';
     });
     var leftOut = MEASURES.some(function (m) { return why.unconfirmed[m.name] === 'set'; });
-    return flagged.concat(pending, leftOut ? [LEFT_OUT] : []).join(' ');
+    return flagged.concat(pending, leftOut ? [leftOutOf(why.kind || 'sequence')] : []).join(' ');
   }
   // A deficit on too few days: a day counts with at least minDayN
   // occurrences of the sequence (FT.judgement).
   function unreplicated(m, why, against) {
     var days = m.days(why), enough = 'at least ' + why.minDayN + ' occurrences', needs = 'it needs ' + why.minDays + ' such days before it is trained, so one unusual day cannot fill the training list.';
-    if (!days) return m.worse + against + ' in all its typing, but not yet on a day with ' + enough + ': a day counts only when the sequence comes ' + why.minDayN + ' or more times that day, and ' + needs;
+    if (!days) return m.worse + against + ' in all its typing, but not yet on a day with ' + enough + ': a day counts only when the ' + (why.kind || 'sequence') + ' comes ' + why.minDayN + ' or more times that day, and ' + needs;
     return m.worse + against + ' on ' + days + (days === 1 ? ' day' : ' days') + ' with ' + enough + ' so far; ' + needs;
   }
-  var LEFT_OUT = 'Among the many sequences judged at once, a few look worse by chance, so only the clearest are trained.';
+  function leftOutOf(kind) { return 'Among the many ' + kind + 's judged at once, a few look worse by chance, so only the clearest are trained.'; }
 
   // A change on an effect measure (FT.effect): errors and slips in points,
   // time (a change of mean log ratio) in per cent.
@@ -266,5 +276,5 @@
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  FT.fmt = { improvingLine: improvingLine, trendsNotCauses: trendsNotCauses, improvingHeadline: improvingHeadline, benchmarkNudge: benchmarkNudge, suggestionCount: suggestionCount, programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
+  FT.fmt = { improvingLine: improvingLine, trendsNotCauses: trendsNotCauses, improvingHeadline: improvingHeadline, benchmarkNudge: benchmarkNudge, suggestionCount: suggestionCount, programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, wordReason: wordReason, wordMarker: wordMarker, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
 })(globalThis.FT);

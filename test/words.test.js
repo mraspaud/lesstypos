@@ -399,3 +399,36 @@ test('an exercise trains at most 3 words', () => {
   const targets = ['water', 'house', 'beautiful', 'people'].map((k) => target(k));
   assert.deepEqual(plain(FT.words.forExercise(targets).map((t) => t.key)), ['water', 'house', 'beautiful']);
 });
+
+// Functionality: why a word is judged as it is (the Sequences page's
+// panel): its typing as typed (not weighted), what its letters predict of
+// it, the probabilities, and the days it did worse.
+test('a word’s explanation gives its typing, what its letters predict and why it is, or is not yet, confirmed', () => {
+  const { state } = beautifulDays([6, 6], () => true);
+  const why = plain(FT.words.explain(state, CFG, FT.words.evaluate(state, CFG, 2), 'beautiful'));
+  assert.equal(why.kind, 'word');
+  assert.equal(why.state, 'weak');
+  assert.deepEqual(why.stage, { name: 'weak' });
+  assert.equal(why.typed.n, 12);
+  assert.equal(why.typed.errors, 12);
+  assert.ok(why.typed.expected > 0 && why.typed.expected < 1, String(why.typed.expected));
+  assert.deepEqual(why.flagged, { errors: true, time: false });
+  assert.equal(why.errorDays, 2);
+  assert.equal(why.minDayN, 2);
+  assert.equal(why.days, 2);
+  assert.ok(why.pWorse > 0.95 && why.latency.relative > 0);
+});
+
+test('a word never typed, or a name every object has, has no explanation', () => {
+  const { state } = beautifulDays([6, 6], () => true);
+  const evaluation = FT.words.evaluate(state, CFG, 2);
+  assert.equal(FT.words.explain(state, CFG, evaluation, 'nothing'), null);
+  assert.equal(FT.words.explain(state, CFG, evaluation, 'constructor'), null);
+});
+
+test('the focus list reads each word’s typing as typed, its errors expected as calibrated', () => {
+  const { state } = beautifulDays([6, 6], () => true);
+  const c = plain(FT.words.evaluate(state, CFG, 2).get('beautiful'));
+  assert.equal(c.typed.n, 12);
+  assert.equal(c.typed.errors, 12);
+});

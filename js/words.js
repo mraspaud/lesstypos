@@ -263,7 +263,7 @@
     items.forEach(function (x) {
       var r = J.judge(x.evidence, x.parentRate, x.parentMu, hyper, cfg), e = x.evidence;
       if (r.insufficient) r.weak = r.hesitant = false;
-      r.key = x.key; r.n = e.count; r.errors = e.errors; r.latN = e.latencyCount;
+      r.key = x.key; r.n = e.count; r.errors = e.errors; r.latN = e.latencyCount; r.typed = typedAsCalibrated(state.words[x.key], x.calibration);
       out[x.key] = r;
     });
     J.replicate(out, function (k) { return daysWorse(state, state.words[k]); }, cfg);
@@ -271,6 +271,13 @@
     J.labelStates(out);
     return { all: out, get: function (k) { return Object.prototype.hasOwnProperty.call(out, k) ? out[k] : undefined; }, hyper: hyper,
       forStages: function (k) { return stagesView(state.words[k], byKey[k], hyper, cfg); } };
+  }
+
+  // A word's typing as typed, not weighted: { n, errors, expected }, the
+  // errors expected as calibrated (calibration).
+  function typedAsCalibrated(word, calibration) {
+    var sum = tallies(word).reduce(function (a, t) { return plus(a, t); }, emptyTally(0));
+    return { n: sum.n, errors: sum.errors, expected: sum.expected * calibration.errors };
   }
 
   // What the training stages read of a word (FT.stages), as of a sequence
@@ -373,12 +380,21 @@
     return state;
   }
 
-  // Why a word is judged as it is (the Sequences page), or null for a word
-  // never judged.
+  // Why a word is judged as it is (the Sequences page), in the shape of a
+  // sequence's explanation (FT.judgement.explain), or null for a word never
+  // judged: its typing as typed (typed) on how many days kept apart (days),
+  // what its letters predict, the probabilities and the days it did worse.
   function explain(state, cfg, evaluation, key) {
     var c = evaluation.get(key);
     if (!c) return null;
-    return { kind: 'word', key: key, state: c.state, stage: state.words[key].stage };
+    var word = state.words[key], pending = c.unconfirmed || { errors: null, time: null };
+    return {
+      kind: 'word', key: key, state: c.state, stage: word.stage, n: c.n, typed: c.typed, days: word.days.length,
+      errorRate: c.errorRate, parentErrorRate: c.parentErrorRate, pWorse: c.pWorse, pWorseMatters: c.pWorseMatters,
+      latency: { n: c.latN, relative: c.latRel, pSlower: c.pSlower, pSlowerMatters: c.pSlowerMatters },
+      flagged: { errors: !!c.weak, time: !!c.hesitant }, unconfirmed: pending, outsideFdrSet: pending.errors === 'set' || pending.time === 'set',
+      errorDays: c.errDays, latencyDays: c.latDays, minDays: cfg.minDays, minDayN: MIN_DAY_N,
+    };
   }
 
   // The words' learner, kept in the profile beside the sequence model
