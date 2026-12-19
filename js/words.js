@@ -217,9 +217,11 @@
   // typing): errors, the other words' errors over the errors expected of
   // them (each plus 1, so that few words leave it near 1), which scales the
   // errors expected; centre, the other words' mean log time ratio against
-  // their letters. So what the prediction misses for every word alike (the
-  // model trims slow outliers, and short contexts are made up mostly of the
-  // commonest words) flags none. own, all: a word's evidence, all words'.
+  // their letters. So what the prediction misses for every word alike flags
+  // none: in the backup of 11 Dec, the keystrokes of words were on average
+  // about 9% slower than their contexts predicted (perhaps because the
+  // model trims slow outliers and short contexts are made up mostly of the
+  // commonest words; not checked). own, all: a word's evidence, all words'.
   function calibration(own, all) {
     var rest = minus(all, own);
     return { errors: (rest.errors + 1) / (rest.expected + 1), centre: rest.latencyCount > 0 ? rest.latencySum / rest.latencyCount : 0 };

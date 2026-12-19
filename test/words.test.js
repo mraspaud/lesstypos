@@ -265,9 +265,7 @@ test('days merged into the old tally still count towards replication', () => {
 // its parent's estimate without its own typing): the errors predicted are
 // scaled by the other words' errors over theirs, and the time is centred on
 // the other words' time against their letters, overall and on each day. So
-// what the prediction misses for all words alike (the model trims slow
-// outliers, and short contexts are made up mostly of the commonest words)
-// flags no word.
+// what the prediction misses for all words alike flags no word.
 test('when every word is slower than its letters predict, by the same, none is judged slower', () => {
   const state = typeDays({ vocabulary: NOISE_WORDS, keystroke: () => ({ p: 0.03, log: 0.2 }) });
   assert.deepEqual(flaggedWords(state), []);
