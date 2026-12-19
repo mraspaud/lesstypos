@@ -42,15 +42,15 @@
 
   // What the sequence model predicts of a keystroke (evaluation:
   // FT.judgement.evaluate's, before the exercise): { errorRate, mu } of its
-  // longest context with at least opts.minN timed keystrokes, as the fluency
-  // index predicts (FT.model.timedContext); null without one. Design choices: a context whose keystrokes are
-  // over OWN_SHARE the word's own occurrences so far (ownCount, against
-  // opts.rawCount(context), its keystrokes in all) would predict the word
-  // from itself and hide its difficulty, so a shorter one predicts it; the
-  // first letter is never predicted from the letter alone, which mixes word
-  // starts with letters inside words (FT.timing's two populations), but at
-  // the shortest from its context with the space before it, even when the
-  // word makes it up.
+  // longest context with at least opts.minN timed keystrokes, as the
+  // fluency index predicts (FT.model.timedContext); null without one.
+  // Design choices: a context whose keystrokes are over OWN_SHARE the
+  // word's own occurrences so far (ownCount, against opts.rawCount(context),
+  // its keystrokes in all) would predict the word from itself and hide its
+  // difficulty, so a shorter one predicts it; the first letter is never
+  // predicted from the letter alone, which mixes word starts with letters
+  // inside words (FT.timing's two populations), but at the shortest from
+  // its context with the space before it, even when the word makes it up.
   var OWN_SHARE = 0.25;
   function predictor(evaluation, opts) {
     return function (record, ownCount) {
@@ -97,15 +97,17 @@
   // expected, the sum of expectedError), latencyCount, latencySum,
   // latencySquares (its clean keystrokes' log ratios against their
   // contexts) }; old, the older days merged into one tally (its day the
-  // occurrence-weighted mean), or null; session, [the last session it was
-  // typed in, its occurrences there]; stage (FT.stages). Design choice:
-  // 30 days apart, as such old typing weighs little (FT.evidence's recency).
+  // occurrence-weighted mean), or null; worse, the days merged there that
+  // did worse than predicted [in errors, in time] (dayWorse); session, [the
+  // last session it was typed in, its occurrences there]; stage
+  // (FT.stages). Design choice: 30 days apart, as such old typing weighs
+  // little (FT.evidence's recency).
   var KEPT_DAYS = 30;
   var DAY_FIELDS = ['day', 'n', 'errors', 'expected', 'latencyCount', 'latencySum', 'latencySquares'];
   function emptyState() { return { words: {}, lastDay: 0 }; }
   function emptyTally(day) { return { day: day, n: 0, errors: 0, expected: 0, latencyCount: 0, latencySum: 0, latencySquares: 0 }; }
   function wordOf(state, key) {
-    return state.words[key] || (state.words[key] = { days: [], old: null, worse: null, session: null, stage: null });
+    return state.words[key] || (state.words[key] = { days: [], old: null, worse: [0, 0], session: null, stage: null });
   }
   function typedTimes(word) {
     return word.days.reduce(function (n, t) { return n + t.n; }, word.old ? word.old.n : 0);
@@ -145,7 +147,7 @@
     while (word.days.length > KEPT_DAYS) {
       var oldest = word.days.shift(), worse = dayWorse(oldest);
       word.old = word.old ? merged(word.old, oldest) : oldest;
-      word.worse = [(word.worse ? word.worse[0] : 0) + worse.errors, (word.worse ? word.worse[1] : 0) + worse.latency];
+      word.worse = [word.worse[0] + worse.errors, word.worse[1] + worse.latency];
     }
   }
 
@@ -194,9 +196,10 @@
   // thousands). In simulation (test/words.test.js), 50 found a word with 6%
   // errors per keystroke against 1% predicted, over 30 occurrences, in 11
   // runs of 12 and flagged no word typed as predicted; 20 or 30 flagged such
-  // words, and 100 found the hard word in half the runs. Limitation: the expected
-  // rate is bounded as a parent's is (FT.judgement), so a word expected to
-  // hold an error more than half the time is judged against one half.
+  // words, and 100 found the hard word in half the runs.
+  // Limitation: the expected rate is bounded as a parent's is
+  // (FT.judgement), so a word expected to hold an error more than half the
+  // time is judged against one half.
   var WORD_PRIOR = { kappa: { fallback: 50, unbounded: 50, min: 10, max: 50 } };
   function evaluate(state, cfg, day) {
     var J = FT.judgement.items, out = {};
@@ -219,7 +222,7 @@
   // On how many days a word did worse than predicted: { errors, latency },
   // the days merged into its old tally included.
   function daysWorse(word) {
-    var out = { errors: word.worse ? word.worse[0] : 0, latency: word.worse ? word.worse[1] : 0 };
+    var out = { errors: word.worse[0], latency: word.worse[1] };
     word.days.forEach(function (t) { var d = dayWorse(t); out.errors += d.errors; out.latency += d.latency; });
     return out;
   }
@@ -248,7 +251,7 @@
     var state = { words: {}, lastDay: stored.lastDay };
     Object.keys(stored.words).forEach(function (k) {
       var w = stored.words[k];
-      state.words[k] = { days: w.d.map(unpackTally), old: w.o ? unpackTally(w.o) : null, worse: w.w || null, session: w.s, stage: w.g || null };
+      state.words[k] = { days: w.d.map(unpackTally), old: w.o ? unpackTally(w.o) : null, worse: w.w || [0, 0], session: w.s, stage: w.g || null };
     });
     return state;
   }
