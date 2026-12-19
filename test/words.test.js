@@ -31,7 +31,7 @@ const everyWord = () => true;
 
 test('a word is known case-folded, without the punctuation around it, and only with 4 letters or more', () => {
   assert.equal(FT.words.keyOf('Beautiful,'), 'beautiful');
-  assert.equal(FT.words.keyOf('“Can’t'), 'can’t');
+  assert.equal(FT.words.keyOf('“Can’t'), "can't");
   assert.equal(FT.words.keyOf('(well-known)'), 'well-known');
   assert.equal(FT.words.keyOf('The'), null);
   assert.equal(FT.words.keyOf('...'), null);

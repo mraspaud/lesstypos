@@ -11,10 +11,12 @@
   var MIN_LETTERS = 4;
   var EDGE_PUNCTUATION = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
 
-  // A word as it is known: case-folded, without the punctuation around it;
-  // null for a word of fewer than MIN_LETTERS letters.
+  // A word as it is known: case-folded, without the punctuation around it,
+  // its typographic characters as their accepted ASCII equivalents (FT.text:
+  // can’t is can't); null for a word of fewer than MIN_LETTERS letters.
+  var canon = FT.text.equivalence({ accents: false }).canon;
   function keyOf(target) {
-    var key = String(target).replace(EDGE_PUNCTUATION, '').toLowerCase();
+    var key = Array.from(String(target).replace(EDGE_PUNCTUATION, '')).map(canon).join('').toLowerCase();
     return (key.match(/\p{L}/gu) || []).length >= MIN_LETTERS ? key : null;
   }
   // Where a word's letters lie in its target, in characters: [from, to).
