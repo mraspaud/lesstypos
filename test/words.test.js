@@ -138,6 +138,12 @@ test('a context made up mostly of the word’s own occurrences gives way to a sh
   near(auto(8), 0.1);
 });
 
+test('a context the word holds twice counts the word’s keystrokes in it twice', () => {
+  const contexts = { ' p': {}, po: {}, os: {}, se: {}, es: {}, ss: { errorRate: 0.4 }, s: { errorRate: 0.1 } };
+  const cost = costOf(['possess'], () => ({}), judged(contexts, { typed: { ss: 40 }, globalRate: 0 }), 6);
+  near(cost.expectedError, 1 - 0.9 ** 2);
+});
+
 test('the first letter is predicted from the context with the space before it, never from the letter alone', () => {
   const contexts = { ...WATER, ' w': { errorRate: 0.3 }, w: { errorRate: 0.1 } };
   const cost = costOf(['water'], () => ({}), judged(contexts, { typed: { ' w': 10 }, globalRate: 0 }), 100);

@@ -47,12 +47,16 @@
   // longest context with at least opts.minN timed keystrokes, as the
   // fluency index predicts (FT.model.timedContext); null without one.
   // Design choices: a context whose keystrokes are over OWN_SHARE the
-  // word's own occurrences so far (ownCount, against opts.rawCount(context),
-  // its keystrokes in all) would predict the word from itself and hide its
-  // difficulty, so a shorter one predicts it; the first letter is never
-  // predicted from the letter alone, which mixes word starts with letters
-  // inside words (FT.timing's two populations), but at the shortest from
-  // its context with the space before it, even when the word makes it up.
+  // word's own (its occurrences so far, ownCount, times how often the word
+  // holds the context), against opts.rawCount(context), its keystrokes in
+  // all, would predict the word from itself and hide its difficulty, so a
+  // shorter one predicts it; the first letter is never predicted from the
+  // letter alone, which mixes word starts with letters inside words
+  // (FT.timing's two populations), but at the shortest from its context
+  // with the space before it, even when the word makes it up.
+  // Limitation: both counts are raw, while the estimates are weighted for
+  // recency, so a word typed much of late weighs more in them than its
+  // share says.
   var OWN_SHARE = 0.25;
   function predictor(evaluation, opts) {
     return function (record, ownCount) {
@@ -60,11 +64,17 @@
       for (var k = Math.min(FT.evidence.MAX_ORDER, full.length); k >= shortest; k--) {
         var c = evaluation.get(full.slice(-k));
         if (!c || c.latN < opts.minN) continue;
-        if (ownCount <= OWN_SHARE * opts.rawCount(c.key)) return c;
+        if (ownCount * timesIn(' ' + record.word, c.key) <= OWN_SHARE * opts.rawCount(c.key)) return c;
         fallback = c;
       }
       return fallback;
     };
+  }
+  // How often `part` occurs in `text`, overlaps included.
+  function timesIn(text, part) {
+    var n = 0;
+    for (var i = text.indexOf(part); i >= 0; i = text.indexOf(part, i + 1)) n++;
+    return n;
   }
 
   // An occurrence's cost against its prediction (predict: predictor's),
