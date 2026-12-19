@@ -138,18 +138,37 @@
   }
 
   // Today's focus (FT.focus.today) as a phrase: "telling t from d", "fewer
-  // errors in nt and oun"; '' for none.
+  // errors in nt and oun", "the words young and dwarfs"; '' for none.
   var FOCUS_PHRASES = {
     contrast: function (items) { return 'telling ' + list(items.map(function (p) { return seq(p.intended) + ' from ' + seq(p.typed); })); },
     errors: function (items) { return 'fewer errors in ' + list(items.map(keyOf)); },
     checks: function (items) { return 'checking ' + list(items.map(keyOf)) + ' again'; },
     smoother: function (items) { return 'smoother ' + list(items.map(keyOf)); },
+    words: function (items) { return 'the word' + (items.length === 1 ? ' ' : 's ') + list(items.map(keyOf)); },
   };
   function keyOf(item) { return seq(item.key); }
   function focusPhrase(focus) { return focus ? FOCUS_PHRASES[focus.kind](focus.items) : ''; }
   // The line on Train, and the sentence on the training summary.
   function focusLine(focus) { return 'Today’s focus: ' + focusPhrase(focus); }
   function focusWas(focus) { return 'Today’s focus was ' + focusPhrase(focus) + '.'; }
+
+  // The training summary's sentence on the Focus list (o: { targets,
+  // words: the trainer's sequence and word targets; changes, wordChanges:
+  // their stage changes in the exercise }): how many of each, led by the
+  // first FOCUS_NAMED, then the first FOCUS_NAMED changes, the sequences'
+  // first.
+  var FOCUS_NAMED = 3;
+  function focusListSentence(o) {
+    var parts = [['sequence', o.targets], ['word', o.words]].filter(function (p) { return p[1].length; }).map(function (p) {
+      return p[1].length + ' ' + p[0] + (p[1].length === 1 ? '' : 's') + ', led by ' + p[1].slice(0, FOCUS_NAMED).map(keyOf).join(', ');
+    });
+    var lead = parts.length ? 'Focus list: ' + parts.join('; ') + '.' : 'Nothing in the focus list yet.';
+    var changes = (o.changes || []).map(function (c) { return [keyOf(c), c]; })
+      .concat((o.wordChanges || []).map(function (c) { return ['the word ' + keyOf(c), c]; }));
+    if (!changes.length) return lead;
+    return lead + ' ' + changes.slice(0, FOCUS_NAMED).map(function (x) { return x[0] + ' ' + esc(x[1].from ? stageLabel(x[1].from) + ' → ' : 'now ') + esc(stageLabel(x[1].to)); }).join(', ') +
+      (changes.length > FOCUS_NAMED ? ' and ' + (changes.length - FOCUS_NAMED) + ' more' : '') + '.';
+  }
 
   // Local weekdays (0 for Sunday, FT.days.weekday), Monday first: "Mon, Thu".
   var WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -276,5 +295,5 @@
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  FT.fmt = { improvingLine: improvingLine, trendsNotCauses: trendsNotCauses, improvingHeadline: improvingHeadline, benchmarkNudge: benchmarkNudge, suggestionCount: suggestionCount, programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, wordReason: wordReason, wordMarker: wordMarker, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
+  FT.fmt = { improvingLine: improvingLine, trendsNotCauses: trendsNotCauses, improvingHeadline: improvingHeadline, benchmarkNudge: benchmarkNudge, suggestionCount: suggestionCount, programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, focusListSentence: focusListSentence, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, wordReason: wordReason, wordMarker: wordMarker, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
 })(globalThis.FT);

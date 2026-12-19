@@ -16,16 +16,16 @@
     var keys = Object.keys(all);
     var counts = { insufficient: 0 };
     keys.forEach(function (k) { if (all[k].state === 'insufficient') counts.insufficient++; });
-    var top = targets.slice(0, FOCUS_TOP), topWords = FT.words.forExercise(t.wordTargets());
+    var top = targets.slice(0, FOCUS_TOP), wordsInTraining = t.wordTargets();
     var html = '<section class="stack">' + U.sectionHead('insights') +
-      (top.length || topWords.length
+      (top.length || wordsInTraining.length
         ? '<p class="muted">What LessTypos is training now, most useful first. These sequences appear inside ordinary words in your exercises' +
-          (topWords.length ? '; the words you stumble on come as themselves, a few times an exercise' : '') + '.</p>' +
+          (wordsInTraining.length ? '; the words you stumble on come as themselves, a few times an exercise' : '') + '.</p>' +
           '<ol class="focuslist">' + top.map(function (target) {
             var c = all[target.key] || {};
             return '<li data-key="' + esc(target.key) + '"' + (seqSel === target.key ? ' class="selected"' : '') + U.action(selectSequence) + '>' + rowButton(target.key) + ' ' +
               FT.fmt.stagePill(target.stage) + ' <span class="muted">' + FT.fmt.focusReason(c, target.stage) + '</span></li>';
-          }).join('') + topWords.map(function (target) {
+          }).join('') + wordsInTraining.map(function (target) {
             return '<li data-word="' + esc(target.key) + '"' + (wordSel === target.key ? ' class="selected"' : '') + U.action(selectWord) + '>' + rowButton(target.key) + ' ' +
               FT.fmt.wordMarker() + ' ' + FT.fmt.stagePill(target.stage) + ' <span class="muted">' + FT.fmt.wordReason(words[target.key], target.stage) + '</span></li>';
           }).join('') + '</ol>' +

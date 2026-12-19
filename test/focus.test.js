@@ -5,7 +5,8 @@ const { load, plain } = require('./helpers/load');
 
 // Functionality: today's focus is one line on what the training works on
 // first: slip pairs told apart, then sequences with more errors, then due
-// checks, then slower sequences; nothing when there is none of them.
+// checks, then slower sequences, then the words you stumble on; nothing
+// when there is none of them.
 const FT = load();
 
 const target = (key, o = {}) => Object.assign({ key, stage: 'weak', due: false, state: 'weak', errors: true }, o);
@@ -14,7 +15,8 @@ const due = (key) => target(key, { stage: 'consolidating', due: true, state: 'ok
 const slower = (key) => target(key, { state: 'hesitant', errors: false });
 const pair = (expected, actual) => ({ expected, actual, examples: [] });
 const EVERY_STEP = ['warmup', 'relaxed', 'bursts', 'prose', 'targeted'];
-const trainerState = (o) => Object.assign({ targets: [], contrastPairs: [], steps: EVERY_STEP }, o);
+const word = (key) => ({ key, kind: 'word', stage: 'weak', due: false, errors: true });
+const trainerState = (o) => Object.assign({ targets: [], contrastPairs: [], wordTargets: [], steps: EVERY_STEP }, o);
 const focus = (o) => plain(FT.focus.today(trainerState(o)));
 const shown = (o) => FT.fmt.focusPhrase(FT.focus.today(trainerState(o)));
 
@@ -59,6 +61,15 @@ test('the focus names only what today’s run trains: slip pairs in targeted pra
   assert.equal(focus({ steps: ['relaxed'], targets: [slower('eal')] }).kind, 'smoother');
 });
 
+test('the words you stumble on come last, when targeted practice runs today', () => {
+  const words = { wordTargets: [word('young'), word('dwarfs'), word('down')] };
+  assert.deepEqual(focus(words), { kind: 'words', items: [{ key: 'young' }, { key: 'dwarfs' }] });
+  assert.equal(shown(words), 'the words <span class="seq">young</span> and <span class="seq">dwarfs</span>');
+  assert.equal(shown({ wordTargets: [word('young')] }), 'the word <span class="seq">young</span>');
+  assert.equal(focus({ targets: [slower('eal')], ...words }).kind, 'smoother');
+  assert.equal(focus({ steps: ['relaxed'], ...words }), null);
+});
+
 test('a daily training keeps the focus it started with, so its summary can say what it was', () => {
   const started = focus({ targets: [weak('nt')] });
   const run = FT.programme.runner(FT.programme.DEFAULT, { day: 3, focus: started });
@@ -75,4 +86,5 @@ test('a stored focus is kept only when it is one the training could have had', (
     assert.equal(runWith(bad).focus, null, JSON.stringify(bad));
   }
   assert.deepEqual(plain(runWith({ kind: 'contrast', items: [{ intended: 't', typed: 'd', extra: '<b>' }] }).focus), { kind: 'contrast', items: [{ intended: 't', typed: 'd' }] });
+  assert.deepEqual(plain(runWith({ kind: 'words', items: [{ key: 'young' }] }).focus), { kind: 'words', items: [{ key: 'young' }] });
 });

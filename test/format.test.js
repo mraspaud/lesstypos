@@ -175,6 +175,23 @@ test('a word’s focus reason compares it with what its letters predict', () => 
   assert.equal(FT.fmt.wordReason({ latRel: 1.04, typed: { n: 30, errors: 2, expected: 2 } }, 'improving'), 'improving: ×1.0 against its letters now');
 });
 
+// The training summary's sentence on the Focus list: what is in it, led by
+// its first three, then what changed stage in the exercise.
+test('the summary counts the sequences and the words in the Focus list, and names the first of each', () => {
+  const keys = (...k) => k.map((key) => ({ key }));
+  assert.equal(FT.fmt.focusListSentence({ targets: keys('nt', 'oun', 'ea', 'ts '), words: keys('young', 'dwarfs') }),
+    'Focus list: 4 sequences, led by <span class="seq">nt</span>, <span class="seq">oun</span>, <span class="seq">ea</span>; 2 words, led by <span class="seq">young</span>, <span class="seq">dwarfs</span>.');
+  assert.equal(FT.fmt.focusListSentence({ targets: [], words: keys('young') }), 'Focus list: 1 word, led by <span class="seq">young</span>.');
+  assert.equal(FT.fmt.focusListSentence({ targets: keys('nt'), words: [] }), 'Focus list: 1 sequence, led by <span class="seq">nt</span>.');
+  assert.equal(FT.fmt.focusListSentence({ targets: [], words: [] }), 'Nothing in the focus list yet.');
+});
+
+test('the summary names what changed stage, the sequences first, then the words', () => {
+  const text = FT.fmt.focusListSentence({ targets: [], words: [{ key: 'young' }],
+    changes: [{ key: 'nt', from: 'weak', to: 'improving' }], wordChanges: [{ key: 'young', from: null, to: 'weak' }] });
+  assert.equal(text, 'Focus list: 1 word, led by <span class="seq">young</span>. <span class="seq">nt</span> in training → improving, the word <span class="seq">young</span> now in training.');
+});
+
 test('a word is marked as a word', () => {
   assert.equal(FT.fmt.wordMarker(), '<span class="pill">word</span>');
 });

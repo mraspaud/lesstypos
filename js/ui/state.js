@@ -37,10 +37,10 @@
   // The daily training as today's run takes it: lighter when that was accepted for today.
   function lighterToday() { return app.settings.lighterDay === today(); }
   function todaysProgramme() { return lighterToday() ? FT.suggestions.lighter(programmeDef()) : programmeDef(); }
-  // What the training stands on now: the trainer's targets and contrast
-  // pairs, a lighter day, and whether today's run can be resumed.
+  // What the training stands on now: the trainer's targets, word targets
+  // and contrast pairs, a lighter day, and whether today's run can be resumed.
   function trainingState() {
-    return { targets: app.trainer.targets(), contrastPairs: app.trainer.contrastPairs(), lighterDay: app.settings.lighterDay,
+    return { targets: app.trainer.targets(), wordTargets: app.trainer.wordTargets(), contrastPairs: app.trainer.contrastPairs(), lighterDay: app.settings.lighterDay,
       resumable: !!FT.programme.resume(app.settings.programmeRun, today()) };
   }
   // What today's run works on first now (FT.focus.today), or null.
