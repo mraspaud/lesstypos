@@ -40,5 +40,54 @@
     return out;
   }
 
-  FT.words = { MIN_LETTERS: MIN_LETTERS, keyOf: keyOf, occurrences: occurrences };
+  // What the sequence model predicts of a keystroke (evaluation:
+  // FT.judgement.evaluate's, before the exercise): { errorRate, mu } of its
+  // longest context with at least opts.minN timed keystrokes, as the fluency
+  // index predicts (FT.model.timedContext), else the overall error rate and
+  // the typical time (mu 0). Design choices: a context whose keystrokes are
+  // over OWN_SHARE the word's own occurrences so far (ownCount, against
+  // opts.rawCount(context), its keystrokes in all) would predict the word
+  // from itself and hide its difficulty, so a shorter one predicts it; the
+  // first letter is never predicted from the letter alone, which mixes word
+  // starts with letters inside words (FT.timing's two populations), but at
+  // the shortest from its context with the space before it, even when the
+  // word makes it up.
+  var OWN_SHARE = 0.25;
+  function predictor(evaluation, opts) {
+    var typical = { errorRate: evaluation.global.rate, mu: 0 };
+    return function (record, ownCount) {
+      var full = record.ctx + record.ch, shortest = Math.min(record.wordInitial ? 2 : 1, full.length), fallback = typical;
+      for (var k = Math.min(FT.evidence.MAX_ORDER, full.length); k >= shortest; k--) {
+        var c = evaluation.get(full.slice(-k));
+        if (!c || c.latN < opts.minN) continue;
+        if (ownCount <= OWN_SHARE * opts.rawCount(c.key)) return c;
+        fallback = c;
+      }
+      return fallback;
+    };
+  }
+
+  // An occurrence's cost against its prediction (predict: predictor's):
+  // error, whether it holds a first-try error (1) or not (0), and
+  // expectedError, the chance its keystrokes predict of one, as the model
+  // treats keystrokes as independent: 1 - the product of their chances of
+  // no error; and its clean keystrokes' log time ratios less their
+  // contexts' (the session's scale cancels in the ratio), summed with
+  // their squares. An occurrence is one trial, since the errors within one
+  // word are not independent (design choice).
+  function cost(letters, predict, ownCount) {
+    var out = { error: 0, expectedError: 0, latencyCount: 0, latencySum: 0, latencySquares: 0 }, noError = 1, errors = 0;
+    letters.forEach(function (r) {
+      var c = predict(r, ownCount);
+      noError *= 1 - c.errorRate; errors += r.err;
+      if (r.clean && r.logRatio != null && isFinite(r.logRatio)) {
+        var residual = r.logRatio - c.mu;
+        out.latencyCount++; out.latencySum += residual; out.latencySquares += residual * residual;
+      }
+    });
+    out.error = Math.min(errors, 1); out.expectedError = 1 - noError;
+    return out;
+  }
+
+  FT.words = { MIN_LETTERS: MIN_LETTERS, keyOf: keyOf, occurrences: occurrences, predictor: predictor, cost: cost };
 })(globalThis.FT);
