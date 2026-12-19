@@ -1,5 +1,5 @@
 {
-  "sha256": "3051b644c993ebd43ed4c3ce69c3304c5765309b8225ea848e3760862f867a86",
+  "sha256": "933cffff5d82a80e814f7c0961289342762317b3ead7ffbd73c44ad6d5eb9ac0",
   "modelVersion": 34,
   "exercises": 41,
   "sequences": 4226,
@@ -8,5 +8,7 @@
   "stages": {
     "consolidating": 4,
     "waiting": 2
-  }
+  },
+  "words": 244,
+  "wordStages": {}
 }
