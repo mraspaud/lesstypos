@@ -97,6 +97,17 @@
     if (c.hesitant) return fix(c.latRel, 1) + '× slower than its letters predict';
     return stageLabel(stage || 'improving') + ': ×' + fix(c.latRel, 1) + ' against its letters now';
   }
+  // Why a word in training waits (FT.words.heldBack): the sequences inside
+  // it on the waiting list, the first WAITS_NAMED by name, until the last
+  // one's wait ends.
+  var WAITS_NAMED = 2;
+  function wordWaits(waitsFor) {
+    var until = Math.max.apply(null, waitsFor.map(function (s) { return s.until; })), more = waitsFor.length - WAITS_NAMED;
+    var named = waitsFor.slice(0, WAITS_NAMED).map(keyOf), sequences = more > 0 ? named.join(', ') + ' and ' + more + ' more sequence' + (more === 1 ? '' : 's') : list(named);
+    return 'waits while ' + sequences + (waitsFor.length === 1 ? ' is' : ' are') + ' on the waiting list (until ' + esc(dayDate(until)) + ')';
+  }
+  // A local day number (FT.days.number) as "2 Jan".
+  function dayDate(n) { return new Date(1970, 0, 1 + n).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); }
   // A quiet mark for a word among sequences.
   function wordMarker() { return '<span class="pill">word</span>'; }
 
@@ -295,5 +306,5 @@
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  FT.fmt = { improvingLine: improvingLine, trendsNotCauses: trendsNotCauses, improvingHeadline: improvingHeadline, benchmarkNudge: benchmarkNudge, suggestionCount: suggestionCount, programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, focusListSentence: focusListSentence, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, wordReason: wordReason, wordMarker: wordMarker, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
+  FT.fmt = { improvingLine: improvingLine, trendsNotCauses: trendsNotCauses, improvingHeadline: improvingHeadline, benchmarkNudge: benchmarkNudge, suggestionCount: suggestionCount, programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, focusListSentence: focusListSentence, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, wordReason: wordReason, wordWaits: wordWaits, wordMarker: wordMarker, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
 })(globalThis.FT);

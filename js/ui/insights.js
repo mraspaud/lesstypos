@@ -16,18 +16,19 @@
     var keys = Object.keys(all);
     var counts = { insufficient: 0 };
     keys.forEach(function (k) { if (all[k].state === 'insufficient') counts.insufficient++; });
-    var top = targets.slice(0, FOCUS_TOP), wordsInTraining = t.wordTargets();
+    var top = targets.slice(0, FOCUS_TOP), wordsInTraining = t.wordTargets(), heldWords = t.heldWords();
     var html = '<section class="stack">' + U.sectionHead('insights') +
-      (top.length || wordsInTraining.length
+      (top.length || wordsInTraining.length || heldWords.length
         ? '<p class="muted">What LessTypos is training now, most useful first. These sequences appear inside ordinary words in your exercises' +
-          (wordsInTraining.length ? '; the words you stumble on come as themselves, a few times an exercise' : '') + '.</p>' +
+          (wordsInTraining.length || heldWords.length ? '; the words you stumble on come as themselves, a few times an exercise' : '') + '.</p>' +
           '<ol class="focuslist">' + top.map(function (target) {
             var c = all[target.key] || {};
             return '<li data-key="' + esc(target.key) + '"' + (seqSel === target.key ? ' class="selected"' : '') + U.action(selectSequence) + '>' + rowButton(target.key) + ' ' +
               FT.fmt.stagePill(target.stage) + ' <span class="muted">' + FT.fmt.focusReason(c, target.stage) + '</span></li>';
           }).join('') + wordsInTraining.map(function (target) {
-            return '<li data-word="' + esc(target.key) + '"' + (wordSel === target.key ? ' class="selected"' : '') + U.action(selectWord) + '>' + rowButton(target.key) + ' ' +
-              FT.fmt.wordMarker() + ' ' + FT.fmt.stagePill(target.stage) + ' <span class="muted">' + FT.fmt.wordReason(words[target.key], target.stage) + '</span></li>';
+            return focusWordRow(target, FT.fmt.wordReason(words[target.key], target.stage));
+          }).join('') + heldWords.map(function (held) {
+            return focusWordRow(held, FT.fmt.wordWaits(held.waitsFor));
           }).join('') + '</ol>' +
           '<details><summary>What the statuses mean</summary><p class="muted">' + FT.fmt.statusLegend() + '</p></details>'
         : '<p class="panel">Nothing needs extra practice yet. Sequences appear here once the evidence shows they cost errors or time on at least ' + FT.model.DEFAULTS.minDays + ' separate days.</p>') +
@@ -57,6 +58,11 @@
     if (movesBox) movesBox.addEventListener('toggle', function (e) { moveOpen = e.target.open; });
     if (seqSel && judges(all, seqSel)) showWhy(seqSel);
     if (wordSel && judges(words, wordSel)) showWordWhy(wordSel);
+  }
+  // A word in the focus list (a target, or held back: FT.words.heldBack), with why.
+  function focusWordRow(item, why) {
+    return '<li data-word="' + esc(item.key) + '"' + (wordSel === item.key ? ' class="selected"' : '') + U.action(selectWord) + '>' + rowButton(item.key) + ' ' +
+      FT.fmt.wordMarker() + ' ' + FT.fmt.stagePill(item.stage) + ' <span class="muted">' + why + '</span></li>';
   }
   // The sequences of the chosen group; the focus list in the order of
   // training (the other groups are sorted by a column, currentSort).
@@ -329,7 +335,7 @@
     var confirmation = FT.fmt.confirmation(why, against);
     if (confirmation) lines.push(['Confirmation', confirmation]);
     lines.push(['Judgement', FT.fmt.statePill(why.state) + (why.state === 'insufficient' ? ': not enough evidence yet to judge it.' : '')]);
-    if (why.stage) lines.push(trainingLine(why.stage));
+    if (why.stage) lines.push(trainingLine(why.stage, why.waitsFor.length ? ', ' + FT.fmt.wordWaits(why.waitsFor) : ''));
     paintWhy(el, seq(k) + ' ' + FT.fmt.wordMarker(), why, lines, practiseRow(k, { pinnedWord: k }), focus);
   }
 

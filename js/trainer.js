@@ -43,7 +43,10 @@
     function targets() {
       return model.trainingTargets({ day: FT.days.number(now()), freq: corpus.freqWeight });
     }
-    function wordTargets() { return words.trainingTargets(FT.days.number(now())); }
+    // The words in training, those holding a sequence that waits its turn
+    // held back (FT.words.heldBack).
+    function wordTargets() { var day = FT.days.number(now()); return words.trainingTargets(day, effect.waitingSequences(day)); }
+    function heldWords() { var day = FT.days.number(now()); return words.heldBack(day, effect.waitingSequences(day)); }
 
     // The conditions' comparison (thousands of resamples) changes only with
     // the history or its tags.
@@ -244,7 +247,8 @@
     // the vocabulary decision, and the exercise's measured split
     // (FT.evidence.ingest). Words feed on what the sequences fed on, each
     // against the model before the exercise. The effect measure enrols no
-    // words: they have no waiting list (design choice).
+    // words: they have no waiting list (design choice); a word is held back
+    // while a sequence inside it waits (wordTargets).
     function learn(raw, session, m, description) {
       var outcome = { stageChanges: [], wordChanges: [], difficulty: null };
       if (feeds(raw.type, 'sequences')) {
@@ -302,7 +306,12 @@
       newExercise: newExercise, record: record, finish: finish, process: process, summarize: summarize, targets: targets, wordTargets: wordTargets, setVocabulary: setVocabulary,
       explain: function (key) { return model.explain(key, { day: FT.days.number(now()) }); },
       evaluate: function () { return model.evaluate({ day: FT.days.number(now()) }); },
-      explainWord: function (key) { return FT.words.explain(words.state(), model.config, words.evaluate(FT.days.number(now())), key); },
+      explainWord: function (key) {
+        var why = FT.words.explain(words.state(), model.config, words.evaluate(FT.days.number(now())), key);
+        var held = heldWords().filter(function (w) { return w.key === key; })[0];
+        return why && Object.assign(why, { waitsFor: held ? held.waitsFor : [] });
+      },
+      heldWords: heldWords,
       evaluateWords: function () { return words.evaluate(FT.days.number(now())); },
       substitutions: function (o) { return subs.matrix(o); },
       prematureSlips: function (o) { return subs.premature(o); },

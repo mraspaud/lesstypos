@@ -192,6 +192,16 @@ test('the summary names what changed stage, the sequences first, then the words'
   assert.equal(text, 'Focus list: 1 word, led by <span class="seq">young</span>. <span class="seq">nt</span> in training → improving, the word <span class="seq">young</span> now in training.');
 });
 
+test('a word held back says which sequences wait, and until when', () => {
+  const day = (n) => new Date(1970, 0, 1 + n).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  assert.equal(FT.fmt.wordWaits([{ key: 'bea', until: 20000 }]), 'waits while <span class="seq">bea</span> is on the waiting list (until ' + day(20000) + ')');
+  assert.equal(FT.fmt.wordWaits([{ key: 'bea', until: 20000 }, { key: 'eau', until: 20003 }]),
+    'waits while <span class="seq">bea</span> and <span class="seq">eau</span> are on the waiting list (until ' + day(20003) + ')');
+  const many = ['be', 'ti', 'if', 'fu'].map((key, i) => ({ key, until: 20000 + i }));
+  assert.equal(FT.fmt.wordWaits(many), 'waits while <span class="seq">be</span>, <span class="seq">ti</span> and 2 more sequences are on the waiting list (until ' + day(20003) + ')');
+  assert.match(FT.fmt.wordWaits(many.slice(0, 3)), /and 1 more sequence are/);
+});
+
 test('a word is marked as a word', () => {
   assert.equal(FT.fmt.wordMarker(), '<span class="pill">word</span>');
 });

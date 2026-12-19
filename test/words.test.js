@@ -545,6 +545,26 @@ test('due checks fill the places the words in training leave', () => {
   assert.deepEqual(chosenKeys([target('beautiful'), ...checks]), ['beautiful', 'water', 'house']);
 });
 
+// Functionality (user decision): a word in training is held back while a
+// sequence inside it waits its turn on the effect measure's waiting list
+// (FT.effect), since practising the word would practise the sequence; it
+// is still judged, and trains once the sequence's wait is over.
+test('a word holding a sequence on the waiting list is held back: no target, none chosen', () => {
+  const { state } = beautifulDays([6, 6], () => true);
+  const evaluation = FT.words.evaluate(state, CFG, 2), waiting = [{ key: 'bea', until: 10 }, { key: 'xyz', until: 12 }];
+  assert.deepEqual(plain(FT.words.trainingTargets(state, evaluation, 2, waiting)), []);
+  assert.deepEqual(plain(FT.words.heldBack(state, 2, waiting)), [{ key: 'beautiful', stage: 'weak', waitsFor: [{ key: 'bea', until: 10 }] }]);
+  assert.equal(FT.words.trainingTargets(state, evaluation, 2, [{ key: ' be', until: 10 }]).length, 0, 'with the space before it');
+});
+
+test('a word trains when no sequence inside it waits, or once their wait is over', () => {
+  const { state } = beautifulDays([6, 6], () => true);
+  const evaluation = FT.words.evaluate(state, CFG, 2);
+  assert.deepEqual(plain(FT.words.trainingTargets(state, evaluation, 2, [{ key: 'xyz', until: 10 }]).map((t) => t.key)), ['beautiful']);
+  assert.deepEqual(plain(FT.words.trainingTargets(state, evaluation, 2, []).map((t) => t.key)), ['beautiful']);
+  assert.deepEqual(plain(FT.words.heldBack(state, 2, [])), []);
+});
+
 // Functionality: why a word is judged as it is (the Sequences page's
 // panel): its typing as typed (not weighted), what its letters predict of
 // it, the probabilities, and the days it did worse.

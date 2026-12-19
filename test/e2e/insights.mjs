@@ -325,18 +325,21 @@ async function wordsYouStumbleOn() {
   await seedHardWord(page);
   const focusWord = (word) => page.locator('.focuslist li[data-word="' + word + '"]');
 
-  await step('a word you stumble on is in the Focus list, marked as a word, with why against its letters', async () => {
+  // Its slips also flagged sequences inside it, drawn to wait their turn
+  // (FT.effect), so the word waits too (user decision), still shown.
+  await step('a word you stumble on is in the Focus list, marked as a word, and says why it waits while a sequence inside it does', async () => {
     await nav(page, 'insights/focus');
     await focusWord('beautiful').waitFor();
     const line = await focusWord('beautiful').textContent();
     assert.match(line, /\bword\b/);
-    assert.match(line, /errors on \d+ of \d+ times typed, about \d+ expected from its letters|slower than its letters predict/);
+    assert.match(line, /waits while .+ on the waiting list \(until .+\)/);
   });
 
-  await step('its panel opens from the Focus list, and p practises the word in an exercise built around it', async () => {
+  await step('its panel opens from the Focus list, and p practises the word in an exercise built around it all the same', async () => {
     await focusWord('beautiful').click();
     assert.equal(await explained(page), 'beautiful');
     assert.match(await page.locator('#why').textContent(), /its letters/);
+    assert.match(await page.locator('#why').textContent(), /waits while .+ on the waiting list/);
     for (const theme of ['light', 'dark']) {
       await page.evaluate((t) => FT.theme.choose(t), theme);
       assert.ok(await contrastOf(page.locator('#practise .seq')) >= 3, 'the word on the Practise button is legible in the ' + theme + ' theme');

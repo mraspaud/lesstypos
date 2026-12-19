@@ -254,6 +254,15 @@ test('the report counts the items trained and waiting, and those still waiting t
   assert.deepEqual([...effect.waitingNow(1 + DAYS)], [FT.effect.itemKey.sequence(drawn(true)[5])]);
 });
 
+test('the sequences waiting their turn now are listed with the day their wait ends, not the slip pairs nor the trained', () => {
+  const effect = effectMeasure();
+  effect.enrol({ kind: 'sequence', key: 'bea', reasons: ['errors'] }, 3, true);
+  effect.enrol({ kind: 'sequence', key: 'eau', reasons: ['errors'] }, 3, false);
+  effect.enrol({ kind: 'pair', expected: 't', actual: 'd' }, 3, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(effect.waitingSequences(4))), [{ key: 'bea', until: 3 + DAYS }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(effect.waitingSequences(3 + DAYS))), []);
+});
+
 test('the measures survive serialisation', () => {
   const effect = trial(), again = FT.effect.create(JSON.parse(JSON.stringify(effect.toJSON())));
   assert.deepEqual(JSON.parse(JSON.stringify(again.report(1 + DAYS))), JSON.parse(JSON.stringify(effect.report(1 + DAYS))));

@@ -831,8 +831,10 @@ function daysWithBeautiful(tr, days, type = 'relaxed', exercises = 2 * days) {
   return raws;
 }
 
+// Its slips also flag sequences inside it, some drawn to wait their turn
+// (FT.effect), so it is asked about once their wait is over.
 test('a word with more errors than its letters predict, on several days, is trained as a word in targeted practice', () => {
-  const tr = FT.trainer.create({ seed: 21, now: () => Date.UTC(2026, 0, 4, 12) });
+  const tr = FT.trainer.create({ seed: 21, now: () => Date.UTC(2026, 0, 4 + FT.effect.WAITING_DAYS, 12) });
   daysWithBeautiful(tr, 3);
   const [word] = tr.wordTargets();
   assert.equal(word.key, 'beautiful');
@@ -855,6 +857,26 @@ test('the words’ judgement, asked on the day of an exercise, carries the stage
   daysWithBeautiful(tr, 3, 'relaxed', 5);
   assert.deepEqual(plain(tr.profile().words.words.beautiful.g), { name: 'weak' });
   assert.equal(tr.evaluateWords().get('beautiful').stage.name, 'weak');
+});
+
+// User decision: a word in training waits while a sequence inside it waits
+// its turn on the effect measure's waiting list, and trains once it is over.
+test('a word in training is held back while a sequence inside it waits its turn, and trains after', () => {
+  const tr = FT.trainer.create({ seed: 21, now: () => Date.UTC(2026, 0, 4, 12) });
+  daysWithBeautiful(tr, 3);
+  const profile = JSON.parse(JSON.stringify(tr.profile()));
+  const today = FT.days.number(Date.UTC(2026, 0, 4, 12));
+  profile.effect.items[FT.effect.itemKey.sequence('bea')] = { kind: 'sequence', key: 'bea', reasons: ['errors'], day: today, waits: true, before: [0, 0, 0, 0], after: [0, 0, 0, 0], practice: 0 };
+  const on = (t) => FT.trainer.create({ seed: 21, profile, now: () => t });
+  const waiting = on(Date.UTC(2026, 0, 4, 12));
+  assert.deepEqual(plain(waiting.wordTargets()), []);
+  const [held] = waiting.heldWords();
+  assert.equal(held.key, 'beautiful');
+  assert.ok(held.waitsFor.some((s) => s.key === 'bea' && s.until === today + FT.effect.WAITING_DAYS), JSON.stringify(held.waitsFor));
+  assert.deepEqual(plain(waiting.explainWord('beautiful').waitsFor), plain(held.waitsFor));
+  assert.equal(waiting.newExercise({ type: 'targeted' }).words.filter((w) => w.target === 'beautiful').length, 0);
+  const after = on(Date.UTC(2026, 0, 4 + FT.effect.WAITING_DAYS, 12));
+  assert.deepEqual(plain(after.wordTargets().map((t) => t.key)), ['beautiful']);
 });
 
 test('speed bursts never feed the words', () => {

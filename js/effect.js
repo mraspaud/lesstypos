@@ -185,6 +185,12 @@
     function waitingNow(day) {
       return Object.keys(st.items).filter(function (k) { return st.items[k].waits && within(day, st.items[k]); });
     }
+    // The sequences waiting their turn on `day`: [{ key, until (the day
+    // their wait ends) }].
+    function waitingSequences(day) {
+      return waitingNow(day).map(function (k) { return st.items[k]; }).filter(function (item) { return item.kind === 'sequence'; })
+        .map(function (item) { return { key: item.key, until: item.day + WAITING_DAYS }; });
+    }
 
     // Trained against waiting on each measure, over the periods that are
     // over by `day`: the mean change of each, and the difference in change
@@ -215,7 +221,7 @@
         difference: enough ? FT.stats.welchDifference(trained.changes, waiting.changes, CONFIDENCE) : null };
     }
 
-    return { observe: observe, enrol: enrol, exempt: exempt, has: has, waitingNow: waitingNow, report: report,
+    return { observe: observe, enrol: enrol, exempt: exempt, has: has, waitingNow: waitingNow, waitingSequences: waitingSequences, report: report,
       items: function () { return st.items; }, toJSON: function () { return st; } };
   }
 
