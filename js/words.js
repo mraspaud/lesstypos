@@ -99,7 +99,7 @@
   // expected, the sum of expectedError), latencyCount, latencySum,
   // latencySquares (its clean keystrokes' log ratios against their
   // contexts), worse (once its day is over: whether it did worse that day
-  // [in errors, in time] as 1 or 0, dayWorse) }; old, the older days merged
+  // [in errors, in time] as 1 or 0, worseOnDay) }; old, the older days merged
   // into one tally (its day the occurrence-weighted mean), or null; worse,
   // the days merged there that did worse [in errors, in time]; session,
   // [the last session it was typed in, its occurrences there]; stage
@@ -426,7 +426,7 @@
     };
   }
 
-  FT.words = { create: create, MIN_LETTERS: MIN_LETTERS, KEPT_DAYS: KEPT_DAYS, keyOf: keyOf, occurrences: occurrences, predictor: predictor, cost: cost,
+  FT.words = { create: create, keyOf: keyOf, occurrences: occurrences, predictor: predictor, cost: cost,
     emptyState: emptyState, ingest: ingest, evaluate: evaluate, explain: explain, endSession: endSession, trainingTargets: trainingTargets, forExercise: forExercise,
-    WORDS_PER_EXERCISE: WORDS_PER_EXERCISE, pack: pack, unpack: unpack };
+    pack: pack, unpack: unpack };
 })(globalThis.FT);

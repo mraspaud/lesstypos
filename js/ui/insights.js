@@ -55,8 +55,8 @@
     document.getElementById('allseq').addEventListener('toggle', function (e) { allOpen = e.target.open; });
     var movesBox = document.getElementById('moves');
     if (movesBox) movesBox.addEventListener('toggle', function (e) { moveOpen = e.target.open; });
-    if (seqSel && isSequence(all, seqSel)) showWhy(seqSel);
-    if (wordSel && isSequence(words, wordSel)) showWordWhy(wordSel);
+    if (seqSel && judges(all, seqSel)) showWhy(seqSel);
+    if (wordSel && judges(words, wordSel)) showWordWhy(wordSel);
   }
   // The sequences of the chosen group; the focus list in the order of
   // training (the other groups are sorted by a column, currentSort).
@@ -198,8 +198,8 @@
     fillSequenceRows();
     document.getElementById('seqsort-' + col.id).focus();
   }
-  // Whether the evaluation has sequence k, as its own (not a name like constructor that every object has).
-  function isSequence(all, k) { return Object.prototype.hasOwnProperty.call(all, k); }
+  // Whether an evaluation (of sequences or of words) has k, as its own (not a name like constructor that every object has).
+  function judges(all, k) { return Object.prototype.hasOwnProperty.call(all, k); }
   // How often sequence k was typed: its raw count over the sessions kept, not
   // the recency-weighted one it is judged on.
   function occurrences(k) { return seqTable.ctxs[k].buckets.reduce(function (n, b) { return n + b.count; }, 0); }
