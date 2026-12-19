@@ -101,6 +101,8 @@
     var lo = ms[0] - c * ms[1], hi = ms[0] + c * ms[1];
     return values.filter(function (x) { return x >= lo && x <= hi; });
   }
+  // Log time ratios trimmed on the ratio scale (untouched below 4).
+  function vjTrimLog(logRatios) { return logRatios.length < 4 ? logRatios.slice() : vjTrim(logRatios.map(Math.exp)).map(Math.log); }
 
   function median(a) {
     if (!a.length) return null;
@@ -332,7 +334,7 @@
     return tCdf((w.difference - d) / w.se, w.df);
   }
 
-  FT.stats = { bootstrapDifference: bootstrapDifference, theilSen: theilSen, senInterval: senInterval, mannKendall: mannKendall, EXACT_ORDERINGS_UP_TO: EXACT_ORDERINGS_UP_TO, holm: holm, welchDifference: welchDifference, welchAbove: welchAbove, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, betaDifferenceAbove: betaDifferenceAbove, normCdf: normCdf, vjTrim: vjTrim,
+  FT.stats = { bootstrapDifference: bootstrapDifference, theilSen: theilSen, senInterval: senInterval, mannKendall: mannKendall, EXACT_ORDERINGS_UP_TO: EXACT_ORDERINGS_UP_TO, holm: holm, welchDifference: welchDifference, welchAbove: welchAbove, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, betaDifferenceAbove: betaDifferenceAbove, normCdf: normCdf, vjTrim: vjTrim, vjTrimLog: vjTrimLog,
     vjCriterion: vjCriterion, recencyWeight: recencyWeight, meanSd: meanSd, median: median, mean: mean, meanLog: meanLog, logOf: logOf,
     posteriorFdrSet: posteriorFdrSet, posteriorFdrCutoff: posteriorFdrCutoff };
 })(globalThis.FT);

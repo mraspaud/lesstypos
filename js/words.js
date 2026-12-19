@@ -92,14 +92,9 @@
       noError *= 1 - c.errorRate; errors += r.err;
       if (r.clean && r.logRatio != null && isFinite(r.logRatio)) residuals.push(r.logRatio - c.mu);
     });
-    var time = meanTrimmed(residuals);
+    var time = FT.stats.mean(FT.stats.vjTrimLog(residuals));
     return { error: Math.min(errors, 1), expectedError: 1 - noError,
       latencyCount: time === null ? 0 : 1, latencySum: time || 0, latencySquares: time === null ? 0 : time * time };
-  }
-  function meanTrimmed(logRatios) {
-    if (!logRatios.length) return null;
-    var kept = FT.stats.vjTrim(logRatios.map(Math.exp)).map(Math.log);
-    return FT.stats.mean(kept);
   }
 
   // The evidence of each word (state.words[key]): days, the tallies of its
