@@ -1,7 +1,7 @@
 // Insights: the focus list and a sequence's evidence, errors and the
 // keyboard heatmap, progress charts and the exercise log; by keyboard and mouse.
 import assert from 'node:assert/strict';
-import { step, freshPage, closePage, shots, nav, reload, saveSettings, seedExercises, seedWeakSequences, practise, THORNIUM, isOpen, activeId, PHONE, DESKTOP } from './harness.mjs';
+import { step, freshPage, closePage, shots, nav, reload, saveSettings, seedExercises, seedWeakSequences, seedHardWord, practise, discard, THORNIUM, isOpen, activeId, PHONE, DESKTOP } from './harness.mjs';
 
 const SEEDED = 7;
 // The rows of a list that are not folded away, and where the focus is among them.
@@ -301,6 +301,50 @@ export default async function insights() {
   await effectMeasure();
   await improvingHeadline();
   await sequenceTable();
+  await wordsYouStumbleOn();
+}
+
+// Words you stumble on (FT.words): a word worse than its letters predict is
+// in the Focus list as a word, its panel opens from there and from the
+// find field, and p practises it.
+async function wordsYouStumbleOn() {
+  const page = await freshPage();
+  await seedHardWord(page);
+  const focusWord = (word) => page.locator('.focuslist li[data-word="' + word + '"]');
+
+  await step('a word you stumble on is in the Focus list, marked as a word, with why against its letters', async () => {
+    await nav(page, 'insights/focus');
+    await focusWord('beautiful').waitFor();
+    const line = await focusWord('beautiful').textContent();
+    assert.match(line, /\bword\b/);
+    assert.match(line, /errors on \d+ of \d+ times typed, about \d+ expected from its letters|slower than its letters predict/);
+  });
+
+  await step('its panel opens from the Focus list, and p practises the word in an exercise built around it', async () => {
+    await focusWord('beautiful').click();
+    assert.equal(await explained(page), 'beautiful');
+    assert.match(await page.locator('#why').textContent(), /its letters/);
+    await page.keyboard.press('p');
+    await page.locator('.w').first().waitFor();
+    assert.match(await page.locator('.ex-head .name').textContent(), /beautiful/);
+    const shown = await page.locator('.w').allTextContents();
+    assert.ok(shown.filter((w) => w === 'beautiful').length >= 2, shown.join(' '));
+    await discard(page);
+  });
+
+  await step('the find field finds a word, and Enter opens its panel', async () => {
+    await nav(page, 'insights/focus');
+    if (!(await page.locator('#allseq[open]').count())) await page.locator('#allseq > summary').click();
+    await find(page, 'beautiful');
+    await page.locator('#wordrows tr[data-word="beautiful"]').waitFor();
+    assert.equal(await page.locator('#seqcount').textContent(), '');
+    await page.locator('#seqfind').press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'H2');
+    assert.equal(await explained(page), 'beautiful');
+    await find(page, '');
+    assert.equal(await page.locator('#wordrows tr').count(), 0);
+  });
+  await closePage(page);
 }
 
 // "Am I improving?" at the top of Progress: relaxed practice on 6 days, no
