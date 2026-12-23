@@ -6,6 +6,7 @@ const { load, plain } = require('./helpers/load');
 // Functionality: statistical primitives used by the sequence model.
 const FT = load();
 const { near } = require('./helpers/assert');
+const { gauss } = require('./helpers/model');
 
 test('regularized incomplete beta matches known values', () => {
   near(FT.stats.betaCdf(0.5, 1, 1), 0.5, 1e-9);
@@ -22,6 +23,22 @@ test('Van Selst & Jolicoeur non-recursive trimming removes a gross outlier only'
   const v = [100, 110, 95, 105, 98, 102, 400];
   assert.deepEqual(plain(FT.stats.vjTrim(v)), [100, 110, 95, 105, 98, 102]);
   assert.deepEqual(plain(FT.stats.vjTrim([100, 300, 200])), [100, 300, 200]); // n < 4: untouched
+});
+
+// The non-recursive procedure takes its bounds from the whole sample with
+// a criterion that grows with its size, so that samples of every size lose
+// about the same small share (Van Selst & Jolicoeur 1994).
+test('on normal samples, the trimming removes about the same small share at every size from 4 to 10', () => {
+  const rng = FT.rng(5), shares = [];
+  for (let n = 4; n <= 10; n++) {
+    let removed = 0;
+    for (let i = 0; i < 4000; i++) {
+      const sample = Array.from({ length: n }, () => Math.exp(0.3 * gauss(rng)));
+      removed += n - FT.stats.vjTrim(sample).length;
+    }
+    shares.push(removed / (4000 * n));
+  }
+  assert.ok(Math.max(...shares) < 0.06 && Math.max(...shares) - Math.min(...shares) < 0.03, shares.map((x) => x.toFixed(3)).join(' '));
 });
 
 test('recency weight follows the FSRS power-law curve shape', () => {

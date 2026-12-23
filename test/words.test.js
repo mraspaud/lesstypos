@@ -222,13 +222,14 @@ test('a word state survives storage, compactly', () => {
 // Every keystroke slips with chance 3% and takes its context's time, with noise.
 const NOISE = { p: 0.03, log: 0 };
 // Days of typing: on each, `count` words drawn from `vocabulary`; each
-// keystroke as `keystroke(word)` says ({ p, log }), NOISE otherwise; the
-// model predicting NOISE exactly. Returns the word state.
-function typeDays({ vocabulary, count = 400, days = 10, seed = 1, keystroke = () => NOISE, dayOf = (i) => i + 1, state = FT.words.emptyState() }) {
+// keystroke as `keystroke(word)` says ({ p, log }, its log time ratio with
+// normal noise of spread `noise`), NOISE otherwise; the model predicting
+// NOISE exactly. Returns the word state.
+function typeDays({ vocabulary, count = 400, days = 10, seed = 1, keystroke = () => NOISE, noise = 0.25, dayOf = (i) => i + 1, state = FT.words.emptyState() }) {
   const rng = FT.rng(seed);
   for (let i = 0; i < days; i++) {
     const words = Array.from({ length: count }, () => vocabulary[Math.floor(rng() * vocabulary.length)]);
-    const typed = (w) => { const k = keystroke(w); return { err: rng() < k.p ? 1 : 0, logRatio: k.log + 0.25 * gauss(rng) }; };
+    const typed = (w) => { const k = keystroke(w); return { err: rng() < k.p ? 1 : 0, logRatio: k.log + noise * gauss(rng) }; };
     FT.words.ingest(state, typedRecords(words, typed), { day: dayOf(i), session: i + 1, counted: everyWord }, CFG, flatPrediction(NOISE.p));
   }
   return state;
@@ -257,7 +258,8 @@ test('among words typed as predicted, one slower than its letters predict is fla
   assert.deepEqual(flaggedWords(state), ['beautiful']);
   const word = FT.words.evaluate(state, CFG, state.lastDay).get('beautiful');
   assert.equal(word.state, 'hesitant');
-  near(word.latRel, Math.exp(0.4), 0.1);
+  // its time as typed (×1.49), shrunk toward its letters' by the normal model
+  assert.ok(word.latRel > 1.25 && word.latRel < Math.exp(0.4) + 0.05, String(word.latRel));
 });
 
 test('a hard word typed on a single day is not yet confirmed, however often it was typed', () => {
@@ -342,6 +344,16 @@ function betaTailsIn(f) {
   try { f(); } finally { FT.stats.betaCdf = betaCdf; }
   return calls;
 }
+
+test('words typed exactly as their letters predict take the same time against them, short or long', () => {
+  const rng = FT.rng(8), letters = 'abcdefghijklmnopqrstuvwxyz';
+  const wordOf = (length) => Array.from({ length }, () => letters[Math.floor(rng() * letters.length)]).join('');
+  const short = Array.from({ length: 40 }, () => wordOf(4)), long = Array.from({ length: 40 }, () => wordOf(12));
+  const state = typeDays({ vocabulary: [...short, ...long], keystroke: () => ({ p: 0.01, log: 0 }), noise: 0.35 });
+  const evaluation = FT.words.evaluate(state, CFG, state.lastDay);
+  const meanTime = (words) => FT.stats.mean(words.map((w) => evaluation.get(w).latRel));
+  near(meanTime(short), meanTime(long), 0.015);
+});
 
 test('a word typed fewer than minN times is not weighed for a deficit until its figures are asked for', () => {
   const state = FT.words.emptyState();

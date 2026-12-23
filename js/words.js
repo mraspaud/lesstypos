@@ -251,7 +251,7 @@
   // their letters. So what the prediction misses for every word alike flags
   // none. In the backup of 11 Dec, untrimmed, the keystrokes of words were
   // on average about 9% slower than their contexts predicted; trimmed as
-  // the model trims (cost), their occurrences were about 2% faster. own,
+  // the model trims (cost), their occurrences were about 2% slower. own,
   // all: a word's evidence, all words'.
   function calibration(own, all) {
     var rest = minus(all, own);
