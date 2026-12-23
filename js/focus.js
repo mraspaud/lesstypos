@@ -3,7 +3,8 @@
 // contrast training (FT.contrast), sequences with more errors, checks that
 // are due, slower sequences (FT.stages.trainingTargets, errors before
 // slowness), the words you stumble on (FT.words, trained in targeted
-// practice), each only when a step of today's run trains it. Design
+// practice, those an exercise would pick), each only when a step of today's
+// run trains it. Design
 // choices: this order, and naming the first FOCUS_ITEMS of its kind.
 (function (FT) {
   'use strict';
@@ -23,7 +24,7 @@
     { kind: 'errors', steps: SEQUENCE_STEPS, items: sequencesWhere(withErrors) },
     { kind: 'checks', steps: SEQUENCE_STEPS, items: sequencesWhere(function (t) { return t.due; }) },
     { kind: 'smoother', steps: SEQUENCE_STEPS, items: sequencesWhere(function (t) { return t.state === 'hesitant' && !t.due; }) },
-    { kind: 'words', steps: ['targeted'], items: function (o) { return (o.wordTargets || []).map(function (t) { return { key: t.key }; }); } },
+    { kind: 'words', steps: ['targeted'], items: function (o) { return FT.words.forExercise(o.wordTargets || []).map(function (t) { return { key: t.key }; }); } },
   ];
 
   // o: { targets, wordTargets (the trainer's), contrastPairs (the

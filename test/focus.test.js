@@ -70,6 +70,12 @@ test('the words you stumble on come last, when targeted practice runs today', ()
   assert.equal(focus({ steps: ['relaxed'], ...words }), null);
 });
 
+test('the words named are those an exercise would train first (FT.words.forExercise), not the first in training', () => {
+  const slowerWord = (key) => ({ ...word(key), errors: false });
+  const wordTargets = [word('young'), word('dwarfs'), word('down'), slowerWord('great'), { ...slowerWord('than'), due: true }];
+  assert.deepEqual(focus({ wordTargets }), { kind: 'words', items: [{ key: 'young' }, { key: 'great' }] });
+});
+
 test('a daily training keeps the focus it started with, so its summary can say what it was', () => {
   const started = focus({ targets: [weak('nt')] });
   const run = FT.programme.runner(FT.programme.DEFAULT, { day: 3, focus: started });
