@@ -376,25 +376,29 @@
   // waiting: the sequences waiting their turn (FT.effect.waitingSequences);
   // a word holding one is held back (heldBack).
   function trainingTargets(state, evaluation, day, waiting) {
-    var out = [];
-    Object.keys(state.words).forEach(function (k) {
-      var stage = state.words[k].stage, demand = FT.stages.demand(stage, day);
-      if (!demand || waitingInside(k, waiting).length) return;
-      var j = evaluation.get(k), excess = Math.max(0, j.errorRate / j.parentErrorRate - 1, j.latRel - 1);
-      out.push({ key: k, kind: 'word', stage: stage.name, due: stage.name === 'consolidating' || stage.name === 'mastered',
-        state: j.state, priority: demand * (1 + excess), excess: excess, errors: !!j.weak });
-    });
-    return out.sort(function (a, b) { return b.errors - a.errors || b.priority - a.priority; });
+    return inTraining(state, evaluation, day).filter(function (t) { return !waitingInside(t.key, waiting).length; });
   }
   // The words in training held back on `day` (user decision): practising a
   // word practises the sequences inside it, so while one of them waits its
   // turn on the effect measure's waiting list (FT.effect) the word gets no
   // practice, lest it blur that comparison; it is still judged. [{ key,
-  // stage, waitsFor: the sequences it waits for }].
-  function heldBack(state, day, waiting) {
-    return Object.keys(state.words).filter(function (k) { return FT.stages.demand(state.words[k].stage, day) > 0; })
-      .map(function (k) { return { key: k, stage: state.words[k].stage.name, waitsFor: waitingInside(k, waiting) }; })
+  // stage, waitsFor: the sequences it waits for }], in the order they would
+  // train in.
+  function heldBack(state, evaluation, day, waiting) {
+    return inTraining(state, evaluation, day)
+      .map(function (t) { return { key: t.key, stage: t.stage, waitsFor: waitingInside(t.key, waiting) }; })
       .filter(function (w) { return w.waitsFor.length; });
+  }
+  function inTraining(state, evaluation, day) {
+    var out = [];
+    Object.keys(state.words).forEach(function (k) {
+      var stage = state.words[k].stage, demand = FT.stages.demand(stage, day);
+      if (!demand) return;
+      var j = evaluation.get(k), excess = Math.max(0, j.errorRate / j.parentErrorRate - 1, j.latRel - 1);
+      out.push({ key: k, kind: 'word', stage: stage.name, due: stage.name === 'consolidating' || stage.name === 'mastered',
+        state: j.state, priority: demand * (1 + excess), excess: excess, errors: !!j.weak });
+    });
+    return out.sort(function (a, b) { return b.errors - a.errors || b.priority - a.priority; });
   }
   // Whether practising a word practises a sequence: one of HOLDING_LENGTH
   // characters or more inside it, with the space before and after it (user
@@ -497,7 +501,7 @@
       },
       // waiting: the sequences waiting their turn (FT.effect.waitingSequences).
       trainingTargets: function (day, waiting) { return trainingTargets(st, evaluated(day), day, waiting); },
-      heldBack: function (day, waiting) { return heldBack(st, day, waiting); },
+      heldBack: function (day, waiting) { return heldBack(st, evaluated(day), day, waiting); },
       toJSON: function () { return pack(st); },
       state: function () { return st; },
     };

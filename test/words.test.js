@@ -571,8 +571,17 @@ test('a word holding a sequence on the waiting list is held back: no target, non
   const { state } = beautifulDays([6, 6], () => true);
   const evaluation = FT.words.evaluate(state, CFG, 2), waiting = [{ key: 'bea', until: 10 }, { key: 'xyz', until: 12 }];
   assert.deepEqual(plain(FT.words.trainingTargets(state, evaluation, 2, waiting)), []);
-  assert.deepEqual(plain(FT.words.heldBack(state, 2, waiting)), [{ key: 'beautiful', stage: 'weak', waitsFor: [{ key: 'bea', until: 10 }] }]);
+  assert.deepEqual(plain(FT.words.heldBack(state, evaluation, 2, waiting)), [{ key: 'beautiful', stage: 'weak', waitsFor: [{ key: 'bea', until: 10 }] }]);
   assert.equal(FT.words.trainingTargets(state, evaluation, 2, [{ key: ' be', until: 10 }]).length, 0, 'with the space before it');
+});
+
+test('the words held back come in the order they would train in', () => {
+  const state = typeDays({ vocabulary: NOISE_WORDS, count: 100, days: 3 });
+  const [improving, weak] = NOISE_WORDS;
+  state.words[improving].stage = { name: 'improving' };
+  state.words[weak].stage = { name: 'weak' };
+  const evaluation = FT.words.evaluate(state, CFG, 3), waiting = [improving, weak].map((k) => ({ key: k.slice(0, 2), until: 10 }));
+  assert.deepEqual(plain(FT.words.heldBack(state, evaluation, 3, waiting).map((w) => w.key)), [weak, improving]);
 });
 
 // User decision: only a sequence of 2 characters or more holds a word back,
@@ -583,7 +592,7 @@ test('a waiting sequence of 2 characters or more holds a word back, with the spa
   assert.equal(targets('l '), 0);
   assert.equal(targets(' b'), 0);
   assert.equal(targets('t'), 1);
-  assert.deepEqual(plain(FT.words.heldBack(state, 2, [{ key: 't', until: 10 }])), []);
+  assert.deepEqual(plain(FT.words.heldBack(state, evaluation, 2, [{ key: 't', until: 10 }])), []);
 });
 
 test('a word trains when no sequence inside it waits, or once their wait is over', () => {
@@ -591,7 +600,7 @@ test('a word trains when no sequence inside it waits, or once their wait is over
   const evaluation = FT.words.evaluate(state, CFG, 2);
   assert.deepEqual(plain(FT.words.trainingTargets(state, evaluation, 2, [{ key: 'xyz', until: 10 }]).map((t) => t.key)), ['beautiful']);
   assert.deepEqual(plain(FT.words.trainingTargets(state, evaluation, 2, []).map((t) => t.key)), ['beautiful']);
-  assert.deepEqual(plain(FT.words.heldBack(state, 2, [])), []);
+  assert.deepEqual(plain(FT.words.heldBack(state, evaluation, 2, [])), []);
 });
 
 // Functionality: why a word is judged as it is (the Sequences page's
