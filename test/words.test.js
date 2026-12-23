@@ -149,6 +149,12 @@ test('a context the word holds twice counts the word’s keystrokes in it twice'
   near(cost.expectedError, 1 - 0.9 ** 2);
 });
 
+test('a context the word holds twice over, overlapping, counts the word’s keystrokes in it twice', () => {
+  const contexts = { ' b': {}, ba: {}, aa: { errorRate: 0.4 }, a: { errorRate: 0.1 } };
+  const cost = costOf(['baaa'], () => ({}), judged(contexts, { typed: { aa: 40 }, globalRate: 0 }), 6);
+  near(cost.expectedError, 1 - 0.9 ** 2);
+});
+
 test('the first letter is predicted from the context with the space before it, never from the letter alone', () => {
   const contexts = { ...WATER, ' w': { errorRate: 0.3 }, w: { errorRate: 0.1 } };
   const cost = costOf(['water'], () => ({}), judged(contexts, { typed: { ' w': 10 }, globalRate: 0 }), 100);
