@@ -865,14 +865,18 @@ test('a word in training is held back while a sequence inside it waits its turn,
   const tr = FT.trainer.create({ seed: 21, now: () => Date.UTC(2026, 0, 4, 12) });
   daysWithBeautiful(tr, 3);
   const profile = JSON.parse(JSON.stringify(tr.profile()));
-  const today = FT.days.number(Date.UTC(2026, 0, 4, 12));
-  profile.effect.items[FT.effect.itemKey.sequence('bea')] = { kind: 'sequence', key: 'bea', reasons: ['errors'], day: today, waits: true, before: [0, 0, 0, 0], after: [0, 0, 0, 0], practice: 0 };
+  const today = FT.days.number(Date.UTC(2026, 0, 4, 12)), unseen = { measuredWithin: () => [0, 0, 0, 0] };
+  const effect = FT.effect.create(profile.effect, unseen);
+  // a sequence inside it not yet decided, confirmed today and drawn to wait
+  const inside = ['bea', 'eau', 'aut', 'uti', 'tif', 'ifu', 'ful'].find((key) => !effect.has({ kind: 'sequence', key }));
+  effect.enrol({ kind: 'sequence', key: inside, reasons: ['errors'] }, today, true);
+  profile.effect = JSON.parse(JSON.stringify(effect.toJSON()));
   const on = (t) => FT.trainer.create({ seed: 21, profile, now: () => t });
   const waiting = on(Date.UTC(2026, 0, 4, 12));
   assert.deepEqual(plain(waiting.wordTargets()), []);
   const [held] = waiting.heldWords();
   assert.equal(held.key, 'beautiful');
-  assert.ok(held.waitsFor.some((s) => s.key === 'bea' && s.until === today + FT.effect.WAITING_DAYS), JSON.stringify(held.waitsFor));
+  assert.ok(held.waitsFor.some((s) => s.key === inside && s.until === today + FT.effect.WAITING_DAYS), JSON.stringify(held.waitsFor));
   assert.deepEqual(plain(waiting.explainWord('beautiful').waitsFor), plain(held.waitsFor));
   assert.equal(waiting.newExercise({ type: 'targeted' }).words.filter((w) => w.target === 'beautiful').length, 0);
   const after = on(Date.UTC(2026, 0, 4 + FT.effect.WAITING_DAYS, 12));
