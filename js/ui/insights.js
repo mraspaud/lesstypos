@@ -6,24 +6,29 @@
   var esc = FT.fmt.esc, seq = FT.fmt.seq, pct = FT.fmt.pct, fix = FT.fmt.fix, H = FT.html, R = FT.rows;
 
   // ---------- sequences ----------
-  var seqTab = 'focus', seqSel = null, allOpen = false, moveOpen = false, seqFind = '', seqSort = null;
-  var seqTable = null;   // every sequence, those of the chosen group, and their statistics, as last drawn
-  var FOCUS_TOP = 8, TABLE_ROWS = 200;
+  var seqTab = 'focus', seqSel = null, wordSel = null, allOpen = false, moveOpen = false, seqFind = '', seqSort = null;
+  var seqTable = null;   // every sequence, those of the chosen group, every word, and their statistics, as last drawn
+  var FOCUS_TOP = 8, TABLE_ROWS = 200, WORD_ROWS = 20;
   function viewSequences() { U.screen('insights/focus', { render: renderSequences }); }
   function renderSequences() {
     var t = app.trainer, evaluation = t.evaluate(), all = evaluation.all, ctxs = t.model.state().contexts;
-    var targets = t.targets();
+    var targets = t.targets(), words = t.evaluateWords().all;
     var keys = Object.keys(all);
     var counts = { insufficient: 0 };
     keys.forEach(function (k) { if (all[k].state === 'insufficient') counts.insufficient++; });
-    var top = targets.slice(0, FOCUS_TOP);
+    var top = targets.slice(0, FOCUS_TOP), wordsInTraining = t.wordTargets(), heldWords = t.heldWords();
     var html = '<section class="stack">' + U.sectionHead('insights') +
-      (top.length
-        ? '<p class="muted">What LessTypos is training now, most useful first. These sequences appear inside ordinary words in your exercises.</p>' +
+      (top.length || wordsInTraining.length || heldWords.length
+        ? '<p class="muted">What LessTypos is training now, most useful first. These sequences appear inside ordinary words in your exercises' +
+          (wordsInTraining.length || heldWords.length ? '; the words you stumble on come as themselves, a few times an exercise' : '') + '.</p>' +
           '<ol class="focuslist">' + top.map(function (target) {
             var c = all[target.key] || {};
             return '<li data-key="' + esc(target.key) + '"' + (seqSel === target.key ? ' class="selected"' : '') + U.action(selectSequence) + '>' + rowButton(target.key) + ' ' +
               FT.fmt.stagePill(target.stage) + ' <span class="muted">' + FT.fmt.focusReason(c, target.stage) + '</span></li>';
+          }).join('') + wordsInTraining.map(function (target) {
+            return focusWordRow(target, FT.fmt.wordReason(words[target.key], target.stage));
+          }).join('') + heldWords.map(function (held) {
+            return focusWordRow(held, FT.fmt.wordWaits(held.waitsFor));
           }).join('') + '</ol>' +
           '<details><summary>What the statuses mean</summary><p class="muted">' + FT.fmt.statusLegend() + '</p></details>'
         : '<p class="panel">Nothing needs extra practice yet. Sequences appear here once the evidence shows they cost errors or time on at least ' + FT.model.DEFAULTS.minDays + ' separate days.</p>') +
@@ -36,21 +41,28 @@
         return '<button type="button" id="seqtab-' + tab[0] + '" data-tab="' + tab[0] + '" aria-pressed="' + groupApplies(tab[0]) + '"' + U.action(chooseTab) + '>' + esc(tab[1]) + '</button>';
       }).join('') + '</div>' +
       '<p class="muted num">' + keys.length + ' sequences observed; ' + counts.insufficient + ' do not have enough observations yet.</p>' +
-      '<div class="row"><label for="seqfind">Find a sequence ' + U.shortcut({ key: '/', label: 'Find a sequence', act: findSequence }) + '</label><input type="text" id="seqfind" class="find" autocomplete="off" spellcheck="false" value="' + esc(seqFind) + '"></div>' +
-      '<p id="seqcount" class="muted" aria-live="polite"></p><div id="seqrows" class="stack"></div></details>';
+      '<div class="row"><label for="seqfind">Find a sequence or word ' + U.shortcut({ key: '/', label: 'Find a sequence or word', act: findSequence }) + '</label><input type="text" id="seqfind" class="find" autocomplete="off" spellcheck="false" value="' + esc(seqFind) + '"></div>' +
+      '<p id="seqcount" class="muted" aria-live="polite"></p><div id="seqrows" class="stack"></div><div id="wordrows" class="stack"></div></details>';
     var movements = movementTable(evaluation);
     if (movements) html += '<details id="moves" class="stack"' + (moveOpen ? ' open' : '') + '><summary>By movement type</summary>' + movements + '</details>';
     U.paint(html);
-    seqTable = { all: all, ctxs: ctxs, group: groupRows(all, ctxs, targets) };
+    seqTable = { all: all, ctxs: ctxs, group: groupRows(all, ctxs, targets), words: words };
     fillSequenceRows();
     document.getElementById('seqrows').addEventListener('click', onTableClick);
+    document.getElementById('wordrows').addEventListener('click', onTableClick);
     var field = document.getElementById('seqfind');
     field.addEventListener('input', function (e) { findAnew(e.target.value); });
     field.addEventListener('keydown', onFindKey);
     document.getElementById('allseq').addEventListener('toggle', function (e) { allOpen = e.target.open; });
     var movesBox = document.getElementById('moves');
     if (movesBox) movesBox.addEventListener('toggle', function (e) { moveOpen = e.target.open; });
-    if (seqSel && isSequence(all, seqSel)) showWhy(seqSel);
+    if (seqSel && judges(all, seqSel)) showWhy(seqSel);
+    if (wordSel && judges(words, wordSel)) showWordWhy(wordSel);
+  }
+  // A word in the focus list (a target, or held back: FT.words.heldBack), with why.
+  function focusWordRow(item, why) {
+    return '<li data-word="' + esc(item.key) + '"' + (wordSel === item.key ? ' class="selected"' : '') + U.action(selectWord) + '>' + rowButton(item.key) + ' ' +
+      FT.fmt.wordMarker() + ' ' + FT.fmt.stagePill(item.stage) + ' <span class="muted">' + why + '</span></li>';
   }
   // The sequences of the chosen group; the focus list in the order of
   // training (the other groups are sorted by a column, currentSort).
@@ -83,16 +95,36 @@
     var sought = seqFind ? Object.keys(seqTable.all) : seqTable.group;
     var found = sought.filter(function (k) { return R.findMatches(k, seqFind); });
     if (sort) found = R.sort(found, columnNamed(columns, sort.column).value, sort.descending);
-    var shown = exactFirst(found).slice(0, TABLE_ROWS);
-    U.fill(document.getElementById('seqcount'), countLine(shown.length, found.length));
+    var shown = exactFirst(found).slice(0, TABLE_ROWS), words = foundWords();
+    U.fill(document.getElementById('seqcount'), countLine(shown.length, found.length, words.length));
     markGroupTabs();
     U.fill(document.getElementById('seqrows'), shown.length ? sequenceTableHtml(columns, sort, shown) : emptyTable());
+    U.fill(document.getElementById('wordrows'), words.length ? wordTableHtml(words) : '');
+  }
+  // The words typed (FT.words) that hold what was typed in the find field,
+  // in any case, the most typed first, the word typed in full first; up to
+  // WORD_ROWS (design choice: a find seeks a word, not every word).
+  function foundWords() {
+    if (!seqFind) return [];
+    var sought = FT.words.fold(R.findText(seqFind)), words = seqTable.words;
+    var found = R.sort(Object.keys(words).filter(function (k) { return k.indexOf(sought) >= 0; }), function (k) { return words[k].typed.n; }, true);
+    var exact = found.indexOf(sought);
+    return (exact > 0 ? [sought].concat(found.filter(function (k) { return k !== sought; })) : found).slice(0, WORD_ROWS);
+  }
+  function wordTableHtml(found) {
+    var words = seqTable.words;
+    return '<h3>Words</h3>' + H.table(['Word', 'Status', 'Seen', 'Errors (first try)', 'Time vs its letters'], found.map(function (k) {
+      var c = words[k];
+      return H.row([H.cell(rowButton(k)), H.cell(statusPill(c.stage, c)), H.cell(c.typed.n, 'num'),
+        H.cell(fix(c.typed.errors) + ' <span class="muted">vs ' + fix(c.typed.expected, 1) + ' expected</span>', 'num'), H.cell('×' + fix(c.latRel, 2), 'num')],
+        ' class="clickable' + (wordSel === k ? ' selected' : '') + '" data-word="' + esc(k) + '"');
+    }));
   }
   function markGroupTabs() {
     app.$view.querySelectorAll('#allseq [data-tab]').forEach(function (tab) { tab.setAttribute('aria-pressed', groupApplies(tab.dataset.tab)); });
   }
-  function countLine(shown, found) {
-    if (seqFind && !found) return 'No sequence you’ve typed contains ' + seq(R.findText(seqFind)) + '.';
+  function countLine(shown, found, words) {
+    if (seqFind && !found && !words) return 'No sequence you’ve typed contains ' + seq(R.findText(seqFind)) + '.';
     return shown < found ? shown + ' of ' + found + ' shown' : '';
   }
   // The sequence typed in full first, so neither the order nor the rows cut off hide it.
@@ -159,9 +191,10 @@
   // One handler for the table, whatever it holds as the find field changes:
   // a heading sorts, a sequence opens.
   function onTableClick(e) {
-    var heading = e.target.closest('[data-sort]'), sequence = e.target.closest('[data-key]');
+    var heading = e.target.closest('[data-sort]'), sequence = e.target.closest('[data-key]'), word = e.target.closest('[data-word]');
     if (heading) U.perform(sortSequences, heading.dataset.sort);
     else if (sequence) U.perform(selectSequence, sequence);
+    else if (word) U.perform(selectWord, word);
   }
   // A column's heading sorts by it; pressed again, in reverse.
   function sortSequences(id) {
@@ -170,8 +203,8 @@
     fillSequenceRows();
     document.getElementById('seqsort-' + col.id).focus();
   }
-  // Whether the evaluation has sequence k, as its own (not a name like constructor that every object has).
-  function isSequence(all, k) { return Object.prototype.hasOwnProperty.call(all, k); }
+  // Whether an evaluation (of sequences or of words) has k, as its own (not a name like constructor that every object has).
+  function judges(all, k) { return Object.prototype.hasOwnProperty.call(all, k); }
   // How often sequence k was typed: its raw count over the sessions kept, not
   // the recency-weighted one it is judged on.
   function occurrences(k) { return seqTable.ctxs[k].buckets.reduce(function (n, b) { return n + b.count; }, 0); }
@@ -181,17 +214,26 @@
   // A sequence that the list keys reach and that opens it.
   function rowButton(k) { return '<button type="button" class="rowbtn" data-row>' + seq(k) + '</button>'; }
   // In the find field, ↓ moves to the first result and Enter opens the
-  // sequence typed in full, else the first result: the first either way (exactFirst).
+  // sequence typed in full, else the word typed in full, else the first
+  // result (the sequence typed in full is the first, exactFirst).
   function onFindKey(e) {
-    var first = document.querySelector('#seqrows [data-key]');
+    var first = document.querySelector('#seqrows [data-key]') || document.querySelector('#wordrows [data-word]');
     if (!first || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       first.querySelector('[data-row]').focus();
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      selectSequence(first);
+      var chosen = exactRow() || first;
+      if (chosen.dataset.word) selectWord(chosen); else selectSequence(chosen);
     }
+  }
+  // The row of the sequence typed in full, else of the word typed in full (as
+  // words are known, FT.words.fold), or null.
+  function exactRow() {
+    var exact = R.findText(seqFind), word = FT.words.fold(exact);
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#seqrows [data-key], #wordrows [data-word]'));
+    return rows.filter(function (r) { return r.dataset.key === exact; })[0] || rows.filter(function (r) { return r.dataset.word === word; })[0] || null;
   }
   // The find field, in the fold opened, its text selected to type anew.
   function findSequence() {
@@ -200,8 +242,9 @@
     field.focus();
     field.select();
   }
-  // A click on a sequence (in the focus list, the table or the movements) explains it.
-  function selectSequence(el) { seqSel = el.dataset.key; showWhy(seqSel, true); markSel(); }
+  // A click on a sequence (in the focus list, the table or the movements) explains it; on a word, the word.
+  function selectSequence(el) { seqSel = el.dataset.key; wordSel = null; showWhy(seqSel, true); markSel(); }
+  function selectWord(el) { wordSel = el.dataset.word; seqSel = null; showWordWhy(wordSel, true); markSel(); }
   // A group chosen while finding takes the place of the find.
   function chooseTab(button) { seqTab = button.dataset.tab; seqSort = null; seqFind = ''; U.redraw(); }
   // Letter pairs grouped by movement type on the declared layout (descriptive).
@@ -219,7 +262,10 @@
           H.cell(r.worst.map(function (k) { return '<button type="button" class="linkish" data-key="' + esc(k) + '"' + U.action(selectSequence) + '>' + seq(k) + '</button>'; }).join(' '))]);
       })) + '</section>';
   }
-  function markSel() { app.$view.querySelectorAll('tr[data-key], .focuslist [data-key]').forEach(function (r) { r.classList.toggle('selected', r.dataset.key === seqSel); }); }
+  function markSel() {
+    app.$view.querySelectorAll('tr[data-key], .focuslist [data-key]').forEach(function (r) { r.classList.toggle('selected', r.dataset.key === seqSel); });
+    app.$view.querySelectorAll('tr[data-word], .focuslist [data-word]').forEach(function (r) { r.classList.toggle('selected', r.dataset.word === wordSel); });
+  }
   // Movement type of the last two or three key presses of a sequence, on the
   // declared layout. Across spaces only when the layout declares a space key.
   function movement(k) {
@@ -248,17 +294,49 @@
     var confirmation = FT.fmt.confirmation(why, parent);
     if (confirmation) lines.push(['Confirmation', confirmation]);
     lines.push(['Judgement', FT.fmt.statePill(why.state) + judgementReason(why, parent)]);
-    var nextCheck = why.stage && FT.fmt.nextCheck(why.stage, U.today());
-    if (why.stage) lines.push(['Training', FT.fmt.stagePill(why.stage.name) + (why.stage.joins ? ' until ' + esc(joinDate(why.stage.joins)) + ', then trained. If you practise it yourself before then, it stays in the comparison under Progress: Is training helping?, counted as practised by you.' : '') +
-      (nextCheck ? ', ' + nextCheck : '') + (why.stage.regressed ? ', returned after a failed check' : '')]);
+    if (why.stage) lines.push(trainingLine(why.stage, why.stage.joins ? ' until ' + esc(FT.fmt.dayDate(why.stage.joins)) + ', then trained. ' + FT.fmt.practisedByYou('it') : ''));
     if (app.layout) { var movementType = movement(k); if (movementType) lines.push(['Movement', esc(movementType)]); }
     lines.push(['Seen in', esc(why.examples.join(', '))]);
+    paintWhy(el, seq(k), why, lines, practiseButton(k), focus);
+  }
+  // The why panel: its heading (named: the item, as markup), its state and
+  // stage, the lines, and what follows them; focus: move focus to it.
+  function paintWhy(el, named, why, lines, footer, focus) {
     el.className = 'panel stack';
-    U.fill(el, '<h2>' + seq(k) + ': ' + esc(FT.fmt.stateLabel(why.state)) + (why.stage ? ', ' + esc(FT.fmt.stageLabel(why.stage.name)) : '') + '</h2><dl class="why">' +
-      lines.map(function (l) { return '<dt>' + l[0] + '</dt><dd>' + l[1] + '</dd>'; }).join('') + '</dl>' + practiseButton(k));
+    U.fill(el, '<h2>' + named + ': ' + esc(FT.fmt.stateLabel(why.state)) + (why.stage ? ', ' + esc(FT.fmt.stageLabel(why.stage.name)) : '') + '</h2><dl class="why">' +
+      lines.map(function (l) { return '<dt>' + l[0] + '</dt><dd>' + l[1] + '</dd>'; }).join('') + '</dl>' + footer);
     var heading = el.querySelector('h2');
     heading.setAttribute('tabindex', '-1');
     if (focus) heading.focus();
+  }
+  // A stage's line in the why panel: the stage, when it is next checked,
+  // and whether it came back after a failed check; more: what the stage
+  // calls for besides (markup).
+  function trainingLine(stage, more) {
+    var nextCheck = FT.fmt.nextCheck(stage, U.today());
+    return ['Training', FT.fmt.stagePill(stage.name) + (more || '') + (nextCheck ? ', ' + nextCheck : '') + (stage.regressed ? ', returned after a failed check' : '')];
+  }
+
+  // Why a word is judged as it is (FT.words.explain): against what its
+  // letters predict, as the other words bear it out.
+  function showWordWhy(k, focus) {
+    var why = app.trainer.explainWord(k), el = document.getElementById('why');
+    if (!why || !el) return;
+    var against = 'its letters predict', minN = app.trainer.model.config.minN;
+    var lines = [
+      ['Errors', 'An error on the first try in ' + fix(why.typed.errors) + ' of the ' + why.typed.n + ' times you typed it, about ' + fix(why.typed.expected, 1) +
+        ' expected from its letters, as your other words bear them out. Probability that it is genuinely worse: ' + pct(why.pWorse, 0) + '.'],
+      ['Timing', 'Typed in ×' + fix(why.latency.relative, 2) + ' the time its letters predict, against your other words (' + fix(why.latency.n) + ' recency-weighted timed occurrences). ' +
+        'Probability that it is genuinely slower: ' + pct(why.latency.pSlower, 0) + '.'],
+      ['Evidence', why.state === 'insufficient'
+        ? fix(Math.floor(why.n * 10) / 10, 1) + ' of the ' + minN + ' recency-weighted occurrences needed (' + typedTimes(why.typed.n) + '; older typing counts less).'
+        : fix(why.n) + ' recency-weighted occurrences (' + typedTimes(why.typed.n) + ').'],
+    ];
+    var confirmation = FT.fmt.confirmation(why, against);
+    if (confirmation) lines.push(['Confirmation', confirmation]);
+    lines.push(['Judgement', FT.fmt.statePill(why.state) + (why.state === 'insufficient' ? ': not enough evidence yet to judge it.' : '')]);
+    if (why.stage) lines.push(trainingLine(why.stage, why.waitsFor.length ? ', ' + FT.fmt.wordWaits(why.waitsFor) + '. ' + FT.fmt.practisedByYou('the sequences it waits for') : ''));
+    paintWhy(el, seq(k) + ' ' + FT.fmt.wordMarker(), why, lines, practiseRow(k, { pinnedWord: k }), focus);
   }
 
   // The evidence of a sequence with too little, against the bar to judge it.
@@ -280,12 +358,13 @@
       U.dropShortcut('p');   // a sequence opened before may have left it
       return '<p class="muted">No word in the word list contains it, so it cannot be practised.</p>';
     }
-    var practise = function () { U.startExercise('targeted', { pinned: [k], minutes: 3 }); };
+    return practiseRow(k, { pinned: [k] });
+  }
+  // The button (p) that practises k for 3 minutes; pinned: what the exercise is built around.
+  function practiseRow(k, pinned) {
+    var practise = function () { U.startExercise('targeted', Object.assign({ minutes: 3 }, pinned)); };
     return '<div class="row">' + U.keyButton({ label: 'Practise ' + seq(k) + ' for 3 minutes', key: 'p', id: 'practise', kind: 'primary', onClick: practise }) + '</div>';
   }
-
-  // The local date of a day number (FT.days.number) from now.
-  function joinDate(day) { var now = Date.now(); return new Date(FT.days.add(now, day - FT.days.number(now))).toLocaleDateString(); }
 
   // ---------- errors ----------
   function viewErrors() { U.screen('insights/errors', { render: renderErrors }); }

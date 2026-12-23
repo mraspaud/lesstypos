@@ -46,11 +46,12 @@
   // measures): m: { words, analyses, options (the analysis options) }.
   // Returns { presses: { intended key: presses }, slips: { pair item key:
   // slips }, both in measured words, targeted: { sequence: words chosen for
-  // it }, contrastPresses: { pair item key: presses of its intended key in
-  // its contrast words (FT.generator's meta.contrast) } }.
+  // it }, trainedWords: { word trained as itself (FT.words): times },
+  // contrastPresses: { pair item key: presses of its intended key in its
+  // contrast words (FT.generator's meta.contrast) } }.
   function tally(m) {
     var measured = m.analyses.filter(function (an, i) { return !!m.words[i].meta && measuredSource(m.words[i].meta.source); });
-    return Object.assign({ targeted: targetedWords(m.words), contrastPresses: contrastPresses(m) }, slipTally(measured, m.options));
+    return Object.assign({ targeted: targetedWords(m.words), trainedWords: trainedWords(m.words), contrastPresses: contrastPresses(m) }, slipTally(measured, m.options));
   }
   function contrastPresses(m) {
     var analysesOf = {}, intendedOf = {}, out = {};
@@ -64,9 +65,15 @@
     Object.keys(analysesOf).forEach(function (key) { out[key] = slipTally(analysesOf[key], m.options).presses[intendedOf[key]] || 0; });
     return out;
   }
-  function targetedWords(words) {
+  // A word trained as itself (FT.words: meta.wordTarget) is no carrier
+  // chosen for a sequence.
+  function targetedWords(words) { return countTargets(words, false); }
+  function trainedWords(words) { return countTargets(words, true); }
+  function countTargets(words, asWords) {
     var out = {};
-    words.forEach(function (w) { if (w.meta && w.meta.target) out[w.meta.target] = (out[w.meta.target] || 0) + 1; });
+    words.forEach(function (w) {
+      if (w.meta && w.meta.target && !!w.meta.wordTarget === asWords) out[w.meta.target] = (out[w.meta.target] || 0) + 1;
+    });
     return out;
   }
   // The presses of each intended key and the finger confusions among them
@@ -140,10 +147,13 @@
     // are kept for the slip pairs confirmed later, and it counts after the
     // items in their period; a slip pair's practice is the presses of its
     // intended key in its contrast words. A waiting sequence chosen by the
-    // typist in its period (pinned) is marked practised: it stays in the
-    // comparison as drawn (intention to treat), and the report counts it.
+    // typist in its period (pinned), or inside a word trained as itself
+    // (FT.words.practises), is marked practised: it stays in the comparison
+    // as drawn (intention to treat), and the report counts it.
     function observe(seen, day) {
       var targeted = seen.targeted || {}, practice = seen.practice || {}, contrast = seen.contrastPresses || {};
+      var words = Object.keys(seen.trainedWords || {});
+      var practisedBy = function (key) { return !!targeted[key] || words.some(function (w) { return FT.words.practises(w, key); }); };
       addInto(st.recent[day] || (st.recent[day] = emptyDay()), seen);
       Object.keys(st.recent).forEach(function (d) { if (+d <= day - WAITING_DAYS) delete st.recent[d]; });
       Object.keys(st.items).forEach(function (k) {
@@ -152,7 +162,7 @@
         item.after = sum(item.after, seenOf(item, seen)).map(round);
         if (item.kind !== 'sequence') { item.practice += contrast[contrastKey(item)] || 0; return; }
         item.practice += practice[item.key] || 0;
-        if (item.waits && targeted[item.key]) item.practised = true;
+        if (item.waits && practisedBy(item.key)) item.practised = true;
       });
     }
     // A newly confirmed item ({ kind: 'sequence', key, reasons (the measures
@@ -182,6 +192,12 @@
     }
     function waitingNow(day) {
       return Object.keys(st.items).filter(function (k) { return st.items[k].waits && within(day, st.items[k]); });
+    }
+    // The sequences waiting their turn on `day`: [{ key, until (the day
+    // their wait ends) }].
+    function waitingSequences(day) {
+      return waitingNow(day).map(function (k) { return st.items[k]; }).filter(function (item) { return item.kind === 'sequence'; })
+        .map(function (item) { return { key: item.key, until: item.day + WAITING_DAYS }; });
     }
 
     // Trained against waiting on each measure, over the periods that are
@@ -213,7 +229,7 @@
         difference: enough ? FT.stats.welchDifference(trained.changes, waiting.changes, CONFIDENCE) : null };
     }
 
-    return { observe: observe, enrol: enrol, exempt: exempt, has: has, waitingNow: waitingNow, report: report,
+    return { observe: observe, enrol: enrol, exempt: exempt, has: has, waitingNow: waitingNow, waitingSequences: waitingSequences, report: report,
       items: function () { return st.items; }, toJSON: function () { return st; } };
   }
 

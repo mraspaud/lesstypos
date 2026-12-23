@@ -66,11 +66,15 @@
   function erf(x) { return 1 - erfc(x); }
   function normCdf(z) { return 0.5 * (1 + erf(z / Math.SQRT2)); }
 
-  // Van Selst & Jolicoeur (1994) non-recursive procedure with moving criterion.
-  // Criterion values by sample size: anchor points as used in CrumpLab's
-  // implementation (1.458 at n=4 rising to 2.5 at n>=100). Design choice:
-  // linear interpolation between the anchors. NOTE (open caveat): the anchors
-  // are not re-verified against the original 1994 table.
+  // Van Selst & Jolicoeur (1994) non-recursive procedure with moving
+  // criterion: values beyond the mean +- the criterion x the SD, both of the
+  // whole sample, are trimmed in one pass, with a criterion that grows with
+  // the sample's size. Criterion values by sample size: anchor points as
+  // used in CrumpLab's implementation (1.458 at n=4 rising to 2.5 at
+  // n>=100). Design choice: linear interpolation between the anchors. NOTE
+  // (open caveat): the anchors are not re-verified against the original
+  // 1994 table, nor is the procedure, beyond the implementations that
+  // follow it so.
   var VJ = [[4, 1.458], [5, 1.68], [6, 1.841], [7, 1.961], [8, 2.05], [9, 2.12],
     [10, 2.173], [11, 2.22], [12, 2.246], [13, 2.274], [14, 2.31], [15, 2.326],
     [20, 2.391], [25, 2.41], [30, 2.4305], [35, 2.45], [50, 2.48], [100, 2.5]];
@@ -89,18 +93,16 @@
     var s = 0; for (i = 0; i < v.length; i++) s += (v[i] - m) * (v[i] - m);
     return [m, Math.sqrt(s / Math.max(v.length - 1, 1))];
   }
-  // Design choice: one pass; the bounds come from the sample without its
-  // largest value and apply to every value (low and high outliers alike).
+  // Below 4 values, nothing is trimmed (the table starts at 4).
   function vjTrim(values) {
     var n = values.length;
     if (n < 4) return values.slice();
-    var maxI = 0;
-    for (var i = 1; i < n; i++) if (values[i] > values[maxI]) maxI = i;
-    var rest = values.filter(function (_, j) { return j !== maxI; });
-    var ms = meanSd(rest), c = vjCriterion(n);
+    var ms = meanSd(values), c = vjCriterion(n);
     var lo = ms[0] - c * ms[1], hi = ms[0] + c * ms[1];
     return values.filter(function (x) { return x >= lo && x <= hi; });
   }
+  // Log time ratios trimmed on the ratio scale (untouched below 4).
+  function vjTrimLog(logRatios) { return logRatios.length < 4 ? logRatios.slice() : vjTrim(logRatios.map(Math.exp)).map(Math.log); }
 
   function median(a) {
     if (!a.length) return null;
@@ -332,7 +334,7 @@
     return tCdf((w.difference - d) / w.se, w.df);
   }
 
-  FT.stats = { bootstrapDifference: bootstrapDifference, theilSen: theilSen, senInterval: senInterval, mannKendall: mannKendall, EXACT_ORDERINGS_UP_TO: EXACT_ORDERINGS_UP_TO, holm: holm, welchDifference: welchDifference, welchAbove: welchAbove, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, betaDifferenceAbove: betaDifferenceAbove, normCdf: normCdf, vjTrim: vjTrim,
+  FT.stats = { bootstrapDifference: bootstrapDifference, theilSen: theilSen, senInterval: senInterval, mannKendall: mannKendall, EXACT_ORDERINGS_UP_TO: EXACT_ORDERINGS_UP_TO, holm: holm, welchDifference: welchDifference, welchAbove: welchAbove, tCdf: tCdf, tQuantile: tQuantile, lgamma: lgamma, betaCdf: betaCdf, betaRatioAbove: betaRatioAbove, betaDifferenceAbove: betaDifferenceAbove, normCdf: normCdf, vjTrim: vjTrim, vjTrimLog: vjTrimLog,
     vjCriterion: vjCriterion, recencyWeight: recencyWeight, meanSd: meanSd, median: median, mean: mean, meanLog: meanLog, logOf: logOf,
     posteriorFdrSet: posteriorFdrSet, posteriorFdrCutoff: posteriorFdrCutoff };
 })(globalThis.FT);

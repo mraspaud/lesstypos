@@ -19,6 +19,8 @@ const snapshotFile = path.join(dir, 'golden-profile.sha256.json');
 let rebuilt;
 const goldenProfile = () => rebuilt || (rebuilt = FT.trainer.rebuild(raws, { settings: { macros: ['th'], accents: true } }).profile());
 const stagesOf = (profile) => Object.values(profile.model.state.contexts).map((c) => c.stage).filter(Boolean);
+const wordStagesOf = (profile) => Object.values(profile.words.words).map((w) => w.g).filter(Boolean);
+const countByName = (stages) => stages.reduce((counts, s) => Object.assign(counts, { [s.name]: (counts[s.name] || 0) + 1 }), {});
 
 function snapshot(profile) {
   const json = JSON.stringify(profile);
@@ -29,7 +31,9 @@ function snapshot(profile) {
     sequences: Object.keys(profile.model.state.contexts).length,
     frontier: profile.difficulty.frontier,
     burstTarget: profile.bursts.target,
-    stages: stagesOf(profile).reduce((counts, s) => Object.assign(counts, { [s.name]: (counts[s.name] || 0) + 1 }), {}),
+    stages: countByName(stagesOf(profile)),
+    words: Object.keys(profile.words.words).length,
+    wordStages: countByName(wordStagesOf(profile)),
   };
 }
 

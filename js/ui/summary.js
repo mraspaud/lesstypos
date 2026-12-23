@@ -4,7 +4,7 @@
   'use strict';
   if (typeof document === 'undefined') return;
   var U = FT.ui, app = U.app, EFFORT = U.EFFORT, exerciseName = FT.exercises.name;
-  var esc = FT.fmt.esc, seq = FT.fmt.seq, pct = FT.fmt.pct, fix = FT.fmt.fix, H = FT.html;
+  var esc = FT.fmt.esc, pct = FT.fmt.pct, fix = FT.fmt.fix, H = FT.html;
 
   // ---------- conditions ----------
   // The conditions of a sitting, typed as free tags and offered from the last ones.
@@ -123,7 +123,7 @@
       H.tiles([[fix(m.wpm), 'WPM'], [pct(m.firstAttemptAccuracy), 'accuracy (first try)']], { plain: inProg }) +
       (s.textProgress ? '<p>' + esc(s.textProgress.title) + ': ' + FT.fmt.textProgress(s.textProgress, s.textProgress.pos) + '. Your place is saved.</p>' : '') +
       (s.difficulty ? '<p>' + esc(FT.fmt.vocabSentence(s.difficulty, s.frontier)) + '</p>' : '') +
-      (past ? '' : '<p>' + focusSentence(s, app.trainer.targets()) + '</p>') +
+      (past ? '' : '<p>' + FT.fmt.focusListSentence({ targets: app.trainer.targets(), words: app.trainer.focusWords(), changes: s.stageChanges, wordChanges: s.wordChanges }) + '</p>') +
       '</section>';
     var conditions = inProg || at < 0 ? null : conditionsSection(s, h, at, past);
     if (conditions) html += '<section class="stack" id="conditions">' + conditions.html + '</section>';
@@ -162,14 +162,6 @@
     var sitting = FT.conditions.sittingTags(h.slice(0, at), s.startedAt);
     if (sitting.ask || !sitting.tags.length) return { html: tagBox(sitting.tags), bind: function () { bindTagBox([s.id], next(), false); } };
     return shown(sitting.tags, ' <span class="muted">(same sitting)</span>', FT.conditions.sittingOf(h, s.id));
-  }
-  function focusSentence(s, targets) {
-    var changes = s.stageChanges || [];
-    var lead = targets.length ? 'Focus list: ' + targets.length + ' sequence' + (targets.length === 1 ? '' : 's') + ', led by ' + targets.slice(0, 3).map(function (x) { return seq(x.key); }).join(', ') + '.'
-      : 'Nothing in the focus list yet.';
-    if (!changes.length) return lead;
-    return lead + ' ' + changes.slice(0, 3).map(function (c) { return seq(c.key) + ' ' + esc(c.from ? FT.fmt.stageLabel(c.from) + ' → ' : 'now ') + esc(FT.fmt.stageLabel(c.to)); }).join(', ') +
-      (changes.length > 3 ? ' and ' + (changes.length - 3) + ' more' : '') + '.';
   }
   function details(s, m, cmp) {
     var html = H.tiles([[pct(s.random.firstAttemptAccuracy), 'on the ' + s.random.words + ' random words'],

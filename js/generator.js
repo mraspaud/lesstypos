@@ -44,6 +44,12 @@
   var CONTRAST_REPEATS = { MIN_REPEATS: 3, WORDS_PER_REPEAT: 100 };
   function contrastRepeats(n) { return Math.max(CONTRAST_REPEATS.MIN_REPEATS, Math.ceil(n / CONTRAST_REPEATS.WORDS_PER_REPEAT)); }
   var ERRORS_OF_TARGETS = 2 / 3;
+  // Words you stumble on (FT.words), trained as words of their own (design
+  // choices): with other targets, a word takes WORD_OF_TARGETS of the target
+  // places, each word at most WORD_REPEATS times an exercise (a pinned one,
+  // chosen by the user, as often as the places allow), never within
+  // WORD_SPACING words of itself, so always among other words.
+  var WORD_OF_TARGETS = 1 / 4, WORD_REPEATS = 3, WORD_SPACING = 3;
   // The sources whose words are not chosen for a training target.
   var UNBIASED = ['random', 'frontier'];
 
@@ -101,6 +107,14 @@
       for (var j = 0; j < cands.length; j++) { r -= ws[j]; if (r <= 0) break; }
       return cands[Math.min(j, cands.length - 1)];
     }
+    // One of the targets, weighted by priority.
+    function byPriority(pool) {
+      var total = 0;
+      pool.forEach(function (t) { total += t.priority; });
+      var r = pickRng() * total;
+      for (var i = 0; i < pool.length - 1; i++) { r -= pool[i].priority; if (r <= 0) break; }
+      return pool[i];
+    }
     // A carrier word for a context: among the words containing it (idxs:
     // their ranks, ascending), near the frontier and not used for it lately,
     // by rank. With fewer than MIN_CARRIERS in the whole list there is no
@@ -131,10 +145,7 @@
     function chooseTarget(list, kinds) {
       var pool = list.length > 1 ? list.filter(function (t) { return t.key !== lastTarget; }) : list;
       if (kinds) pool = ofKindBehind(pool, kinds);
-      var total = 0;
-      pool.forEach(function (t) { total += t.priority; });
-      var r = pickRng() * total, pick = pool[pool.length - 1];
-      for (var i = 0; i < pool.length; i++) { r -= pool[i].priority; if (r <= 0) { pick = pool[i]; break; } }
+      var pick = byPriority(pool);
       lastTarget = pick.key;
       if (kinds) { kinds.all++; if (pick.errors) kinds.errors++; }
       return pick;
@@ -185,21 +196,38 @@
       return sets[i];
     }
 
+    // A word to train in a target place, or null: among the words not yet
+    // given as often as allowed nor among the last WORD_SPACING words, by
+    // priority. shared: other targets want the place too, so a word takes
+    // it only WORD_OF_TARGETS of the time.
+    var wordTimes = {};
+    function wordTarget(list, shared) {
+      if (shared && pickRng() >= WORD_OF_TARGETS) return null;
+      var near = recent.slice(-WORD_SPACING);
+      var pool = list.filter(function (t) { return (t.pinned || (wordTimes[t.key] || 0) < WORD_REPEATS) && near.indexOf(t.key) < 0; });
+      if (!pool.length) return null;
+      var pick = byPriority(pool);
+      wordTimes[pick.key] = (wordTimes[pick.key] || 0) + 1;
+      return pick;
+    }
+
     function next(n, ctx) {
       var R = Math.max(ctx.frontier || 200, 10);
-      var targets = ctx.targets || [];
+      var targets = ctx.targets || [], wordTargets = ctx.words || [];
       var training = targets.filter(function (t) { return !t.due; });
       var maint = targets.filter(function (t) { return t.due; });
       var contrast = ctx.contrast || [];
       var out = [];
       while (out.length < n) {
         var r = slotRng();
-        var source = 'frontier', words = null, tgt = null, chosen = null;
+        var source = 'frontier', words = null, tgt = null, chosen = null, asWord = false;
         if (r < shares.random) {
           source = 'random'; words = [randomWord(R)];
-        } else if (r < shares.random + shares.target && (contrast.length || training.length)) {
+        } else if (r < shares.random + shares.target && (contrast.length || training.length || wordTargets.length)) {
           source = 'target';
-          if (contrast.length && (!training.length || pickRng() < CONTRAST_OF_TARGETS)) { chosen = contrastWord(contrast, wordsMade + 1); words = chosen && [chosen.word]; }
+          tgt = wordTargets.length ? wordTarget(wordTargets, contrast.length + training.length > 0) : null;
+          if (tgt) { words = [tgt.key]; asWord = true; if (tgt.due) source = 'maintenance'; }
+          if (!words && contrast.length && (!training.length || pickRng() < CONTRAST_OF_TARGETS)) { chosen = contrastWord(contrast, wordsMade + 1); words = chosen && [chosen.word]; }
           if (!words && training.length) { tgt = chooseTarget(training, trainingKinds); words = carrierFor(tgt, R); }
         } else if (r < shares.random + shares.target + shares.maintenance && maint.length) {
           tgt = chooseTarget(maint); words = carrierFor(tgt, R); source = 'maintenance';
@@ -209,6 +237,7 @@
         for (var i = 0; i < words.length; i++) {
           var item = { word: words[i], source: source };
           if (tgt) item.target = tgt.key;
+          if (asWord) item.wordTarget = true;
           if (chosen) item.contrast = chosen.contrast;
           emit(out, item);
         }

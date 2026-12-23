@@ -1,7 +1,7 @@
 // Insights: the focus list and a sequence's evidence, errors and the
 // keyboard heatmap, progress charts and the exercise log; by keyboard and mouse.
 import assert from 'node:assert/strict';
-import { step, freshPage, closePage, shots, nav, reload, saveSettings, seedExercises, seedWeakSequences, practise, THORNIUM, isOpen, activeId, PHONE, DESKTOP } from './harness.mjs';
+import { step, freshPage, closePage, shots, nav, reload, saveSettings, seedExercises, seedWeakSequences, seedHardWord, practise, discard, THORNIUM, isOpen, activeId, PHONE, DESKTOP } from './harness.mjs';
 
 const SEEDED = 7;
 // The rows of a list that are not folded away, and where the focus is among them.
@@ -301,6 +301,85 @@ export default async function insights() {
   await effectMeasure();
   await improvingHeadline();
   await sequenceTable();
+  await wordsYouStumbleOn();
+}
+
+// The contrast ratio of an element's text on its own background (WCAG 2:
+// relative luminance of sRGB colours).
+function contrastOf(locator) {
+  return locator.evaluate((el) => {
+    const luminance = (rgb) => {
+      const [r, g, b] = rgb.match(/[\d.]+/g).slice(0, 3).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const css = getComputedStyle(el), [a, b] = [luminance(css.color), luminance(css.backgroundColor)].sort((x, y) => y - x);
+    return (a + 0.05) / (b + 0.05);
+  });
+}
+
+// Words you stumble on (FT.words): a word worse than its letters predict is
+// in the Focus list as a word, its panel opens from there and from the
+// find field, and p practises it.
+async function wordsYouStumbleOn() {
+  const page = await freshPage();
+  await seedHardWord(page);
+  const focusWord = (word) => page.locator('.focuslist li[data-word="' + word + '"]');
+
+  // Its slips also flagged sequences inside it, drawn to wait their turn
+  // (FT.effect), so the word waits too (user decision), still shown.
+  await step('a word you stumble on is in the Focus list, marked as a word, and says why it waits while a sequence inside it does', async () => {
+    await nav(page, 'insights/focus');
+    await focusWord('beautiful').waitFor();
+    const line = await focusWord('beautiful').textContent();
+    assert.match(line, /\bword\b/);
+    assert.match(line, /waits while .+ on the waiting list \(until .+\)/);
+  });
+
+  await step('its panel opens from the Focus list, and p practises the word in an exercise built around it all the same', async () => {
+    await focusWord('beautiful').click();
+    assert.equal(await explained(page), 'beautiful');
+    assert.match(await page.locator('#why').textContent(), /its letters/);
+    assert.match(await page.locator('#why').textContent(), /waits while .+ on the waiting list.+counted as practised by you/);
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((t) => FT.theme.choose(t), theme);
+      assert.ok(await contrastOf(page.locator('#practise .seq')) >= 3, 'the word on the Practise button is legible in the ' + theme + ' theme');
+    }
+    await page.evaluate(() => FT.theme.choose('system'));
+    await page.keyboard.press('p');
+    await page.locator('.w').first().waitFor();
+    assert.match(await page.locator('.ex-head .name').textContent(), /beautiful/);
+    const shown = await page.locator('.w').allTextContents();
+    assert.ok(shown.filter((w) => w === 'beautiful').length >= 2, shown.join(' '));
+    await discard(page);
+  });
+
+  await step('the find field finds a word in any case, and Enter opens its panel', async () => {
+    await nav(page, 'insights/focus');
+    if (!(await page.locator('#allseq[open]').count())) await page.locator('#allseq > summary').click();
+    await find(page, 'Beautiful');
+    await page.locator('#wordrows tr[data-word="beautiful"]').waitFor();
+    assert.equal(await page.locator('#seqcount').textContent(), '');
+    await page.locator('#seqfind').press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'H2');
+    assert.equal(await explained(page), 'beautiful');
+    await find(page, '');
+    assert.equal(await page.locator('#wordrows tr').count(), 0);
+  });
+  await closePage(page);
+
+  // Typed over 2 weeks ago: the sequences inside it have waited their turn.
+  const later = await freshPage();
+  await seedHardWord(later, { ago: (await later.evaluate(() => FT.effect.WAITING_DAYS) + 1) * 864e5 });
+  await step('once the sequences inside it have waited their turn, the word trains, and its Focus row says why from its errors', async () => {
+    await nav(later, 'insights/focus');
+    const row = later.locator('.focuslist li[data-word="beautiful"]');
+    await row.waitFor();
+    const line = await row.textContent();
+    assert.match(line, /\bword\b/);
+    assert.match(line, /errors on \d+ of \d+ times typed, about [\d.]+ expected from its letters/);
+    assert.doesNotMatch(line, /waits/);
+  });
+  await closePage(later);
 }
 
 // "Am I improving?" at the top of Progress: relaxed practice on 6 days, no

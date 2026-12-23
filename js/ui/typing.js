@@ -35,7 +35,7 @@
   // the window of words, the card, the hint, the pause bar and the input.
   function typingPage(type, opts, exDef, view) {
     return '<section class="typing">' +
-      '<div class="ex-head"><span class="name">' + esc(exDef.name) + (opts.pinned ? ' ' + opts.pinned.map(seq).join(' ') : '') + '</span>' +
+      '<div class="ex-head"><span class="name">' + esc(exDef.name) + (opts.pinned ? ' ' + opts.pinned.map(seq).join(' ') : '') + (opts.pinnedWord ? ' ' + seq(opts.pinnedWord) : '') + '</span>' +
       '<span class="goal" id="goal">' + esc(exDef.goal) + '</span>' +
       (type === 'prose' ? '<span class="muted">' + esc(opts.text.title) + proseChapter(opts.text) + ', ' + FT.fmt.textProgress(opts.text, opts.text.pos) + '</span>' : '') +
       '<span class="timer num" id="timer"' + (app.settings.showTimer || type === 'bursts' || view.free ? '' : ' hidden') + '>' +
@@ -69,7 +69,7 @@
 
     function render() {
       live = true;
-      ex = app.trainer.newExercise({ type: type, pinned: opts.pinned, text: opts.text, run: opts.run });
+      ex = app.trainer.newExercise({ type: type, pinned: opts.pinned, pinnedWord: opts.pinnedWord, text: opts.text, run: opts.run });
       durationMs = (opts.minutes || app.settings.durationMin) * 60000;
       var rounds = Math.max(1, Math.floor(durationMs / (2 * burstRoundMs())));
       briefing = app.settings.showInstructions !== false;

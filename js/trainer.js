@@ -30,6 +30,7 @@
     var corpus = opts.corpus || FT.corpus.get(lang);
     var p = opts.profile || {};
     var model = p.model ? FT.model.fromJSON(p.model) : FT.model.create();
+    var words = FT.words.create(p.words || null, model.config);
     var subs = FT.subs.create(p.subs || null);
     var difficulty = FT.difficulty.create(p.difficulty, { max: corpus.size });
     var bursts = FT.bursts.create(p.bursts || null);
@@ -42,6 +43,12 @@
     function targets() {
       return model.trainingTargets({ day: FT.days.number(now()), freq: corpus.freqWeight });
     }
+    // The words in training, those holding a sequence that waits its turn
+    // held back (FT.words.heldBack).
+    function wordTargets() { var day = FT.days.number(now()); return words.trainingTargets(day, effect.waitingSequences(day)); }
+    function heldWords() { var day = FT.days.number(now()); return words.heldBack(day, effect.waitingSequences(day)); }
+    // The words on the Focus list: those that train, then those held back.
+    function focusWords() { return wordTargets().concat(heldWords()); }
 
     // The conditions' comparison (thousands of resamples) changes only with
     // the history or its tags.
@@ -59,7 +66,7 @@
     function newExercise(o) {
       return FT.exercises.build({
         corpus: corpus, frontier: difficulty.state().frontier, nextSeed: exerciseSeed,
-        trainingTargets: targets, contrastPairs: contrastPairs,
+        trainingTargets: targets, contrastPairs: contrastPairs, wordTargets: wordTargets,
       }, o);
     }
     // The contrast pairs of the confirmed slip pairs in training
@@ -205,7 +212,7 @@
       var random = analyses.filter(function (an, i) { var meta = words[i].meta; return meta && meta.source === 'random'; });
       return {
         late: FT.keyevents.lateKeys(raw.keys, raw.words, options),
-        options: options, words: words, tm: tm, analyses: analyses, pairs: FT.timing.commonPairStats(tm.records.filter(FT.effect.measuredRecord)), expected: expected,
+        options: options, words: words, counted: function (wordIndex) { return counts[wordIndex]; }, tm: tm, analyses: analyses, pairs: FT.timing.commonPairStats(tm.records.filter(FT.effect.measuredRecord)), expected: expected,
         pace: expected && FT.fluency.pace(tm.records, expected), pause: FT.timing.pauseTime(tm, raw.durationMs),
         metrics: FT.metrics.summarize(scored, { durationMs: activeMs }),
         random: FT.metrics.summarize(random, { durationMs: 0 }),
@@ -238,13 +245,19 @@
     }
 
     // The learners an exercise feeds update from it; returns what they
-    // decided: stage changes, burst rounds and the vocabulary decision, and
-    // the exercise's measured split (FT.evidence.ingest).
+    // decided: stage changes (of sequences, and of words), burst rounds and
+    // the vocabulary decision, and the exercise's measured split
+    // (FT.evidence.ingest). Words feed on what the sequences fed on, each
+    // against the model before the exercise. The effect measure enrols no
+    // words: they have no waiting list (design choice); a word is held back
+    // while a sequence inside it waits (wordTargets).
     function learn(raw, session, m, description) {
-      var outcome = { stageChanges: [], difficulty: null };
+      var outcome = { stageChanges: [], wordChanges: [], difficulty: null };
       if (feeds(raw.type, 'sequences')) {
+        words.ingest(m.tm.records, { session: session, day: raw.day, counted: m.counted }, model);
         outcome.split = model.ingest(m.tm.records, { session: session, day: raw.day, late: m.late, measured: FT.effect.measuredRecord });
         outcome.stageChanges = model.endSession({ session: session, day: raw.day, drawable: FT.effect.drawsFor('sequence', raw.waitingList), waits: sequenceWaits });
+        outcome.wordChanges = words.endSession({ session: session, day: raw.day });
       }
       if (feeds(raw.type, 'substitutions')) subs.ingest(m.analyses, {
         equivalence: m.options.equivalence, exercise: raw.type, session: session, t: raw.startedAt, confirms: slipEvidenceIn(raw, m.words),
@@ -266,6 +279,7 @@
     }
     function withOutcome(summary, outcome, frontier) {
       summary.stageChanges = outcome.stageChanges;
+      summary.wordChanges = outcome.wordChanges || [];
       summary.difficulty = outcome.difficulty;
       if (outcome.rounds) summary.rounds = outcome.rounds;
       summary.frontier = frontier;
@@ -291,9 +305,16 @@
     }
 
     return {
-      newExercise: newExercise, record: record, finish: finish, process: process, summarize: summarize, targets: targets, setVocabulary: setVocabulary,
+      newExercise: newExercise, record: record, finish: finish, process: process, summarize: summarize, targets: targets, wordTargets: wordTargets, setVocabulary: setVocabulary,
       explain: function (key) { return model.explain(key, { day: FT.days.number(now()) }); },
       evaluate: function () { return model.evaluate({ day: FT.days.number(now()) }); },
+      explainWord: function (key) {
+        var why = FT.words.explain(words.state(), model.config, words.evaluate(FT.days.number(now())), key);
+        var held = heldWords().filter(function (w) { return w.key === key; })[0];
+        return why && Object.assign(why, { waitsFor: held ? held.waitsFor : [] });
+      },
+      heldWords: heldWords, focusWords: focusWords,
+      evaluateWords: function () { return words.evaluate(FT.days.number(now())); },
       substitutions: function (o) { return subs.matrix(o); },
       prematureSlips: function (o) { return subs.premature(o); },
       slipsApart: function (o) { return subs.apart(o); },
@@ -313,7 +334,7 @@
       // Is training helping? Trained against waiting items, today (FT.effect).
       effect: function () { return effect.report(FT.days.number(now())); },
       profile: function () {
-        return { lang: lang, modelVersion: FT.MODEL_VERSION, sessionCount: clock.sessionCount(), lastRun: clock.lastRun(), lastRunDay: clock.lastRunDay(), model: model.toJSON(), subs: subs.toJSON(),
+        return { lang: lang, modelVersion: FT.MODEL_VERSION, sessionCount: clock.sessionCount(), lastRun: clock.lastRun(), lastRunDay: clock.lastRunDay(), model: model.toJSON(), words: words.toJSON(), subs: subs.toJSON(),
           difficulty: difficulty.toJSON(), bursts: bursts.toJSON(), effect: effect.toJSON(), history: history };
       },
     };

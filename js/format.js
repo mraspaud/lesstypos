@@ -90,6 +90,34 @@
     return stageLabel(stage || 'improving') + ': ×' + fix(c.latRel, 1) + ' against ' + against + ' now';
   }
 
+  // Why a word is in the focus list (FT.words), against what its letters
+  // predict: its errors as typed, or its time; else its stage.
+  function wordReason(c, stage) {
+    if (c.weak) return 'errors on ' + fix(c.typed.errors) + ' of ' + c.typed.n + ' times typed, about ' + fix(c.typed.expected) + ' expected from its letters';
+    if (c.hesitant) return fix(c.latRel, 1) + '× slower than its letters predict';
+    return stageLabel(stage || 'improving') + ': ×' + fix(c.latRel, 1) + ' against its letters now';
+  }
+  // Why a word in training waits (FT.words.heldBack): the sequences inside
+  // it on the waiting list, the first WAITS_NAMED by name, until the last
+  // one's wait ends.
+  var WAITS_NAMED = 2;
+  function wordWaits(waitsFor) {
+    var until = Math.max.apply(null, waitsFor.map(function (s) { return s.until; })), more = waitsFor.length - WAITS_NAMED;
+    var named = waitsFor.slice(0, WAITS_NAMED).map(keyOf), sequences = more > 0 ? named.join(', ') + ' and ' + more + ' more sequence' + (more === 1 ? '' : 's') : list(named);
+    return 'waits while ' + sequences + (waitsFor.length === 1 ? ' is' : ' are') + ' on the waiting list (until ' + esc(dayDate(until)) + ')';
+  }
+  // A local day number (FT.days.number) as "2 Jan".
+  function dayDate(n) { return new Date(1970, 0, 1 + n).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); }
+  // What practising a waiting sequence yourself does, or a word held back
+  // for some (FT.effect: intention to treat); staying: what stays in the
+  // comparison.
+  function practisedByYou(staying) {
+    return 'If you practise it yourself before then, ' + staying + (staying === 'it' ? ' stays' : ' stay') +
+      ' in the comparison under Progress: Is training helping?, counted as practised by you.';
+  }
+  // A quiet mark for a word among sequences.
+  function wordMarker() { return '<span class="pill">word</span>'; }
+
   // Why a sequence is, or is not yet, confirmed (FT.judgement.explain), for
   // errors and time apart, against its shorter sequence (html): the measures
   // it is flagged on first, then those seen on too few days or left out of
@@ -108,16 +136,16 @@
         : worseOn(m) + ', but ' + m.notClearly + ' (probability ' + pct(m.matters(why), 0) + ').';
     });
     var leftOut = MEASURES.some(function (m) { return why.unconfirmed[m.name] === 'set'; });
-    return flagged.concat(pending, leftOut ? [LEFT_OUT] : []).join(' ');
+    return flagged.concat(pending, leftOut ? [leftOutOf(why.kind || 'sequence')] : []).join(' ');
   }
   // A deficit on too few days: a day counts with at least minDayN
   // occurrences of the sequence (FT.judgement).
   function unreplicated(m, why, against) {
     var days = m.days(why), enough = 'at least ' + why.minDayN + ' occurrences', needs = 'it needs ' + why.minDays + ' such days before it is trained, so one unusual day cannot fill the training list.';
-    if (!days) return m.worse + against + ' in all its typing, but not yet on a day with ' + enough + ': a day counts only when the sequence comes ' + why.minDayN + ' or more times that day, and ' + needs;
+    if (!days) return m.worse + against + ' in all its typing, but not yet on a day with ' + enough + ': a day counts only when the ' + (why.kind || 'sequence') + ' comes ' + why.minDayN + ' or more times that day, and ' + needs;
     return m.worse + against + ' on ' + days + (days === 1 ? ' day' : ' days') + ' with ' + enough + ' so far; ' + needs;
   }
-  var LEFT_OUT = 'Among the many sequences judged at once, a few look worse by chance, so only the clearest are trained.';
+  function leftOutOf(kind) { return 'Among the many ' + kind + 's judged at once, a few look worse by chance, so only the clearest are trained.'; }
 
   // A change on an effect measure (FT.effect): errors and slips in points,
   // time (a change of mean log ratio) in per cent.
@@ -128,18 +156,37 @@
   }
 
   // Today's focus (FT.focus.today) as a phrase: "telling t from d", "fewer
-  // errors in nt and oun"; '' for none.
+  // errors in nt and oun", "the words young and dwarfs"; '' for none.
   var FOCUS_PHRASES = {
     contrast: function (items) { return 'telling ' + list(items.map(function (p) { return seq(p.intended) + ' from ' + seq(p.typed); })); },
     errors: function (items) { return 'fewer errors in ' + list(items.map(keyOf)); },
     checks: function (items) { return 'checking ' + list(items.map(keyOf)) + ' again'; },
     smoother: function (items) { return 'smoother ' + list(items.map(keyOf)); },
+    words: function (items) { return 'the word' + (items.length === 1 ? ' ' : 's ') + list(items.map(keyOf)); },
   };
   function keyOf(item) { return seq(item.key); }
   function focusPhrase(focus) { return focus ? FOCUS_PHRASES[focus.kind](focus.items) : ''; }
   // The line on Train, and the sentence on the training summary.
   function focusLine(focus) { return 'Today’s focus: ' + focusPhrase(focus); }
   function focusWas(focus) { return 'Today’s focus was ' + focusPhrase(focus) + '.'; }
+
+  // The training summary's sentence on the Focus list (o: { targets,
+  // words: the trainer's sequence and word targets; changes, wordChanges:
+  // their stage changes in the exercise }): how many of each, led by the
+  // first FOCUS_NAMED, then the first FOCUS_NAMED changes, the sequences'
+  // first.
+  var FOCUS_NAMED = 3;
+  function focusListSentence(o) {
+    var parts = [['sequence', o.targets], ['word', o.words]].filter(function (p) { return p[1].length; }).map(function (p) {
+      return p[1].length + ' ' + p[0] + (p[1].length === 1 ? '' : 's') + ', led by ' + p[1].slice(0, FOCUS_NAMED).map(keyOf).join(', ');
+    });
+    var lead = parts.length ? 'Focus list: ' + parts.join('; ') + '.' : 'Nothing in the focus list yet.';
+    var changes = (o.changes || []).map(function (c) { return [keyOf(c), c]; })
+      .concat((o.wordChanges || []).map(function (c) { return ['the word ' + keyOf(c), c]; }));
+    if (!changes.length) return lead;
+    return lead + ' ' + changes.slice(0, FOCUS_NAMED).map(function (x) { return x[0] + ' ' + esc(x[1].from ? stageLabel(x[1].from) + ' → ' : 'now ') + esc(stageLabel(x[1].to)); }).join(', ') +
+      (changes.length > FOCUS_NAMED ? ' and ' + (changes.length - FOCUS_NAMED) + ' more' : '') + '.';
+  }
 
   // Local weekdays (0 for Sunday, FT.days.weekday), Monday first: "Mon, Thu".
   var WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -266,5 +313,5 @@
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  FT.fmt = { improvingLine: improvingLine, trendsNotCauses: trendsNotCauses, improvingHeadline: improvingHeadline, benchmarkNudge: benchmarkNudge, suggestionCount: suggestionCount, programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
+  FT.fmt = { improvingLine: improvingLine, trendsNotCauses: trendsNotCauses, improvingHeadline: improvingHeadline, benchmarkNudge: benchmarkNudge, suggestionCount: suggestionCount, programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, focusListSentence: focusListSentence, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, wordReason: wordReason, wordWaits: wordWaits, dayDate: dayDate, practisedByYou: practisedByYou, wordMarker: wordMarker, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
 })(globalThis.FT);

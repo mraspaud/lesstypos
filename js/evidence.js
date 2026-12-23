@@ -135,7 +135,7 @@
   // Outlier trimming per context per session (Van Selst & Jolicoeur 1994)
   // on the ratio scale, then sufficient statistics on the log scale.
   function latencyStats(latencies) {
-    var lat = latencies.length >= 4 ? S.vjTrim(latencies.map(Math.exp)).map(Math.log) : latencies;
+    var lat = S.vjTrimLog(latencies);
     var sum = 0, squares = 0;
     for (var q = 0; q < lat.length; q++) { sum += lat[q]; squares += lat[q] * lat[q]; }
     return { count: lat.length, sum: sum, squares: squares };

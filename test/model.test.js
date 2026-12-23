@@ -198,8 +198,8 @@ test('pure noise over thousands of contexts flags no context as hesitant', () =>
 });
 
 test('a replicated slower context left out of the set is emerging, and its explanation says why', () => {
-  const m = noisy(1000);
-  const left = judgedAtEnd(m).map((c) => m.explain(c.key, { day: NOISE_SESSIONS })).filter((x) => x.outsideFdrSet);
+  const m = noisy(1000, { rule: pairEffects(77) });
+  const left = judgedAtEnd(m).map((c) => m.explain(c.key, { day: NOISE_SESSIONS })).filter((x) => x.unconfirmed.time === 'set' && !x.flagged.errors);
   assert.ok(left.length > 0);
   left.forEach((x) => {
     assert.equal(x.state, 'emerging');
@@ -261,7 +261,7 @@ function pairEffects(seed) {
 const posteriorFdr = (flagged, matters) => flagged.reduce((sum, c) => sum + 1 - c[matters], 0) / Math.max(flagged.length, 1);
 
 test('the contexts finally flagged keep a posterior FDR of at most 5% of each kind, after explaining away', () => {
-  const all = judgedAtEnd(noisy(1000, { rule: pairEffects(77) }));
+  const all = judgedAtEnd(noisy(6000, { rule: pairEffects(77) }));
   assert.ok(all.some((c) => c.explainedBy));
   assert.ok(posteriorFdr(all.filter((c) => c.hesitant), 'pSlowerMatters') <= 0.05);
   assert.ok(posteriorFdr(all.filter((c) => c.weak), 'pWorseMatters') <= 0.05);

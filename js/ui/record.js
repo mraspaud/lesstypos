@@ -67,11 +67,11 @@
   function draftOf(info) {
     var o = info.opts;
     return { raw: info.raw, ui: { programme: !!o.programme, run: o.run || null, minutes: o.minutes || null,
-      pinned: o.pinned || null, textId: o.text ? o.text.id : null } };
+      pinned: o.pinned || null, pinnedWord: o.pinnedWord || null, textId: o.text ? o.text.id : null } };
   }
   function infoFromDraft(draft, text) {
     var ui = draft.ui;
-    var opts = { programme: ui.programme, run: ui.run, minutes: ui.minutes, pinned: ui.pinned };
+    var opts = { programme: ui.programme, run: ui.run, minutes: ui.minutes, pinned: ui.pinned, pinnedWord: ui.pinnedWord || null };
     if (text) opts.text = text;
     return { type: draft.raw.type, raw: draft.raw, opts: opts };
   }

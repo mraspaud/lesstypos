@@ -312,7 +312,7 @@ test('targeted practice includes contrast words for each confirmed slip pair in 
 });
 
 test('targeted practice takes its contrast words within the reach of the vocabulary', () => {
-  const ctx = (frontier) => ({ corpus: english, frontier, nextSeed: () => 1, trainingTargets: () => [], contrastPairs: () => [confirmed('t', 'd')] });
+  const ctx = (frontier) => ({ corpus: english, frontier, nextSeed: () => 1, trainingTargets: () => [], contrastPairs: () => [confirmed('t', 'd')], wordTargets: () => [] });
   const highestRank = (frontier) => Math.max(...contrastIn(FT.exercises.build(ctx(frontier), { type: 'targeted' })).map((w) => english.rankOf(w.word)));
   const reachAt200 = maxRank(FT.contrast.wordsFor(english, confirmed('t', 'd'), { frontier: 200 }));
   assert.ok(highestRank(200) <= reachAt200, String(highestRank(200)));

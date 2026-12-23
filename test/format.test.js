@@ -165,3 +165,62 @@ test('Train counts the suggestions in the singular and the plural', () => {
   assert.equal(FT.fmt.suggestionCount(1), '1 suggestion for your daily training');
   assert.equal(FT.fmt.suggestionCount(2), '2 suggestions for your daily training');
 });
+
+// Functionality: words you stumble on (FT.words) in the Focus list: a
+// quiet "word" marker and one line on why, against what its letters
+// predict; their confirmation reads as a sequence's, for a word.
+test('a word’s focus reason compares it with what its letters predict', () => {
+  assert.equal(FT.fmt.wordReason({ weak: true, typed: { n: 14, errors: 10, expected: 2.2 } }), 'errors on 10 of 14 times typed, about 2 expected from its letters');
+  assert.equal(FT.fmt.wordReason({ hesitant: true, latRel: 1.62, typed: { n: 14, errors: 1, expected: 2 } }), '1.6× slower than its letters predict');
+  assert.equal(FT.fmt.wordReason({ latRel: 1.04, typed: { n: 30, errors: 2, expected: 2 } }, 'improving'), 'improving: ×1.0 against its letters now');
+});
+
+// The training summary's sentence on the Focus list: what is in it, led by
+// its first three, then what changed stage in the exercise.
+test('the summary counts the sequences and the words in the Focus list, and names the first of each', () => {
+  const keys = (...k) => k.map((key) => ({ key }));
+  assert.equal(FT.fmt.focusListSentence({ targets: keys('nt', 'oun', 'ea', 'ts '), words: keys('young', 'dwarfs') }),
+    'Focus list: 4 sequences, led by <span class="seq">nt</span>, <span class="seq">oun</span>, <span class="seq">ea</span>; 2 words, led by <span class="seq">young</span>, <span class="seq">dwarfs</span>.');
+  assert.equal(FT.fmt.focusListSentence({ targets: [], words: keys('young') }), 'Focus list: 1 word, led by <span class="seq">young</span>.');
+  assert.equal(FT.fmt.focusListSentence({ targets: keys('nt'), words: [] }), 'Focus list: 1 sequence, led by <span class="seq">nt</span>.');
+  assert.equal(FT.fmt.focusListSentence({ targets: [], words: [] }), 'Nothing in the focus list yet.');
+});
+
+test('the summary names what changed stage, the sequences first, then the words', () => {
+  const text = FT.fmt.focusListSentence({ targets: [], words: [{ key: 'young' }],
+    changes: [{ key: 'nt', from: 'weak', to: 'improving' }], wordChanges: [{ key: 'young', from: null, to: 'weak' }] });
+  assert.equal(text, 'Focus list: 1 word, led by <span class="seq">young</span>. <span class="seq">nt</span> in training → improving, the word <span class="seq">young</span> now in training.');
+});
+
+test('a day number reads as the local date it numbers, day and month', () => {
+  [Date.UTC(2026, 0, 2, 12), Date.UTC(2026, 6, 15, 23, 30), Date.UTC(2026, 11, 31, 0, 30)].forEach((t) =>
+    assert.equal(FT.fmt.dayDate(FT.days.number(t)), new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })));
+});
+
+test('a waiting sequence, or a word held back for one, says that practising it yourself keeps it in the comparison, counted as practised by you', () => {
+  assert.equal(FT.fmt.practisedByYou('it'), 'If you practise it yourself before then, it stays in the comparison under Progress: Is training helping?, counted as practised by you.');
+  assert.equal(FT.fmt.practisedByYou('the sequences it waits for'),
+    'If you practise it yourself before then, the sequences it waits for stay in the comparison under Progress: Is training helping?, counted as practised by you.');
+});
+
+test('a word held back says which sequences wait, and until when', () => {
+  const day = FT.fmt.dayDate;
+  assert.equal(FT.fmt.wordWaits([{ key: 'bea', until: 20000 }]), 'waits while <span class="seq">bea</span> is on the waiting list (until ' + day(20000) + ')');
+  assert.equal(FT.fmt.wordWaits([{ key: 'bea', until: 20000 }, { key: 'eau', until: 20003 }]),
+    'waits while <span class="seq">bea</span> and <span class="seq">eau</span> are on the waiting list (until ' + day(20003) + ')');
+  const many = ['be', 'ti', 'if', 'fu'].map((key, i) => ({ key, until: 20000 + i }));
+  assert.equal(FT.fmt.wordWaits(many), 'waits while <span class="seq">be</span>, <span class="seq">ti</span> and 2 more sequences are on the waiting list (until ' + day(20003) + ')');
+  assert.match(FT.fmt.wordWaits(many.slice(0, 3)), /and 1 more sequence are/);
+});
+
+test('a word is marked as a word', () => {
+  assert.equal(FT.fmt.wordMarker(), '<span class="pill">word</span>');
+});
+
+test('a word’s confirmation speaks of the word and of words', () => {
+  const why = explained({ kind: 'word', minDayN: 2, unconfirmed: { errors: 'days', time: 'set' }, errorDays: 0, latencyDays: 2 });
+  const text = FT.fmt.confirmation(why, 'its letters predict');
+  assert.match(text, /^More errors than its letters predict in all its typing, but not yet on a day with at least 2 occurrences: a day counts only when the word comes 2 or more times that day/);
+  assert.match(text, /Slower than its letters predict on 2 separate days, but not yet clearly slower/);
+  assert.match(text, /Among the many words judged at once/);
+});

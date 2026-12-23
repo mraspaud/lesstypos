@@ -212,6 +212,11 @@ export async function practise(page, { words = 14, rating = 2 } = {}) {
 // separate days, so they are confirmed and in training (opts as seedExercises').
 export const seedWeakSequences = (page, opts = {}) =>
   seedExercises(page, { count: 4, words: 120, slips: 0.03, slipsAfter: ['th', 'in', 're', 'an', 'er', 'on'], days: 2, ...opts });
+// Exercises with "beautiful" among their words, every 10th, slipping on a
+// third of its letters, far more than its letters predict, on 2 separate
+// days: a word you stumble on (FT.words), flagged and in training.
+export const seedHardWord = (page, opts = {}) =>
+  seedExercises(page, { count: 6, words: 120, slips: 0.01, mixIn: { word: 'beautiful', every: 10 }, hardWords: { beautiful: 0.3 }, days: 2, ...opts });
 // Pauses the exercise on view and discards it.
 export async function discard(page) { await page.keyboard.press('Escape'); await page.keyboard.press('Delete'); }
 
@@ -222,13 +227,14 @@ export async function discard(page) { await page.keyboard.press('Escape'); await
 // second letter slips half the time: weak sequences), early (share of letters
 // whose letter after next is typed first, then erased: premature slips),
 // confusions ({ e: 'w' }: a key typed for a letter, confusionRate of the time,
-// then erased), effort, run, tags,
+// then erased), mixIn ({ word, every }: that word after every `every` words
+// drawn), hardWords ({ word: share }: that share of its letters slips), effort, run, tags,
 // set (a benchmark set), seed, ago (how long before the last minutes they were typed, in ms),
 // days (the local days they are spread over, as evenly as they divide, the last one today) }.
 // They are typed a minute apart, up to ago ms before the page's now, which
 // starts at local noon (freshPage), each day's at the same time of day.
 export async function seedExercises(page, opts = {}) {
-  const o = Object.assign({ count: 1, type: 'relaxed', words: 60, slips: 0.04, slipsAfter: [], early: 0, confusions: {}, confusionRate: 0.1, swapsAround: [], targets: null,
+  const o = Object.assign({ count: 1, type: 'relaxed', words: 60, slips: 0.04, slipsAfter: [], early: 0, confusions: {}, confusionRate: 0.1, swapsAround: [], targets: null, mixIn: null, hardWords: {},
     effort: 2, run: null, tags: null, set: null, seed: 1, ago: 0, days: 1 }, opts);
   await page.evaluate(async (o) => {
     const FT = window.FT, U = FT.ui, app = FT.ui.app, rng = FT.rng(o.seed);
@@ -238,7 +244,9 @@ export async function seedExercises(page, opts = {}) {
     const drawer = () => FT.trainer.create({ profile: app.trainer.profile(), settings: app.trainerSettings, seed: o.seed });
     for (let i = 0; i < o.count; i++) {
       const ex = drawer().newExercise({ type: o.type, run: o.run });
-      const session = FT.session.create(o.targets || ex.words.slice(0, o.words), { equivalence: U.equivalence(), macros: U.macros() });
+      const drawn = ex.words.slice(0, o.words);
+      if (o.mixIn) for (let at = o.mixIn.every; at <= drawn.length; at += o.mixIn.every + 1) drawn.splice(at, 0, { word: o.mixIn.word, source: 'frontier' });
+      const session = FT.session.create(o.targets || drawn, { equivalence: U.equivalence(), macros: U.macros() });
       let t = 1000;
       const press = (data) => session.input({ kind: 'text', data, t: (t += 90 + rng() * 120) });
       for (const w of session.state().words.slice()) {
@@ -251,7 +259,7 @@ export async function seedExercises(page, opts = {}) {
           }
           if (o.confusions[ch] && rng() < o.confusionRate) { press(o.confusions[ch]); session.input({ kind: 'back', t: (t += 150) }); }
           else if (o.early && later && later !== ch && later !== w.target[i + 1] && rng() < o.early) { press(later); session.input({ kind: 'back', t: (t += 150) }); }
-          else if (rng() < (weak ? 0.5 : o.slips)) { press(ch === 'z' ? 'x' : 'z'); session.input({ kind: 'back', t: (t += 150) }); }
+          else if (rng() < (weak ? 0.5 : o.hardWords[w.target] || o.slips)) { press(ch === 'z' ? 'x' : 'z'); session.input({ kind: 'back', t: (t += 150) }); }
           press(ch);
         });
         press(' ');
