@@ -149,11 +149,11 @@
 
   // A lighter day: the day after a training, or the day after that
   // (LIGHTER.withinDays), whose rated exercises took effort LIGHTER.effort
-  // or more on average (4, demanding: constant concentration), today's run
-  // leaves out the most demanding steps, speed bursts and targeted practice
-  // (design choices); the saved programme stays. Not while today's run can
-  // be resumed (it keeps its steps), nor when it would leave out nothing, or
-  // everything, today.
+  // or more on average (4: hard work), today's run leaves out the most
+  // demanding steps, speed bursts and targeted practice (design choices);
+  // the saved programme stays. Not while today's run can be resumed (it
+  // keeps its steps), nor when it would leave out nothing, or everything,
+  // today.
   var LIGHTER = { effort: 4, withinDays: 2, leftOut: ['bursts', 'targeted'] };
   function leftOutOnALighterDay(step) { return LIGHTER.leftOut.indexOf(step.type) >= 0; }
   function lighter(def) {

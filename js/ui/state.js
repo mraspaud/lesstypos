@@ -3,12 +3,17 @@
 // register on FT.ui.
 (function (FT) {
   'use strict';
+  // The effort scale: [value, name, description]. Rated once, for the whole
+  // exercise afterwards, as in session RPE (Foster et al. 2001, J Strength
+  // Cond Res 15(1):109–115). The wording is a design choice: effort only, no
+  // attention words, since attention comes and goes. The values kept their
+  // order when the wording changed (23 Dec 2026), so ratings stay comparable.
   var EFFORT = [
-    [1, 'No effort', 'Typing ran on its own'],
-    [2, 'Comfortable', 'Little attention needed'],
-    [3, 'Moderate', 'Some concentration'],
-    [4, 'Demanding', 'Constant concentration'],
-    [5, 'Maximum effort', 'Pushing as hard as I could'],
+    [1, 'Easy', 'Typing ran by itself'],
+    [2, 'Comfortable', 'Steady, nothing to push'],
+    [3, 'Some effort', 'Had to work at it now and then'],
+    [4, 'Hard work', 'Working at it most of the time'],
+    [5, 'All-out', 'As hard as I could push'],
   ];
 
   var app = { store: null, settings: null, trainer: null, storageOk: true, notice: null, layout: null, current: 'home' };

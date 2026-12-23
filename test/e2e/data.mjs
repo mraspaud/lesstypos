@@ -1,7 +1,7 @@
 // Settings and data: the keyboard layout, backups (export, import by paste
 // or file, replace or merge), rebuilding and deleting.
 import assert from 'node:assert/strict';
-import { step, freshPage, closePage, nav, exportBackup, importBackup, historyLength, seedExercises, practise, THORNIUM, openMore, openFold, opensWithKeyboard } from './harness.mjs';
+import { step, freshPage, closePage, nav, exportBackup, importBackup, historyLength, seedExercises, practise, THORNIUM, openMore, openFold, opensWithKeyboard, effortQuestion } from './harness.mjs';
 
 const importMessage = (page) => page.getByText(/^Imported/).waitFor();
 
@@ -126,7 +126,7 @@ export default async function data() {
     const words = await page.$$eval('.w', (e) => e.slice(0, 14).map((x) => x.textContent));
     for (const w of words) await page.keyboard.type((w.length > 2 && w[0] !== 'z' ? 'z' + w.slice(1) : w) + ' ', { delay: 5 });
     await page.keyboard.press('Escape'); await page.keyboard.press('Enter');
-    await page.getByText('How much effort did that take?').waitFor();
+    await effortQuestion(page).waitFor();
     await page.keyboard.press('2');
     await page.keyboard.press('e');
     await page.getByText('Kinds of slips').waitFor();

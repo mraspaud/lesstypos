@@ -89,7 +89,8 @@
       onKey: onKey,
       onLeave: function () { pick(null, false); },   // leaving saves the exercise without a rating
       render: function () {
-        U.paint('<section class="effort"><h1>How much effort did that take?</h1>' +
+        U.paint('<section class="effort"><h1>Overall, how hard did that exercise feel?</h1>' +
+          '<p class="muted small" id="effortwhole">Rate the exercise as a whole: it is normal for attention to come and go.</p>' +
           '<div class="scale">' + EFFORT.map(function (e) {
             return '<button type="button" data-effort="' + e[0] + '"' + U.action(function () { pick(e[0], true); }) + '><b>' + e[0] + '</b><span>' + esc(e[1]) + '</span><span class="muted">' + esc(e[2]) + '</span></button>';
           }).join('') + '</div>' +

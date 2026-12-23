@@ -2,7 +2,7 @@
 // keys, paragraphs, the instruction card, and what is recorded.
 import assert from 'node:assert/strict';
 import { step, freshPage, closePage, shots, PHONE, DESKTOP, nav, saveSettings, showCards, startExercise, typeWords, untypedWords,
-  typedCount, finishWithEffort, discard, openMore, seedExercises, history, wrongFirstLetter } from './harness.mjs';
+  typedCount, finishWithEffort, discard, openMore, seedExercises, history, wrongFirstLetter, effortQuestion } from './harness.mjs';
 
 // The last typed copies of these words have no wrong letters.
 const lastTypedAreClean = (page, words) => page.evaluate((t) => [...document.querySelectorAll('.w')]
@@ -41,9 +41,7 @@ export default async function typing() {
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: /Finish and save/ }).waitFor();
     await page.keyboard.press('Enter');
-    await page.getByText('How much effort did that take?').waitFor();
-    await page.getByText('No effort', { exact: true }).waitFor();          // labelled end points of the scale
-    await page.getByText('Maximum effort', { exact: true }).waitFor();
+    await effortQuestion(page).waitFor();
     await page.keyboard.press('2');
     await page.getByText(/finished/).waitFor();
     const tiles = await page.$$eval('.tile b', (b) => b.map((x) => x.textContent));

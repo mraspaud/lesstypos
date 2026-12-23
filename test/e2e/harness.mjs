@@ -28,7 +28,7 @@ export async function step(name, fn) {
 }
 
 // ---------- pages ----------
-const EFFORT_QUESTION = 'How much effort did that take?';
+const EFFORT_QUESTION = 'Overall, how hard did that exercise feel?';
 export const ready = (page) => page.waitForFunction(() => window.FT && window.FT.ui && window.FT.ui.app.trainer);
 
 // A new page in its own browser context, so its storage starts empty.

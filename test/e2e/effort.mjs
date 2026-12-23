@@ -51,17 +51,37 @@ export default async function effort() {
     assert.equal(await lastEffort(page), 4);
   });
 
-  await step('the effort question shows the scale first, then its keys, then why it is asked', async () => {
+  await step('the effort question asks about the whole exercise, then shows the scale, its keys and why it is asked', async () => {
     await startExercise(page, 'relaxed', { minutes: 1 });
     await typeWords(page, 14);
     await saveAndAsk(page);
     const order = await page.locator('.effort > *').evaluateAll((els) => els.map((e) => e.id || e.className || e.tagName));
-    assert.deepEqual(order, ['H1', 'scale', 'effortkeys', 'effortwhy']);
+    assert.deepEqual(order, ['H1', 'effortwhole', 'scale', 'effortkeys', 'effortwhy']);
+    assert.match(await page.locator('#effortwhole').textContent(), /exercise as a whole.*attention to come and go/);
     assert.match(await page.locator('#effortwhy').textContent(), /compare speed at the same effort.*0 and Esc also skip/);
     await effortReady(page);
     await page.keyboard.press('0');
     await page.getByText(/finished/).waitFor();
     assert.equal(await lastEffort(page), null);
+  });
+
+  await step('the scale names effort, from 1 Easy to 5 All-out, and 5 rates it All-out', async () => {
+    await startExercise(page, 'relaxed', { minutes: 1 });
+    await typeWords(page, 14);
+    await saveAndAsk(page);
+    const scale = await page.locator('.scale button').evaluateAll((buttons) => buttons.map((b) => [...b.children].map((x) => x.textContent)));
+    assert.deepEqual(scale, [
+      ['1', 'Easy', 'Typing ran by itself'],
+      ['2', 'Comfortable', 'Steady, nothing to push'],
+      ['3', 'Some effort', 'Had to work at it now and then'],
+      ['4', 'Hard work', 'Working at it most of the time'],
+      ['5', 'All-out', 'As hard as I could push']]);
+    await effortReady(page);
+    await page.keyboard.press('5');
+    await page.getByText(/finished/).waitFor();
+    assert.equal(await lastEffort(page), 5);
+    await page.keyboard.press('d');
+    await page.getByText(/, effort 5 \(all-out\)\./).waitFor();
   });
 
   await step('skip, clicked, saves the exercise without a rating', async () => {
