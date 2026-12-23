@@ -569,6 +569,17 @@ test('a word holding a sequence on the waiting list is held back: no target, non
   assert.equal(FT.words.trainingTargets(state, evaluation, 2, [{ key: ' be', until: 10 }]).length, 0, 'with the space before it');
 });
 
+// User decision: only a sequence of 2 characters or more holds a word back,
+// spaces counted; a single letter comes up in all typing.
+test('a waiting sequence of 2 characters or more holds a word back, with the space before or after it; a single letter does not', () => {
+  const { state } = beautifulDays([6, 6], () => true);
+  const evaluation = FT.words.evaluate(state, CFG, 2), targets = (key) => FT.words.trainingTargets(state, evaluation, 2, [{ key, until: 10 }]).length;
+  assert.equal(targets('l '), 0);
+  assert.equal(targets(' b'), 0);
+  assert.equal(targets('t'), 1);
+  assert.deepEqual(plain(FT.words.heldBack(state, 2, [{ key: 't', until: 10 }])), []);
+});
+
 test('a word trains when no sequence inside it waits, or once their wait is over', () => {
   const { state } = beautifulDays([6, 6], () => true);
   const evaluation = FT.words.evaluate(state, CFG, 2);

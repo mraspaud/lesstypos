@@ -396,10 +396,13 @@
       .map(function (k) { return { key: k, stage: state.words[k].stage.name, waitsFor: waitingInside(k, waiting) }; })
       .filter(function (w) { return w.waitsFor.length; });
   }
-  // The waiting sequences a word holds, with the space before and after it.
+  // The waiting sequences a word holds, with the space before and after it,
+  // of HOLDING_LENGTH characters or more (user decision: a single letter
+  // comes up in all typing, so practising a word adds little to it).
+  var HOLDING_LENGTH = 2;
   function waitingInside(key, waiting) {
     var typed = ' ' + key + ' ';
-    return (waiting || []).filter(function (s) { return typed.indexOf(s.key) >= 0; });
+    return (waiting || []).filter(function (s) { return Array.from(s.key).length >= HOLDING_LENGTH && typed.indexOf(s.key) >= 0; });
   }
   // The words one exercise trains (design choice): WORDS_PER_EXERCISE, a due
   // check keeping one place of its own and filling those the words in
