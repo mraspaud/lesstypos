@@ -339,7 +339,7 @@ async function wordsYouStumbleOn() {
     await focusWord('beautiful').click();
     assert.equal(await explained(page), 'beautiful');
     assert.match(await page.locator('#why').textContent(), /its letters/);
-    assert.match(await page.locator('#why').textContent(), /waits while .+ on the waiting list/);
+    assert.match(await page.locator('#why').textContent(), /waits while .+ on the waiting list.+counted as practised by you/);
     for (const theme of ['light', 'dark']) {
       await page.evaluate((t) => FT.theme.choose(t), theme);
       assert.ok(await contrastOf(page.locator('#practise .seq')) >= 3, 'the word on the Practise button is legible in the ' + theme + ' theme');
@@ -366,6 +366,20 @@ async function wordsYouStumbleOn() {
     assert.equal(await page.locator('#wordrows tr').count(), 0);
   });
   await closePage(page);
+
+  // Typed over 2 weeks ago: the sequences inside it have waited their turn.
+  const later = await freshPage();
+  await seedHardWord(later, { ago: (await later.evaluate(() => FT.effect.WAITING_DAYS) + 1) * 864e5 });
+  await step('once the sequences inside it have waited their turn, the word trains, and its Focus row says why from its errors', async () => {
+    await nav(later, 'insights/focus');
+    const row = later.locator('.focuslist li[data-word="beautiful"]');
+    await row.waitFor();
+    const line = await row.textContent();
+    assert.match(line, /\bword\b/);
+    assert.match(line, /errors on \d+ of \d+ times typed, about [\d.]+ expected from its letters/);
+    assert.doesNotMatch(line, /waits/);
+  });
+  await closePage(later);
 }
 
 // "Am I improving?" at the top of Progress: relaxed practice on 6 days, no
