@@ -82,8 +82,9 @@
   }
 
   // Method-of-moments hyperparameters of one order: kappa, the prior strength
-  // of error rates; sigma2, the keystroke variance of log time ratios; tau2,
-  // the variance of contexts' mean log ratios around their parents'.
+  // of error rates; sigma2, the keystroke variance of log time ratios (for
+  // words, FT.words, the variance of occurrences' times, each one trial);
+  // tau2, the variance of contexts' mean log ratios around their parents'.
   // items: [{ evidence, parentRate, parentMu }].
   // prior: { kappa (its bounds), errorsMinCount } in place of HYPER's.
   function hyperFor(items, prior) {
