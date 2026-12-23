@@ -73,12 +73,13 @@ test('an exercise counts the words chosen for each sequence', () => {
 });
 
 // A word you stumble on (FT.words) is trained as itself: a word of 4
-// letters is no carrier chosen for the sequence of the same letters, so a
-// waiting sequence is not marked practised by the typist when the word is trained.
-test('a word trained as a word you stumble on is no word chosen for a sequence', () => {
+// letters is no carrier chosen for the sequence of the same letters; the
+// exercise counts it among the words trained instead.
+test('a word trained as a word you stumble on is no word chosen for a sequence, and is counted as a word trained', () => {
   const typed = typedWords(FT, [{ word: 'down', source: 'target', target: 'down', wordTarget: true }, { word: 'town', source: 'target', target: 'own' }], 'down town ');
   const seen = FT.effect.tally({ words: typed, analyses: FT.align.analyzeWords(typed, {}), options: {} });
   assert.deepEqual({ ...seen.targeted }, { own: 1 });
+  assert.deepEqual({ ...seen.trainedWords }, { down: 1 });
 });
 
 // ---------- trained against waiting ----------
@@ -213,6 +214,14 @@ test('a waiting item practised by choice during its period stays in the comparis
   assert.equal(waiting.n, 16);
   assert.equal(waiting.practised, 1);
   assert.equal(measureNamed(trial().report(1 + DAYS), 'errors').waiting.practised, 0);
+});
+
+// A held word (FT.words) practised by choice practises the waiting
+// sequences inside it, as a word chosen for them would.
+test('a waiting sequence inside a word trained as itself during its period is marked practised by you', () => {
+  const effect = trial(), inside = drawn(true).find((k) => !k.includes(' '));
+  effect.observe(Object.assign(sequenceSeen(inside, [0, 0]), { trainedWords: { ['x' + inside + 'x']: 2 } }), 5);
+  assert.equal(measureNamed(effect.report(1 + DAYS), 'errors').waiting.practised, 1);
 });
 
 test('each side shows how much its items were practised: their keystrokes in chosen words over their period, per item', () => {

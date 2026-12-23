@@ -396,13 +396,16 @@
       .map(function (k) { return { key: k, stage: state.words[k].stage.name, waitsFor: waitingInside(k, waiting) }; })
       .filter(function (w) { return w.waitsFor.length; });
   }
-  // The waiting sequences a word holds, with the space before and after it,
-  // of HOLDING_LENGTH characters or more (user decision: a single letter
-  // comes up in all typing, so practising a word adds little to it).
+  // Whether practising a word practises a sequence: one of HOLDING_LENGTH
+  // characters or more inside it, with the space before and after it (user
+  // decision: a single letter comes up in all typing, so practising a word
+  // adds little to it).
   var HOLDING_LENGTH = 2;
+  function practises(key, sequence) {
+    return Array.from(sequence).length >= HOLDING_LENGTH && (' ' + key + ' ').indexOf(sequence) >= 0;
+  }
   function waitingInside(key, waiting) {
-    var typed = ' ' + key + ' ';
-    return (waiting || []).filter(function (s) { return Array.from(s.key).length >= HOLDING_LENGTH && typed.indexOf(s.key) >= 0; });
+    return (waiting || []).filter(function (s) { return practises(key, s.key); });
   }
   // The words one exercise trains (design choice): WORDS_PER_EXERCISE, a due
   // check keeping one place of its own and filling those the words in
@@ -501,6 +504,6 @@
   }
 
   FT.words = { create: create, keyOf: keyOf, fold: fold, occurrences: occurrences, predictor: predictor, cost: cost,
-    emptyState: emptyState, ingest: ingest, evaluate: evaluate, explain: explain, endSession: endSession, trainingTargets: trainingTargets, heldBack: heldBack, forExercise: forExercise,
+    emptyState: emptyState, ingest: ingest, evaluate: evaluate, explain: explain, endSession: endSession, trainingTargets: trainingTargets, heldBack: heldBack, practises: practises, forExercise: forExercise,
     pack: pack, unpack: unpack };
 })(globalThis.FT);
