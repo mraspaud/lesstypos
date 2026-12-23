@@ -59,5 +59,11 @@
     return '<span class="dots" role="img" aria-label="' + done + ' of ' + total + ' done">' + dots + '</span>';
   }
 
-  FT.html = { table: table, row: row, cell: cell, tiles: tiles, select: select, panel: panel, disclosure: disclosure, foldedPanel: foldedPanel, tableView: tableView, progressDots: progressDots };
+  // A link to another site, opened in a new tab that cannot reach this page;
+  // opts.className, where given.
+  function externalLink(href, text, opts) {
+    return '<a' + attributes({ href: href, target: '_blank', rel: 'noopener' }) + idAndClass(opts) + '>' + esc(text) + '</a>';
+  }
+
+  FT.html = { table: table, row: row, cell: cell, tiles: tiles, select: select, panel: panel, disclosure: disclosure, foldedPanel: foldedPanel, tableView: tableView, progressDots: progressDots, externalLink: externalLink };
 })(globalThis.FT);

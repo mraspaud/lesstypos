@@ -2,7 +2,7 @@
 // a text for prose, and the conditions asked at the end.
 import assert from 'node:assert/strict';
 import { step, freshPage, closePage, shots, nav, reload, setProgramme, withProgramme, startTraining, leaveTrainingSummary, typeWords,
-  typeUntilEffort, finishWithEffort, seedExercises, seedText, storedText, removeTexts, testTimings, realTimings, discard, untilResolved } from './harness.mjs';
+  typeUntilEffort, finishWithEffort, seedExercises, seedText, storedText, removeTexts, testTimings, realTimings, discard, untilResolved, sponsorLinks } from './harness.mjs';
 
 const ALL_STEPS = ['warmup', 'relaxed', 'bursts', 'prose', 'targeted'];
 const between = (page) => page.locator('#progbar').waitFor();
@@ -36,10 +36,12 @@ async function startedByTwoPresses(key, { withBook }) {
   } finally { await closePage(page); }
 }
 
-// A two-step training, typed to its summary (whose tags box has the focus).
-async function toTrainingSummary(page) {
+// A two-step training, typed to its summary (whose tags box has the focus);
+// checkBetween: checks the summary between its exercises.
+async function toTrainingSummary(page, checkBetween = async () => {}) {
   await startTraining(page);
   await typeStep(page);
+  await checkBetween();
   await page.keyboard.press('Enter');
   await typeStep(page);
   await page.keyboard.press('Enter');
@@ -198,6 +200,19 @@ export default async function daily() {
       await onHome(page);
       await storedTrainingTags(page, HOME_WRIST);
       assert.deepEqual(await trainingTags(page), [[HOME_WRIST, HOME_WRIST], [HOME_WRIST, HOME_WRIST]]);
+    });
+  });
+
+  await step('the end of the daily training, not the summary between exercises, offers a quiet Sponsors link that leaves the keys alone', async () => {
+    await withProgramme(page, steps('warmup', 'relaxed'), async () => {
+      await toTrainingSummary(page, async () => assert.equal(await sponsorLinks(page).count(), 0, 'between exercises'));
+      const link = sponsorLinks(page);
+      assert.equal(await link.count(), 1);
+      assert.equal(await page.locator('#sponsorline').textContent(), 'Enjoying LessTypos? Support it on GitHub Sponsors.');
+      assert.equal(await link.getAttribute('target'), '_blank');
+      assert.equal(await link.getAttribute('rel'), 'noopener');
+      await page.keyboard.press('Enter');   // Done, from the tags box that has the focus
+      await onHome(page);
     });
   });
 

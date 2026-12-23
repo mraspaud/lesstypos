@@ -2,7 +2,7 @@
 // key help, the dark theme, and phone screens.
 import assert from 'node:assert/strict';
 import { step, freshPage, closePage, nav, reload, seedExercises, startExercise, typeWords, effortQuestion, setProgramme, startTraining,
-  typeUntilEffort, current, navDrawn, PHONE, DESKTOP } from './harness.mjs';
+  typeUntilEffort, current, navDrawn, PHONE, DESKTOP, sponsorLinks } from './harness.mjs';
 
 const onSection = (page, route) => page.locator('[data-go="' + route + '"][aria-current="page"]').waitFor();
 const onTab = (page, route) => page.locator('[data-stab="' + route + '"][aria-current="page"]').waitFor();
@@ -106,6 +106,31 @@ export default async function navigation() {
     await page.keyboard.press('Escape');
     await nav(page, 'home');
     assert.equal(await page.locator('#primary kbd').evaluate((k) => getComputedStyle(k).backgroundColor), 'rgba(0, 0, 0, 0)');
+  });
+
+  await step('a quiet Sponsors link sits at the bottom of every Settings page, opening in a new tab; not on Train, Insights, typing or effort', async () => {
+    for (const route of ['settings/typing', 'settings/training', 'settings/texts', 'settings/data']) {
+      await nav(page, route);
+      const link = sponsorLinks(page);
+      assert.equal(await link.count(), 1, route);
+      assert.equal(await link.textContent(), 'Support LessTypos on GitHub Sponsors');
+      assert.equal(await link.getAttribute('target'), '_blank');
+      assert.equal(await link.getAttribute('rel'), 'noopener');
+      assert.ok(await link.evaluate((a) => a.getBoundingClientRect().top >= document.getElementById('view').getBoundingClientRect().bottom), 'below the page ' + route);
+    }
+    for (const route of ['home', 'insights/progress']) {
+      await nav(page, route);
+      assert.equal(await sponsorLinks(page).count(), 0, route);
+    }
+    await startExercise(page, 'relaxed', { minutes: 1 });
+    await typeWords(page, 14);
+    assert.equal(await sponsorLinks(page).count(), 0, 'typing');
+    await page.keyboard.press('Escape'); await page.keyboard.press('Enter');
+    await effortQuestion(page).waitFor();
+    assert.equal(await sponsorLinks(page).count(), 0, 'effort');
+    await page.keyboard.press('0');
+    await page.getByText(/finished/).waitFor();
+    assert.equal(await sponsorLinks(page).count(), 0, 'an exercise’s summary');
   });
 
   await step('the skip link moves focus to the content and stays on the page', async () => {

@@ -16,6 +16,11 @@
     [5, 'All-out', 'As hard as I could push'],
   ];
 
+  // The author's GitHub Sponsors page, linked quietly from Settings and the
+  // end of the daily training only (user decision).
+  var SPONSOR_URL = 'https://github.com/sponsors/mraspaud';
+  function sponsorLink(text) { return FT.html.externalLink(SPONSOR_URL, text, { className: 'sponsor' }); }
+
   var app = { store: null, settings: null, trainer: null, storageOk: true, notice: null, layout: null, current: 'home' };
   // Shorter rounds and trials for the end-to-end tests; 0 keeps the real length.
   var testing = { burstRoundMs: 0, burstRestMs: 0, benchmarkMinutes: 0 };
@@ -104,7 +109,7 @@
     });
   }
 
-  FT.ui = { app: app, EFFORT: EFFORT, testing: testing, macros: macros, equivalence: equivalence, analysisOptions: analysisOptions, applySettings: applySettings,
+  FT.ui = { app: app, EFFORT: EFFORT, sponsorLink: sponsorLink, testing: testing, macros: macros, equivalence: equivalence, analysisOptions: analysisOptions, applySettings: applySettings,
     programmeDef: programmeDef, lighterToday: lighterToday, todaysProgramme: todaysProgramme, today: today, trainingState: trainingState, todaysFocus: todaysFocus, suggestionInputs: suggestionInputs, pendingSuggestions: pendingSuggestions, saveSettings: saveSettings, saveRun: saveRun, saveProfile: saveProfile, storageError: storageError,
     makeTrainer: makeTrainer, listRaw: listRaw, setVocabulary: setVocabulary, reloadFromStore: reloadFromStore };
 })(globalThis.FT);

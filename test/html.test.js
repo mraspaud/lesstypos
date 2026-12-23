@@ -82,3 +82,8 @@ test('a table heading can be a button that sorts its column, marked with aria-so
     '<th aria-sort="ascending"><button type="button" class="sorthead">Errors <span class="arrow" aria-hidden="true">▲</span></button></th>' +
     '<th><button type="button" class="sorthead">Time</button></th><th>Examples</th></tr></thead><tbody></tbody></table></div>');
 });
+
+test('an external link opens in a new tab without access to this page, its text escaped', () => {
+  assert.equal(H.externalLink('https://example.org/a?b=1&c=2', 'Read & support', { className: 'quiet' }),
+    '<a href="https://example.org/a?b=1&amp;c=2" target="_blank" rel="noopener" class="quiet">Read &amp; support</a>');
+});

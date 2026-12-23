@@ -88,7 +88,8 @@
             : [H.cell(fix(r.ms / 60000, 1), 'num'), H.cell(fix(r.wpm), 'num'), H.cell(pct(r.faa), 'num'), H.cell(r.effort || '–', 'num'), H.cell(esc(r.note || ''))]));
         })) +
         '<p class="muted">Speeds from different exercises are not comparable: warm-up and bursts use easier words, prose has capitals and punctuation.</p>' +
-        U.tagBox(FT.conditions.lastTags(app.trainer.history()), { done: true, beside: '<a href="#insights/progress">See progress</a>' });
+        U.tagBox(FT.conditions.lastTags(app.trainer.history()), { done: true, beside: '<a href="#insights/progress">See progress</a>' }) +
+        '<p class="muted small" id="sponsorline">Enjoying LessTypos? ' + U.sponsorLink('Support it on GitHub Sponsors') + '.</p>';
       U.paint(html);
       var ids = app.trainer.history().filter(function (h) { return runId && h.run === runId; }).map(function (h) { return h.id; });
       U.bindDoneTagBox(ids, goHome);

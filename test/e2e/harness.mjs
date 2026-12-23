@@ -125,6 +125,9 @@ export async function opensWithKeyboard(page, id) {
   await page.locator('#' + id + '[open]').waitFor();
 }
 // The training summary opens in its tags box: Escape leaves it unsaved, then Enter is Done.
+// The links to the GitHub Sponsors page on view.
+export const SPONSOR_URL = 'https://github.com/sponsors/mraspaud';
+export const sponsorLinks = (page) => page.locator('a[href="' + SPONSOR_URL + '"]:visible');
 export async function leaveTrainingSummary(page) { await page.keyboard.press('Escape'); await page.keyboard.press('Enter'); }
 
 // Home has drawn its way into the book, wherever it is: under More until
