@@ -47,6 +47,8 @@
     // held back (FT.words.heldBack).
     function wordTargets() { var day = FT.days.number(now()); return words.trainingTargets(day, effect.waitingSequences(day)); }
     function heldWords() { var day = FT.days.number(now()); return words.heldBack(day, effect.waitingSequences(day)); }
+    // The words on the Focus list: those that train, then those held back.
+    function focusWords() { return wordTargets().concat(heldWords()); }
 
     // The conditions' comparison (thousands of resamples) changes only with
     // the history or its tags.
@@ -311,7 +313,7 @@
         var held = heldWords().filter(function (w) { return w.key === key; })[0];
         return why && Object.assign(why, { waitsFor: held ? held.waitsFor : [] });
       },
-      heldWords: heldWords,
+      heldWords: heldWords, focusWords: focusWords,
       evaluateWords: function () { return words.evaluate(FT.days.number(now())); },
       substitutions: function (o) { return subs.matrix(o); },
       prematureSlips: function (o) { return subs.premature(o); },

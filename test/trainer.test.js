@@ -879,6 +879,7 @@ test('a word in training is held back while a sequence inside it waits its turn,
   assert.ok(held.waitsFor.some((s) => s.key === inside && s.until === today + FT.effect.WAITING_DAYS), JSON.stringify(held.waitsFor));
   assert.deepEqual(plain(waiting.explainWord('beautiful').waitsFor), plain(held.waitsFor));
   assert.equal(waiting.newExercise({ type: 'targeted' }).words.filter((w) => w.target === 'beautiful').length, 0);
+  assert.deepEqual(plain(waiting.focusWords().map((w) => w.key)), ['beautiful'], 'still on the Focus list');
   const after = on(Date.UTC(2026, 0, 4 + FT.effect.WAITING_DAYS, 12));
   assert.deepEqual(plain(after.wordTargets().map((t) => t.key)), ['beautiful']);
 });

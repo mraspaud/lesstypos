@@ -122,7 +122,7 @@
       H.tiles([[fix(m.wpm), 'WPM'], [pct(m.firstAttemptAccuracy), 'accuracy (first try)']], { plain: inProg }) +
       (s.textProgress ? '<p>' + esc(s.textProgress.title) + ': ' + FT.fmt.textProgress(s.textProgress, s.textProgress.pos) + '. Your place is saved.</p>' : '') +
       (s.difficulty ? '<p>' + esc(FT.fmt.vocabSentence(s.difficulty, s.frontier)) + '</p>' : '') +
-      (past ? '' : '<p>' + FT.fmt.focusListSentence({ targets: app.trainer.targets(), words: app.trainer.wordTargets(), changes: s.stageChanges, wordChanges: s.wordChanges }) + '</p>') +
+      (past ? '' : '<p>' + FT.fmt.focusListSentence({ targets: app.trainer.targets(), words: app.trainer.focusWords(), changes: s.stageChanges, wordChanges: s.wordChanges }) + '</p>') +
       '</section>';
     var conditions = inProg || at < 0 ? null : conditionsSection(s, h, at, past);
     if (conditions) html += '<section class="stack" id="conditions">' + conditions.html + '</section>';
