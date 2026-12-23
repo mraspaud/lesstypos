@@ -192,8 +192,19 @@ test('the summary names what changed stage, the sequences first, then the words'
   assert.equal(text, 'Focus list: 1 word, led by <span class="seq">young</span>. <span class="seq">nt</span> in training → improving, the word <span class="seq">young</span> now in training.');
 });
 
+test('a day number reads as the local date it numbers, day and month', () => {
+  [Date.UTC(2026, 0, 2, 12), Date.UTC(2026, 6, 15, 23, 30), Date.UTC(2026, 11, 31, 0, 30)].forEach((t) =>
+    assert.equal(FT.fmt.dayDate(FT.days.number(t)), new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })));
+});
+
+test('a waiting sequence, or a word held back for one, says that practising it yourself keeps it in the comparison, counted as practised by you', () => {
+  assert.equal(FT.fmt.practisedByYou('it'), 'If you practise it yourself before then, it stays in the comparison under Progress: Is training helping?, counted as practised by you.');
+  assert.equal(FT.fmt.practisedByYou('the sequences it waits for'),
+    'If you practise it yourself before then, the sequences it waits for stay in the comparison under Progress: Is training helping?, counted as practised by you.');
+});
+
 test('a word held back says which sequences wait, and until when', () => {
-  const day = (n) => new Date(1970, 0, 1 + n).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const day = FT.fmt.dayDate;
   assert.equal(FT.fmt.wordWaits([{ key: 'bea', until: 20000 }]), 'waits while <span class="seq">bea</span> is on the waiting list (until ' + day(20000) + ')');
   assert.equal(FT.fmt.wordWaits([{ key: 'bea', until: 20000 }, { key: 'eau', until: 20003 }]),
     'waits while <span class="seq">bea</span> and <span class="seq">eau</span> are on the waiting list (until ' + day(20003) + ')');

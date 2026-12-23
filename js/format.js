@@ -108,6 +108,13 @@
   }
   // A local day number (FT.days.number) as "2 Jan".
   function dayDate(n) { return new Date(1970, 0, 1 + n).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); }
+  // What practising a waiting sequence yourself does, or a word held back
+  // for some (FT.effect: intention to treat); staying: what stays in the
+  // comparison.
+  function practisedByYou(staying) {
+    return 'If you practise it yourself before then, ' + staying + (staying === 'it' ? ' stays' : ' stay') +
+      ' in the comparison under Progress: Is training helping?, counted as practised by you.';
+  }
   // A quiet mark for a word among sequences.
   function wordMarker() { return '<span class="pill">word</span>'; }
 
@@ -306,5 +313,5 @@
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  FT.fmt = { improvingLine: improvingLine, trendsNotCauses: trendsNotCauses, improvingHeadline: improvingHeadline, benchmarkNudge: benchmarkNudge, suggestionCount: suggestionCount, programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, focusListSentence: focusListSentence, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, wordReason: wordReason, wordWaits: wordWaits, wordMarker: wordMarker, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
+  FT.fmt = { improvingLine: improvingLine, trendsNotCauses: trendsNotCauses, improvingHeadline: improvingHeadline, benchmarkNudge: benchmarkNudge, suggestionCount: suggestionCount, programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, focusListSentence: focusListSentence, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, wordReason: wordReason, wordWaits: wordWaits, dayDate: dayDate, practisedByYou: practisedByYou, wordMarker: wordMarker, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
 })(globalThis.FT);

@@ -294,7 +294,7 @@
     var confirmation = FT.fmt.confirmation(why, parent);
     if (confirmation) lines.push(['Confirmation', confirmation]);
     lines.push(['Judgement', FT.fmt.statePill(why.state) + judgementReason(why, parent)]);
-    if (why.stage) lines.push(trainingLine(why.stage, why.stage.joins ? ' until ' + esc(joinDate(why.stage.joins)) + ', then trained. If you practise it yourself before then, it stays in the comparison under Progress: Is training helping?, counted as practised by you.' : ''));
+    if (why.stage) lines.push(trainingLine(why.stage, why.stage.joins ? ' until ' + esc(FT.fmt.dayDate(why.stage.joins)) + ', then trained. ' + FT.fmt.practisedByYou('it') : ''));
     if (app.layout) { var movementType = movement(k); if (movementType) lines.push(['Movement', esc(movementType)]); }
     lines.push(['Seen in', esc(why.examples.join(', '))]);
     paintWhy(el, seq(k), why, lines, practiseButton(k), focus);
@@ -335,7 +335,7 @@
     var confirmation = FT.fmt.confirmation(why, against);
     if (confirmation) lines.push(['Confirmation', confirmation]);
     lines.push(['Judgement', FT.fmt.statePill(why.state) + (why.state === 'insufficient' ? ': not enough evidence yet to judge it.' : '')]);
-    if (why.stage) lines.push(trainingLine(why.stage, why.waitsFor.length ? ', ' + FT.fmt.wordWaits(why.waitsFor) : ''));
+    if (why.stage) lines.push(trainingLine(why.stage, why.waitsFor.length ? ', ' + FT.fmt.wordWaits(why.waitsFor) + '. ' + FT.fmt.practisedByYou('the sequences it waits for') : ''));
     paintWhy(el, seq(k) + ' ' + FT.fmt.wordMarker(), why, lines, practiseRow(k, { pinnedWord: k }), focus);
   }
 
@@ -365,9 +365,6 @@
     var practise = function () { U.startExercise('targeted', Object.assign({ minutes: 3 }, pinned)); };
     return '<div class="row">' + U.keyButton({ label: 'Practise ' + seq(k) + ' for 3 minutes', key: 'p', id: 'practise', kind: 'primary', onClick: practise }) + '</div>';
   }
-
-  // The local date of a day number (FT.days.number) from now.
-  function joinDate(day) { var now = Date.now(); return new Date(FT.days.add(now, day - FT.days.number(now))).toLocaleDateString(); }
 
   // ---------- errors ----------
   function viewErrors() { U.screen('insights/errors', { render: renderErrors }); }
