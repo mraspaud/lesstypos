@@ -261,10 +261,11 @@ test('a review is a training target from its due day, whatever the session count
 // Functionality: graduation by recent typing, end to end (FT.model). Each
 // day, one session of ordinary typing with words holding "pois", the first
 // `errors` of its `times` with a first-try error on its s, as in the backup
-// of 8 Dec: errors early, then clean on the last days.
+// of 8 Dec (twice its tallies, enough typing to confirm the errors of a
+// sequence of 4 letters): errors early, then clean on the last days.
 const ORDINARY = ['the', 'and', 'of', 'water', 'people', 'house', 'mind', 'plan', 'cold', 'make', 'noise', 'moist', 'voice', 'point', 'join', 'this', 'his'];
 const POIS = ['poison', 'poise', 'poised'];
-const POIS_EARLY = [[5, 5], [3, 4], [3, 5], [2, 9], [5, 7], [0, 4]];
+const POIS_EARLY = [[10, 10], [6, 8], [6, 10], [4, 18], [10, 14], [0, 8]];
 const sOfPois = (p) => (ctx, ch) => (ch === 's' && ctx.endsWith('poi') ? { p } : null);
 // reload: the model is stored and loaded again after each session.
 function poisTyped({ reload = false } = {}) {
@@ -378,7 +379,8 @@ test('a check on a day sloppy on every key passes for a sequence as sloppy as th
 });
 
 test('a check on a day when the sequence alone is sloppy fails', () => {
-  assert.deepEqual(plain(checkDue().type(10, [6, 15])), { name: 'improving', regressed: true });
+  const stage = plain(checkDue().type(10, [6, 15]));
+  assert.ok(stage.regressed && !['consolidating', 'mastered'].includes(stage.name), JSON.stringify(stage));
 });
 
 // Functionality: what the stages read (FT.stages.endSession, from

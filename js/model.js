@@ -11,6 +11,13 @@
   //   pFlag                          posterior probability of a deficit to flag;
   //   minErrAbs, minErrRel, minLatRel  the smallest excess that matters, in error
   //                                  rate (absolute and relative) and time ratio;
+  //   minErrNLong                    keystrokes (recency-weighted) to confirm
+  //                                  errors on a sequence of 3 or 4 characters
+  //                                  (user decision, 24 Dec 2026: such
+  //                                  sequences typed only a little wait for
+  //                                  more evidence; the value, from a
+  //                                  split-half check of real typing, is a
+  //                                  design choice; FT.judgement);
   //   recentN, recentDays            a context's recent typing, which moves its
   //                                  training stage: its latest keystrokes, at
   //                                  least recentN on at least recentDays days
@@ -21,7 +28,7 @@
   //   measuredDays                   how long the measured split is kept: as
   //                                  far back as the effect measure reaches.
   var DEFAULTS = {
-    stabilityDays: 30, halfLifeObs: 60, minN: 8, minDays: 2, minDayN: 3, pFlag: 0.95, minErrAbs: 0.005, minErrRel: 1.25,
+    stabilityDays: 30, halfLifeObs: 60, minN: 8, minDays: 2, minDayN: 3, pFlag: 0.95, minErrAbs: 0.005, minErrRel: 1.25, minErrNLong: 40,
     minLatRel: 1.10, recentN: 20, recentDays: 2, maxExamples: 12, exactSessions: 24, block: 8, bigAfter: 120, bigBlock: 64, measuredDays: FT.effect.WAITING_DAYS,
   };
 

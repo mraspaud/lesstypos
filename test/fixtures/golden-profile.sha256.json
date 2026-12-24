@@ -1,13 +1,13 @@
 {
-  "sha256": "6ec372651d98d68f1502614657155968e6114603af90dd160cf9ded410ac8c94",
-  "modelVersion": 34,
+  "sha256": "9ec60778ae7262252871ee11889670544c1fe8a2f516f218a7a935f75032ec6d",
+  "modelVersion": 35,
   "exercises": 41,
   "sequences": 4226,
   "frontier": 200,
   "burstTarget": 81.74765373392412,
   "stages": {
-    "consolidating": 4,
-    "waiting": 2
+    "consolidating": 3,
+    "waiting": 1
   },
   "words": 245,
   "wordStages": {}

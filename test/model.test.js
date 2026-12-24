@@ -148,18 +148,42 @@ test('a deficit seen on only one day is emerging, and is confirmed on a second d
 // Several sessions on one day count as one day.
 const AU_WORDS = [...FILLER, 'because', 'cause', 'pause', 'author'];
 const errEau = (ctx, ch) => (ch === 'u' && ctx.endsWith('ea') ? { p: 0.75 } : null);
-// One session on each day of `days`: ordinary typing, and "beauty" typed
-// `beauty` times among it, its eau error-prone.
-function beautyTypedOn(days, beauty) {
+// One session on each day of `days`: ordinary typing, and `word` typed
+// `times` times among it, by rule.
+function typedOn(days, word, times, rule) {
   const m = FT.model.create(), ordinary = ownErrorRates(FT, 77);
-  days.forEach((day, i) => m.ingest([...records(AU_WORDS, 300, ordinary, 700 + i), ...records(['beauty'], beauty, errEau, 800 + i)], { session: i + 1, day }));
+  days.forEach((day, i) => m.ingest([...records(AU_WORDS, 300, ordinary, 700 + i), ...records([word], times, rule, 800 + i)], { session: i + 1, day }));
   return m;
 }
+// "beauty" typed `beauty` times a session, its eau error-prone.
+const beautyTypedOn = (days, beauty) => typedOn(days, 'beauty', beauty, errEau);
+const daysFrom1 = (n) => Array.from({ length: n }, (_, i) => i + 1);
 
 test('a rare sequence typed twice in each of several sessions over 2 days is replicated and flagged', () => {
-  const eau = beautyTypedOn([1, 1, 1, 2, 2, 2], 2).explain('eau', { day: 2 });
+  const eau = beautyTypedOn([...Array(15).fill(1), ...Array(15).fill(2)], 2).explain('eau', { day: 2 });
   assert.equal(eau.state, 'weak', JSON.stringify(eau));
   assert.equal(eau.errorDays, 2);
+});
+
+// Functionality: errors on a sequence of 3 or 4 letters are confirmed only
+// on enough typing (user decision, 24 Dec 2026). A split-half check of real
+// typing found that such error flags made on little typing kept little of
+// their excess in the other half; pairs and slow sequences held up.
+test('a trigram with many more errors, typed about 20 times over several days, is not yet confirmed', () => {
+  const eau = beautyTypedOn(daysFrom1(5), 4).explain('eau', { day: 5 });
+  assert.equal(eau.state, 'emerging', JSON.stringify(eau));
+  assert.equal(eau.unconfirmed.errors, 'typing');
+});
+
+test('the same trigram typed 60 times or more over several days is confirmed', () => {
+  const eau = beautyTypedOn(daysFrom1(8), 8).explain('eau', { day: 8 });
+  assert.equal(eau.state, 'weak', JSON.stringify(eau));
+});
+
+test('a pair with many more errors, typed about 20 times over several days, is confirmed as before', () => {
+  const errDk = (ctx, ch) => (ch === 'k' && ctx.endsWith('d') ? { p: 0.75 } : null);
+  const dk = typedOn(daysFrom1(5), 'vodka', 4, errDk).explain('dk', { day: 5 });
+  assert.equal(dk.state, 'weak', JSON.stringify(dk));
 });
 
 test('a deficit seen in many sessions on one single day is not replicated', () => {
@@ -184,9 +208,12 @@ test('a deficit in one session that is absent in the next is never confirmed', (
 // Parmigiani & Rice 2006), as the slip pairs are (FT.subs).
 const NOISE_WORDS = randomWords(FT, 300, 5), NOISE_SESSIONS = 10;
 // NOISE_SESSIONS sessions of 400 noise words (and of extra words, timed by
-// rule), one a day unless dayOf says otherwise.
-const noisy = (seed, { extra = [], rule, dayOf } = {}) =>
-  train(FT.model.create(), { words: [...NOISE_WORDS, ...extra], count: 400, rule, seed, sessions: NOISE_SESSIONS, dayOf });
+// rule), one a day unless dayOf says otherwise; settings: the model's.
+const noisy = (seed, { extra = [], rule, dayOf, settings } = {}) =>
+  train(FT.model.create(settings), { words: [...NOISE_WORDS, ...extra], count: 400, rule, seed, sessions: NOISE_SESSIONS, dayOf });
+// Noise in errors whose few trigrams with more errors by chance are not held
+// back for too little typing, so the set has some to leave out.
+const errorNoiseUpToTheSet = (seed) => noisy(seed, { rule: errorNoise, settings: { minErrNLong: 0 } });
 const judgedAtEnd = (m) => Object.values(m.evaluate({ day: NOISE_SESSIONS }).all);
 const hesitantKeys = (m) => judgedAtEnd(m).filter((c) => c.hesitant).map((c) => c.key);
 const weakKeys = (m) => judgedAtEnd(m).filter((c) => c.weak).map((c) => c.key);
@@ -281,7 +308,7 @@ test('a context slower in every session and with more errors in one only is said
 });
 
 test('a context left out of the set is said to be so for that kind, with the probability its set read', () => {
-  const m = noisy(2000, { rule: errorNoise });
+  const m = errorNoiseUpToTheSet(2000);
   const left = judgedAtEnd(m).map((c) => m.explain(c.key, { day: NOISE_SESSIONS })).filter((x) => x.outsideFdrSet);
   assert.ok(left.length > 0);
   left.forEach((x) => {
@@ -307,7 +334,7 @@ test('pure noise typed in several sessions a day, pooled by day, flags no contex
 });
 
 test('a replicated context with more errors left out of the set is emerging, and its explanation says why', () => {
-  const m = noisy(2000, { rule: errorNoise });
+  const m = errorNoiseUpToTheSet(2000);
   const left = judgedAtEnd(m).map((c) => m.explain(c.key, { day: NOISE_SESSIONS })).filter((x) => x.outsideFdrSet);
   assert.ok(left.length > 0);
   left.forEach((x) => {
@@ -316,9 +343,9 @@ test('a replicated context with more errors left out of the set is emerging, and
   });
 });
 
-test('among thousands of noisy contexts, an error-prone trigram is still flagged as weak', () => {
+test('among thousands of noisy contexts, an error-prone trigram typed often is still flagged as weak', () => {
   const errStr = (ctx, ch) => (ch === 'r' && ctx.endsWith('st') ? { p: 0.3 } : null);
-  const m = noisy(1000, { extra: STR_WORDS, rule: errStr });
+  const m = noisy(1000, { extra: [...STR_WORDS, ...STR], rule: errStr });
   assert.ok(weakKeys(m).includes('str'), JSON.stringify(m.explain('str', { day: NOISE_SESSIONS })));
 });
 

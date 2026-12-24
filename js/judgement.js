@@ -18,6 +18,12 @@
 // parent on the same day; FT.evidence.daysWorse). Credible but unreplicated
 // deficits are reported as 'emerging', for each measure apart (unconfirmed:
 // 'days').
+// Enough typing (user decision, 24 Dec 2026): errors on a long context
+// (LONG_ORDER characters or more) are confirmed only on cfg.minErrNLong
+// keystrokes or more, recency-weighted; with fewer, a replicated deficit is
+// 'emerging' (unconfirmed: 'typing'). A split-half check of a typist's
+// exercises found such error flags made on little typing kept little of
+// their excess in the other half, while pairs and slow sequences held up.
 // Multiplicity: thousands of contexts are judged at once, so the weak and
 // the hesitant ones are each flagged only as a posterior FDR set (Newton et
 // al. 2004; Müller, Parmigiani & Rice 2006; FT.stats.posteriorFdrSet) at
@@ -38,7 +44,7 @@
   var S = FT.stats, E = FT.evidence;
   // Design choice: a parent's error rate is bounded to [MIN_RATE, MAX_RATE]
   // before it centres a prior (so a context is never judged against 0).
-  var MIN_RATE = 1e-4, MAX_RATE = 0.5, FDR_Q = 0.05;
+  var MIN_RATE = 1e-4, MAX_RATE = 0.5, FDR_Q = 0.05, LONG_ORDER = 3;
   // Design choices for the hyperparameters' estimation: which contexts inform
   // it, the defaults when too few do, and the bounds the estimates keep to.
   var HYPER = {
@@ -142,6 +148,7 @@
     var prior = globalPrior(agg);
     var j = judgeByOrder(state, cfg, agg, prior, day);
     confirmAcrossDays(state, cfg, j.out);
+    awaitTyping(cfg, j.out);
     var bars = keepFdrSets(j.out);
     explainAway(state, cfg, j.out, agg, j.hypers, day, bars);
     keepFdrSets(j.out);
@@ -250,6 +257,14 @@
         if (!c[kind.flag] || replicated[kind.measure]) return;
         c[kind.flag] = false; unconfirmed(c, kind, 'days');
       });
+    });
+  }
+
+  // A long context's errors wait for enough typing (see the top).
+  function awaitTyping(cfg, out) {
+    Object.keys(out).forEach(function (k) {
+      var c = out[k];
+      if (c.weak && c.order >= LONG_ORDER && c.n < cfg.minErrNLong) { c.weak = false; unconfirmed(c, KINDS[0], 'typing'); }
     });
   }
 
