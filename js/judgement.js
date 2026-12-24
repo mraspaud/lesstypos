@@ -266,10 +266,10 @@
   function awaitEnoughTyping(cfg, out) {
     Object.keys(out).forEach(function (k) {
       var c = out[k];
-      if (c.weak && typedTooLittleForErrors(c, cfg)) { c.weak = false; unconfirmed(c, ERRORS, 'typing'); }
+      if (c.weak && typedTooLittleForErrors(c.order, c.n, cfg)) { c.weak = false; unconfirmed(c, ERRORS, 'typing'); }
     });
   }
-  function typedTooLittleForErrors(c, cfg) { return c.order >= LONG_ORDER && c.n < cfg.minErrNLong; }
+  function typedTooLittleForErrors(order, n, cfg) { return order >= LONG_ORDER && n < cfg.minErrNLong; }
 
   // The contexts outside the posterior FDR set of a kind are not flagged for
   // it; credible on their own, they are emerging unless flagged for the
@@ -289,10 +289,11 @@
 
   // A flagged parent whose deficit is accounted for by its flagged children
   // is not flagged itself. Highest order first. It stays flagged only if its
-  // other keystrokes pass the single test and reach the bar of its kind's
-  // posterior FDR set (bars); credible on them but below the bar, it is
-  // emerging, as the contexts left out of the set. Either way its judgement
-  // for that kind then rests on their probability.
+  // other keystrokes pass the single test (for the errors of a long context,
+  // on enough typing) and reach the bar of its kind's posterior FDR set
+  // (bars); credible on them but below the bar, it is emerging, as the
+  // contexts left out of the set. Either way its judgement for that kind
+  // then rests on their probability.
   function explainAway(state, cfg, out, agg, hypers, day, bars) {
     var flagged = function (c) { return c && (c.weak || c.hesitant); };
     for (var order = E.MAX_ORDER; order >= 2; order--) {
@@ -307,6 +308,7 @@
         var kids = kidsByParent[parentKey], parentWeights = E.weightsFor(state.contexts[parentKey], day, cfg), rest = agg[parentKey];
         kids.forEach(function (kid) { rest = E.minus(rest, E.aggregateWith(state.contexts[kid], parentWeights)); });
         var r = judge(rest, p.parentErrorRate, p.parentMu, hypers[order - 1], cfg);
+        if (typedTooLittleForErrors(p.order, rest.count, cfg)) r.weak = false;
         KINDS.forEach(function (kind) {
           if (!p[kind.flag]) return;
           if (r[kind.flag]) p[kind.matters] = r[kind.matters];

@@ -180,6 +180,16 @@ test('the same trigram typed 60 times or more over several days is confirmed', (
   assert.equal(eau.state, 'weak', JSON.stringify(eau));
 });
 
+test('a trigram beside its confirmed longer sequence stays flagged only on enough typing of its own', () => {
+  const m = FT.model.create(), ordinary = ownErrorRates(FT, 77);
+  daysFrom1(8).forEach((day, i) => m.ingest([...records(AU_WORDS, 300, ordinary, 700 + i), ...records(['beauty'], 10, errEau, 800 + i),
+    ...records(['plateau'], 2, errEau, 900 + i)], { session: i + 1, day }));
+  const ev = m.evaluate({ day: 8 });
+  assert.equal(ev.get('beau').weak, true);
+  assert.equal(ev.get('eau').weak, false, JSON.stringify(m.explain('eau', { day: 8 })));
+  assert.deepEqual(plain(ev.get('eau').explainedBy), ['beau']);
+});
+
 test('a pair with many more errors, typed about 20 times over several days, is confirmed as before', () => {
   const errDk = (ctx, ch) => (ch === 'k' && ctx.endsWith('d') ? { p: 0.75 } : null);
   const dk = typedOn(daysFrom1(5), 'vodka', 4, errDk).explain('dk', { day: 5 });
