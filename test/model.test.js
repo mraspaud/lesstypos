@@ -148,15 +148,16 @@ test('a deficit seen on only one day is emerging, and is confirmed on a second d
 // Several sessions on one day count as one day.
 const AU_WORDS = [...FILLER, 'because', 'cause', 'pause', 'author'];
 const errEau = (ctx, ch) => (ch === 'u' && ctx.endsWith('ea') ? { p: 0.75 } : null);
-// One session on each day of `days`: ordinary typing, and `word` typed
-// `times` times among it, by rule.
-function typedOn(days, word, times, rule) {
+// One session on each day of `days`: ordinary typing, and each word of
+// timesOf typed its number of times among it, by rule.
+function typedOn(days, timesOf, rule) {
   const m = FT.model.create(), ordinary = ownErrorRates(FT, 77);
-  days.forEach((day, i) => m.ingest([...records(AU_WORDS, 300, ordinary, 700 + i), ...records([word], times, rule, 800 + i)], { session: i + 1, day }));
+  days.forEach((day, i) => m.ingest([...records(AU_WORDS, 300, ordinary, 700 + i),
+    ...Object.entries(timesOf).flatMap(([word, times], w) => records([word], times, rule, 800 + 100 * w + i))], { session: i + 1, day }));
   return m;
 }
 // "beauty" typed `beauty` times a session, its eau error-prone.
-const beautyTypedOn = (days, beauty) => typedOn(days, 'beauty', beauty, errEau);
+const beautyTypedOn = (days, beauty) => typedOn(days, { beauty }, errEau);
 const daysFrom1 = (n) => Array.from({ length: n }, (_, i) => i + 1);
 
 test('a rare sequence typed twice in each of several sessions over 2 days is replicated and flagged', () => {
@@ -181,10 +182,7 @@ test('the same trigram typed 60 times or more over several days is confirmed', (
 });
 
 test('a trigram beside its confirmed longer sequence stays flagged only on enough typing of its own', () => {
-  const m = FT.model.create(), ordinary = ownErrorRates(FT, 77);
-  daysFrom1(8).forEach((day, i) => m.ingest([...records(AU_WORDS, 300, ordinary, 700 + i), ...records(['beauty'], 10, errEau, 800 + i),
-    ...records(['plateau'], 2, errEau, 900 + i)], { session: i + 1, day }));
-  const ev = m.evaluate({ day: 8 });
+  const m = typedOn(daysFrom1(8), { beauty: 10, plateau: 2 }, errEau), ev = m.evaluate({ day: 8 });
   assert.equal(ev.get('beau').weak, true);
   assert.equal(ev.get('eau').weak, false, JSON.stringify(m.explain('eau', { day: 8 })));
   assert.deepEqual(plain(ev.get('eau').explainedBy), ['beau']);
@@ -192,7 +190,7 @@ test('a trigram beside its confirmed longer sequence stays flagged only on enoug
 
 test('a pair with many more errors, typed about 20 times over several days, is confirmed as before', () => {
   const errDk = (ctx, ch) => (ch === 'k' && ctx.endsWith('d') ? { p: 0.75 } : null);
-  const dk = typedOn(daysFrom1(5), 'vodka', 4, errDk).explain('dk', { day: 5 });
+  const dk = typedOn(daysFrom1(5), { vodka: 4 }, errDk).explain('dk', { day: 5 });
   assert.equal(dk.state, 'weak', JSON.stringify(dk));
 });
 
