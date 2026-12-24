@@ -58,7 +58,8 @@
       '<b>Mastered</b>: passed a check at least ' + FT.stages.DEFAULTS.masterySpanDays + ' days after its first passed check, so on at least 2 separate days; ' +
       'on schedule that is the 4th check, after about two weeks of passed checks. Checked rarely. ' +
       '<b>Slower</b> or <b>more errors</b>: credibly worse than the shorter sequence in other words, on at least ' + model.minDays + ' separate days. ' +
-      '<b>Not yet confirmed</b>: worse, but on 1 day with at least ' + model.minDayN + ' occurrences so far, or not yet clearly enough among the many sequences judged at once. ' +
+      '<b>Not yet confirmed</b>: worse, but on 1 day with at least ' + model.minDayN + ' occurrences so far, with more errors in a sequence of 3 or 4 letters typed fewer than ' + model.minErrNLong + ' times so far, ' +
+      'or not yet clearly enough among the many sequences judged at once. ' +
       '<b>Waiting its turn</b>: confirmed, but drawn at random to be not practised for ' + FT.effect.WAITING_DAYS + ' days, so that training can be compared with no training (see Progress: Is training helping?), then joins training (in training, or improving if its recent typing shows it fixed).';
   }
 
@@ -132,7 +133,9 @@
     var worseOn = function (m) { return m.worse + against + ' on ' + m.days(why) + ' separate days'; };
     var flagged = MEASURES.filter(function (m) { return why.flagged[m.name]; }).map(function (m) { return worseOn(m) + '.'; });
     var pending = MEASURES.filter(function (m) { return why.unconfirmed[m.name]; }).map(function (m) {
-      return why.unconfirmed[m.name] === 'days' ? unreplicated(m, why, against)
+      var reason = why.unconfirmed[m.name];
+      return reason === 'days' ? unreplicated(m, why, against)
+        : reason === 'typing' ? worseOn(m) + ', but ' + typedTooLittle(why)
         : worseOn(m) + ', but ' + m.notClearly + ' (probability ' + pct(m.matters(why), 0) + ').';
     });
     var leftOut = MEASURES.some(function (m) { return why.unconfirmed[m.name] === 'set'; });
@@ -144,6 +147,12 @@
     var days = m.days(why), enough = 'at least ' + why.minDayN + ' occurrences', needs = 'it needs ' + why.minDays + ' such days before it is trained, so one unusual day cannot fill the training list.';
     if (!days) return m.worse + against + ' in all its typing, but not yet on a day with ' + enough + ': a day counts only when the ' + (why.kind || 'sequence') + ' comes ' + why.minDayN + ' or more times that day, and ' + needs;
     return m.worse + against + ' on ' + days + (days === 1 ? ' day' : ' days') + ' with ' + enough + ' so far; ' + needs;
+  }
+  // More errors in a sequence of 3 or 4 letters typed too little
+  // (FT.judgement); its typing is recency-weighted.
+  function typedTooLittle(why) {
+    return 'a sequence of 3 or 4 letters needs ' + why.minErrNLong + ' or more occurrences before its errors are confirmed: ' +
+      Math.round(why.n) + ' so far, the recent ones counting most.';
   }
   function leftOutOf(kind) { return 'Among the many ' + kind + 's judged at once, a few look worse by chance, so only the clearest are trained.'; }
 
