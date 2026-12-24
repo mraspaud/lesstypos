@@ -51,6 +51,8 @@
     var days = stage.due - today;
     return 'next check ' + (days <= 0 ? 'today' : days === 1 ? 'tomorrow' : 'in ' + days + ' days');
   }
+  // The sequences whose errors wait for enough typing (FT.judgement).
+  var LONG_SEQUENCE = 'sequence of 3 or 4 letters';
   function statusLegend() {
     var model = FT.model.DEFAULTS;
     return '<b>In training</b>: practised often. <b>Improving</b>: shown fixed by its recent typing (its last ' + model.recentN + ' or more occurrences, on at least ' + model.recentDays + ' days; all its typing while it has less), still practised. ' +
@@ -58,7 +60,7 @@
       '<b>Mastered</b>: passed a check at least ' + FT.stages.DEFAULTS.masterySpanDays + ' days after its first passed check, so on at least 2 separate days; ' +
       'on schedule that is the 4th check, after about two weeks of passed checks. Checked rarely. ' +
       '<b>Slower</b> or <b>more errors</b>: credibly worse than the shorter sequence in other words, on at least ' + model.minDays + ' separate days. ' +
-      '<b>Not yet confirmed</b>: worse, but on 1 day with at least ' + model.minDayN + ' occurrences so far, with more errors in a sequence of 3 or 4 letters typed fewer than ' + model.minErrNLong + ' times so far, ' +
+      '<b>Not yet confirmed</b>: worse, but on 1 day with at least ' + model.minDayN + ' occurrences so far, with more errors in a ' + LONG_SEQUENCE + ' typed fewer than ' + model.minErrNLong + ' times so far, ' +
       'or not yet clearly enough among the many sequences judged at once. ' +
       '<b>Waiting its turn</b>: confirmed, but drawn at random to be not practised for ' + FT.effect.WAITING_DAYS + ' days, so that training can be compared with no training (see Progress: Is training helping?), then joins training (in training, or improving if its recent typing shows it fixed).';
   }
@@ -148,10 +150,10 @@
     if (!days) return m.worse + against + ' in all its typing, but not yet on a day with ' + enough + ': a day counts only when the ' + (why.kind || 'sequence') + ' comes ' + why.minDayN + ' or more times that day, and ' + needs;
     return m.worse + against + ' on ' + days + (days === 1 ? ' day' : ' days') + ' with ' + enough + ' so far; ' + needs;
   }
-  // More errors in a sequence of 3 or 4 letters typed too little
-  // (FT.judgement); its typing is recency-weighted.
+  // More errors in a long sequence typed too little (FT.judgement); its
+  // typing is recency-weighted.
   function typedTooLittle(why) {
-    return 'a sequence of 3 or 4 letters needs ' + why.minErrNLong + ' or more occurrences before its errors are confirmed: ' +
+    return 'a ' + LONG_SEQUENCE + ' needs ' + why.minErrNLong + ' or more occurrences before its errors are confirmed: ' +
       Math.round(why.n) + ' so far, the recent ones counting most.';
   }
   function leftOutOf(kind) { return 'Among the many ' + kind + 's judged at once, a few look worse by chance, so only the clearest are trained.'; }

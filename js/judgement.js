@@ -135,8 +135,9 @@
 
   // Judgement of every context on `day`, in steps:
   //   aggregate evidence -> global prior -> judge each order against its
-  //   parent -> confirm across days -> keep a posterior FDR set of each
-  //   kind -> explain parents away -> keep the sets again -> label.
+  //   parent -> confirm across days -> hold back the errors of long
+  //   contexts typed too little -> keep a posterior FDR set of each kind ->
+  //   explain parents away -> keep the sets again -> label.
   // Explaining away can remove the most probable parents, so the selection
   // runs again on what is still flagged (it can only shrink), and the bound
   // holds for the sets finally flagged. A parent explained away by a child
@@ -148,7 +149,7 @@
     var prior = globalPrior(agg);
     var j = judgeByOrder(state, cfg, agg, prior, day);
     confirmAcrossDays(state, cfg, j.out);
-    awaitTyping(cfg, j.out);
+    awaitEnoughTyping(cfg, j.out);
     var bars = keepFdrSets(j.out);
     explainAway(state, cfg, j.out, agg, j.hypers, day, bars);
     keepFdrSets(j.out);
@@ -232,7 +233,8 @@
 
   // Each kind of flag, the measure it is on and the probability its
   // posterior FDR set reads.
-  var KINDS = [{ flag: 'weak', measure: 'errors', matters: 'pWorseMatters' }, { flag: 'hesitant', measure: 'time', matters: 'pSlowerMatters' }];
+  var ERRORS = { flag: 'weak', measure: 'errors', matters: 'pWorseMatters' }, TIME = { flag: 'hesitant', measure: 'time', matters: 'pSlowerMatters' };
+  var KINDS = [ERRORS, TIME];
   // A deficit credible on its own but not confirmed: seen on too few days,
   // or outside its kind's set.
   function unconfirmed(c, kind, why) {
@@ -261,12 +263,13 @@
   }
 
   // A long context's errors wait for enough typing (see the top).
-  function awaitTyping(cfg, out) {
+  function awaitEnoughTyping(cfg, out) {
     Object.keys(out).forEach(function (k) {
       var c = out[k];
-      if (c.weak && c.order >= LONG_ORDER && c.n < cfg.minErrNLong) { c.weak = false; unconfirmed(c, KINDS[0], 'typing'); }
+      if (c.weak && typedTooLittleForErrors(c, cfg)) { c.weak = false; unconfirmed(c, ERRORS, 'typing'); }
     });
   }
+  function typedTooLittleForErrors(c, cfg) { return c.order >= LONG_ORDER && c.n < cfg.minErrNLong; }
 
   // The contexts outside the posterior FDR set of a kind are not flagged for
   // it; credible on their own, they are emerging unless flagged for the
