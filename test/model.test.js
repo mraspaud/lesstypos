@@ -170,15 +170,30 @@ test('a rare sequence typed twice in each of several sessions over 2 days is rep
 // on enough typing (user decision, 24 Dec 2026). A split-half check of real
 // typing found that such error flags made on little typing kept little of
 // their excess in the other half; pairs and slow sequences held up.
-test('a trigram with many more errors, typed about 20 times over several days, is not yet confirmed', () => {
-  const eau = beautyTypedOn(daysFrom1(5), 4).explain('eau', { day: 5 });
+test('a trigram with many more errors, typed about 20 times over several days, is not yet confirmed, and does not explain its pair away', () => {
+  const m = beautyTypedOn(daysFrom1(5), 4), eau = m.explain('eau', { day: 5 });
   assert.equal(eau.state, 'emerging', JSON.stringify(eau));
   assert.equal(eau.unconfirmed.errors, 'typing');
+  assert.equal(m.evaluate({ day: 5 }).get('au').weak, true);
 });
 
 test('the same trigram typed 60 times or more over several days is confirmed', () => {
   const eau = beautyTypedOn(daysFrom1(8), 8).explain('eau', { day: 8 });
   assert.equal(eau.state, 'weak', JSON.stringify(eau));
+});
+
+test('a trigram with exactly the typing its errors need is confirmed, and one with a little less is not', () => {
+  const stored = beautyTypedOn(daysFrom1(8), 8).toJSON(), n = FT.model.fromJSON(stored).evaluate({ day: 8 }).get('eau').n;
+  const eauNeeding = (minErrNLong) => FT.model.fromJSON(stored, { minErrNLong }).evaluate({ day: 8 }).get('eau');
+  assert.equal(eauNeeding(n).weak, true);
+  assert.equal(eauNeeding(n + 1e-9).weak, false);
+});
+
+test('the sets are chosen among the contexts that can be flagged: those held back for too little typing do not move the bar', () => {
+  // A typist whose every trigram has its own error rate: here, the pair "g "
+  // reaches its set's bar only without the trigrams held back.
+  const m = train(FT.model.create(), { words: randomWords(FT, 200, 28), count: 400, rule: ownErrorRates(FT, 4, { length: 3, spread: 0.9 }), seed: 400, sessions: 10 });
+  assert.equal(m.evaluate({ day: 9 }).get('g ').weak, true);
 });
 
 test('a trigram beside its confirmed longer sequence stays flagged only on enough typing of its own', () => {

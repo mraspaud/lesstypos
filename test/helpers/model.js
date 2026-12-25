@@ -36,12 +36,13 @@ function randomWords(FT, count, seed) {
 }
 
 // A typist's letter pairs differ: a rule (as syntheticRecords takes) giving
-// each pair its own error rate, around 3%.
-function ownErrorRates(FT, seed) {
+// each pair (or each sequence of `length` characters) its own error rate,
+// around 3%, spread by a factor of exp(spread) or so.
+function ownErrorRates(FT, seed, { length = 2, spread = 0.7 } = {}) {
   const rng = FT.rng(seed), rates = {};
   return (ctx, ch) => {
-    const pair = ctx.slice(-1) + ch;
-    return { p: rates[pair] ?? (rates[pair] = Math.min(0.03 * Math.exp(0.7 * gauss(rng)), 0.5)) };
+    const sequence = (ctx + ch).slice(-length);
+    return { p: rates[sequence] ?? (rates[sequence] = Math.min(0.03 * Math.exp(spread * gauss(rng)), 0.5)) };
   };
 }
 
