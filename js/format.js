@@ -127,8 +127,9 @@
 
   // Why a sequence is, or is not yet, confirmed (FT.judgement.explain), for
   // errors and time apart, against its shorter sequence (html): the measures
-  // it is flagged on first, then those seen on too few days or left out of
-  // their kind's set. '' when there is nothing to confirm.
+  // it is flagged on first, then those seen on too few days, typed too
+  // little (the errors of a long sequence) or left out of their kind's set.
+  // '' when there is nothing to confirm.
   var MEASURES = [
     { name: 'errors', worse: 'More errors than ', notClearly: 'not yet clearly enough more to matter',
       days: function (why) { return why.errorDays; }, matters: function (why) { return why.pWorseMatters; } },

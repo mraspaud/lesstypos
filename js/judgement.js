@@ -235,8 +235,9 @@
   // posterior FDR set reads.
   var ERRORS = { flag: 'weak', measure: 'errors', matters: 'pWorseMatters' }, TIME = { flag: 'hesitant', measure: 'time', matters: 'pSlowerMatters' };
   var KINDS = [ERRORS, TIME];
-  // A deficit credible on its own but not confirmed: seen on too few days,
-  // or outside its kind's set.
+  // A deficit credible on its own but not confirmed (why): seen on too few
+  // days ('days'), in errors of a long context typed too little ('typing'),
+  // or outside its kind's set ('set').
   function unconfirmed(c, kind, why) {
     c.unconfirmed = c.unconfirmed || { errors: null, time: null };
     c.unconfirmed[kind.measure] = why;
@@ -320,8 +321,9 @@
     }
   }
 
-  // Credible but not confirmed (emerging): unreplicated, or outside its
-  // kind's FDR set, and not flagged otherwise, also once explained away.
+  // Credible but not confirmed (emerging): unreplicated, typed too little
+  // (the errors of a long context), or outside its kind's FDR set, and not
+  // flagged otherwise, also once explained away.
   function labelStates(out) {
     Object.keys(out).forEach(function (k) {
       var c = out[k];
