@@ -378,9 +378,8 @@ test('a check on a day sloppy on every key passes for a sequence as sloppy as th
   assert.equal(typist.type(10, [6, 15], { sloppy: 0.4 }).name, 'consolidating');
 });
 
-test('a check on a day when the sequence alone is sloppy fails', () => {
-  const stage = plain(checkDue().type(10, [6, 15]));
-  assert.ok(stage.regressed && !['consolidating', 'mastered'].includes(stage.name), JSON.stringify(stage));
+test('a check on a day when the sequence alone is sloppy fails, and, still flagged on all its typing, it goes back to weak', () => {
+  assert.deepEqual(plain(checkDue().type(10, [6, 15])), { name: 'weak', regressed: true });
 });
 
 // Functionality: what the stages read (FT.stages.endSession, from
