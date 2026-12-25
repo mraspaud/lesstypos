@@ -43,14 +43,14 @@ test('stages and judgements have distinct, plain labels', () => {
 
 // A sequence worse but not confirmed: worse on 1 day so far (a day with
 // at least 3 occurrences of it), with more errors in a sequence of 3 or 4
-// letters typed too little, or replicated but outside the posterior FDR set
-// of its kind (FT.judgement).
+// characters typed too little, or replicated but outside the posterior FDR
+// set of its kind (FT.judgement).
 test('the legend says a sequence is not yet confirmed when worse on 1 day with at least 3 occurrences so far or not yet clearly enough', () => {
   assert.match(FT.fmt.statusLegend(), /<b>Not yet confirmed<\/b>: worse, but on 1 day with at least 3 occurrences so far, [^.]*or not yet clearly enough among the many sequences judged at once\./);
 });
 
-test('the legend says more errors in a sequence of 3 or 4 letters typed fewer than 40 times are not yet confirmed', () => {
-  assert.match(FT.fmt.statusLegend(), /<b>Not yet confirmed<\/b>: [^.]*more errors in a sequence of 3 or 4 letters typed fewer than 40 times so far,/);
+test('the legend says more errors in a sequence of 3 or 4 characters with fewer than 40 occurrences, recent ones counting most, are not yet confirmed', () => {
+  assert.match(FT.fmt.statusLegend(), /<b>Not yet confirmed<\/b>: [^.]*so far, or, for more errors in a sequence of 3 or 4 characters, fewer than 40 occurrences so far \(recent ones count most\), or /);
 });
 
 test('the legend says a flagged sequence is worse on at least 2 separate days', () => {
@@ -146,9 +146,19 @@ test('a deficit on no day yet says a day counts only with 3 or more occurrences 
   assert.equal(text, 'More errors than <span class="seq">r</span> in all its typing, but not yet on a day with at least 3 occurrences: a day counts only when the sequence comes 3 or more times that day, and it needs 2 such days before it is trained, so one unusual day cannot fill the training list.');
 });
 
-test('more errors in a sequence of 3 or 4 letters typed too little say how much typing it needs and has', () => {
-  const text = FT.fmt.confirmation(explained({ unconfirmed: { errors: 'typing', time: null }, errorDays: 3, n: 26.4, minErrNLong: 40 }), AGAINST);
-  assert.equal(text, 'More errors than <span class="seq">r</span> on 3 separate days, but a sequence of 3 or 4 letters needs 40 or more occurrences before its errors are confirmed: 26 so far, the recent ones counting most.');
+test('more errors in a sequence of 3 or 4 characters typed too little say how much typing it needs and has', () => {
+  const text = FT.fmt.confirmation(explained({ unconfirmed: { errors: 'typing', time: null }, errorDays: 3, n: 26.4, minErrNLong: 40, minErrOrder: 3 }), AGAINST);
+  assert.equal(text, 'More errors than <span class="seq">r</span> on 3 separate days, but a sequence of 3 or 4 characters needs 40 or more occurrences before its errors are confirmed: 26 so far, the recent ones counting most.');
+});
+
+test('a sequence just short of the typing its errors need never reads as reaching it', () => {
+  const text = FT.fmt.confirmation(explained({ unconfirmed: { errors: 'typing', time: null }, errorDays: 3, n: 39.6, minErrNLong: 40, minErrOrder: 3 }), AGAINST);
+  assert.match(text, /: 39 so far, the recent ones counting most\.$/);
+});
+
+test('the evidence of a judged sequence counts its occurrences, rounded down, and says recent ones count most', () => {
+  assert.equal(FT.fmt.evidenceCount({ n: 39.6, sessions: 5 }), '39 occurrences across 5 sessions, the recent ones counting most.');
+  assert.equal(FT.fmt.evidenceCount({ n: 12, sessions: 1 }), '12 occurrences in 1 session, the recent ones counting most.');
 });
 
 test('a sequence with nothing to confirm has no confirmation line', () => {

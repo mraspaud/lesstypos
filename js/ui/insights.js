@@ -40,7 +40,7 @@
       [['focus', 'Focus list'], ['kept', 'Consolidating and mastered'], ['all', 'All with enough evidence']].map(function (tab) {
         return '<button type="button" id="seqtab-' + tab[0] + '" data-tab="' + tab[0] + '" aria-pressed="' + groupApplies(tab[0]) + '"' + U.action(chooseTab) + '>' + esc(tab[1]) + '</button>';
       }).join('') + '</div>' +
-      '<p class="muted num">' + keys.length + ' sequences observed; ' + counts.insufficient + ' do not have enough observations yet.</p>' +
+      '<p class="muted num">' + keys.length + ' sequences observed; ' + counts.insufficient + ' do not have enough occurrences yet.</p>' +
       '<div class="row"><label for="seqfind">Find a sequence or word ' + U.shortcut({ key: '/', label: 'Find a sequence or word', act: findSequence }) + '</label><input type="text" id="seqfind" class="find" autocomplete="off" spellcheck="false" value="' + esc(seqFind) + '"></div>' +
       '<p id="seqcount" class="muted" aria-live="polite"></p><div id="seqrows" class="stack"></div><div id="wordrows" class="stack"></div></details>';
     var movements = movementTable(evaluation);
@@ -290,7 +290,7 @@
       : 'Typed in ×' + fix(why.latency.relative, 2) + ' the time of ' + parent + ' elsewhere (' + fix(why.latency.n) + ' timed keystrokes). ' +
         'Probability that it is genuinely slower: ' + pct(why.latency.pSlower, 0) + '.']);
     lines.push(['Evidence', why.state === 'insufficient' ? evidenceShort(why)
-      : fix(why.n) + ' recency-weighted observations across ' + why.sessions + ' session' + (why.sessions === 1 ? '' : 's') + '.']);
+      : FT.fmt.evidenceCount(why)]);
     var confirmation = FT.fmt.confirmation(why, parent);
     if (confirmation) lines.push(['Confirmation', confirmation]);
     lines.push(['Judgement', FT.fmt.statePill(why.state) + judgementReason(why, parent)]);
@@ -342,7 +342,7 @@
   // The evidence of a sequence with too little, against the bar to judge it.
   // Rounded down, so a count short of the bar never reads as reaching it.
   function evidenceShort(why) {
-    return fix(Math.floor(why.n * 10) / 10, 1) + ' of the ' + app.trainer.model.config.minN + ' recency-weighted observations needed (' +
+    return fix(Math.floor(why.n * 10) / 10, 1) + ' of the ' + app.trainer.model.config.minN + ' recency-weighted occurrences needed (' +
       typedTimes(occurrences(why.key)) + '; older typing counts less).';
   }
   // Why a sequence is judged as it is, where its state alone does not say (parent: its shorter sequence, as shown).

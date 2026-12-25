@@ -51,8 +51,12 @@
     var days = stage.due - today;
     return 'next check ' + (days <= 0 ? 'today' : days === 1 ? 'tomorrow' : 'in ' + days + ' days');
   }
-  // The sequences whose errors wait for enough typing (FT.judgement).
-  var LONG_SEQUENCE = 'sequence of 3 or 4 letters';
+  // The sequences whose errors wait for enough typing (FT.judgement), from
+  // minErrOrder characters: "sequence of 3 or 4 characters".
+  function longSequence(from) {
+    var longest = FT.model.MAX_ORDER;
+    return 'sequence of ' + (from >= longest ? longest : from + (from + 1 === longest ? ' or ' : ' to ') + longest) + ' characters';
+  }
   function statusLegend() {
     var model = FT.model.DEFAULTS;
     return '<b>In training</b>: practised often. <b>Improving</b>: shown fixed by its recent typing (its last ' + model.recentN + ' or more occurrences, on at least ' + model.recentDays + ' days; all its typing while it has less), still practised. ' +
@@ -60,8 +64,8 @@
       '<b>Mastered</b>: passed a check at least ' + FT.stages.DEFAULTS.masterySpanDays + ' days after its first passed check, so on at least 2 separate days; ' +
       'on schedule that is the 4th check, after about two weeks of passed checks. Checked rarely. ' +
       '<b>Slower</b> or <b>more errors</b>: credibly worse than the shorter sequence in other words, on at least ' + model.minDays + ' separate days. ' +
-      '<b>Not yet confirmed</b>: worse, but on 1 day with at least ' + model.minDayN + ' occurrences so far, with more errors in a ' + LONG_SEQUENCE + ' typed fewer than ' + model.minErrNLong + ' times so far, ' +
-      'or not yet clearly enough among the many sequences judged at once. ' +
+      '<b>Not yet confirmed</b>: worse, but on 1 day with at least ' + model.minDayN + ' occurrences so far, or, for more errors in a ' + longSequence(model.minErrOrder) +
+      ', fewer than ' + model.minErrNLong + ' occurrences so far (recent ones count most), or not yet clearly enough among the many sequences judged at once. ' +
       '<b>Waiting its turn</b>: confirmed, but drawn at random to be not practised for ' + FT.effect.WAITING_DAYS + ' days, so that training can be compared with no training (see Progress: Is training helping?), then joins training (in training, or improving if its recent typing shows it fixed).';
   }
 
@@ -153,8 +157,15 @@
   // More errors in a long sequence typed too little (FT.judgement); its
   // typing is recency-weighted.
   function typedTooLittle(why) {
-    return 'a ' + LONG_SEQUENCE + ' needs ' + why.minErrNLong + ' or more occurrences before its errors are confirmed: ' +
-      Math.round(why.n) + ' so far, the recent ones counting most.';
+    return 'a ' + longSequence(why.minErrOrder) + ' needs ' + why.minErrNLong + ' or more occurrences before its errors are confirmed: ' +
+      occurrencesSoFar(why.n) + ' so far, the recent ones counting most.';
+  }
+  // A recency-weighted count of occurrences, rounded down, so a count short
+  // of a bar never reads as reaching it.
+  function occurrencesSoFar(n) { return String(Math.floor(n)); }
+  // The evidence behind a judged sequence (the Sequences page).
+  function evidenceCount(why) {
+    return occurrencesSoFar(why.n) + ' occurrences ' + (why.sessions === 1 ? 'in 1 session' : 'across ' + why.sessions + ' sessions') + ', the recent ones counting most.';
   }
   function leftOutOf(kind) { return 'Among the many ' + kind + 's judged at once, a few look worse by chance, so only the clearest are trained.'; }
 
@@ -324,5 +335,5 @@
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  FT.fmt = { improvingLine: improvingLine, trendsNotCauses: trendsNotCauses, improvingHeadline: improvingHeadline, benchmarkNudge: benchmarkNudge, suggestionCount: suggestionCount, programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, focusListSentence: focusListSentence, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, wordReason: wordReason, wordWaits: wordWaits, dayDate: dayDate, practisedByYou: practisedByYou, wordMarker: wordMarker, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
+  FT.fmt = { improvingLine: improvingLine, trendsNotCauses: trendsNotCauses, improvingHeadline: improvingHeadline, benchmarkNudge: benchmarkNudge, suggestionCount: suggestionCount, programmeMinutes: programmeMinutes, restDay: restDay, accuracy: accuracy, focusPhrase: focusPhrase, focusLine: focusLine, focusWas: focusWas, focusListSentence: focusListSentence, weekdays: weekdays, schedule: schedule, suggestion: suggestion, nextCheck: nextCheck, confirmation: confirmation, evidenceCount: evidenceCount, effectChange: effectChange, dateTime: dateTime, vocabSentence: vocabSentence, textProgress: textProgress, comparison: comparison, focusReason: focusReason, wordReason: wordReason, wordWaits: wordWaits, dayDate: dayDate, practisedByYou: practisedByYou, wordMarker: wordMarker, stageLabel: stageLabel, stateLabel: stateLabel, stagePill: stagePill, statePill: statePill, statusLegend: statusLegend, storageLine: storageLine, esc: esc, seq: seq, pct: pct, fix: fix, pill: pill, lateNote: lateNote };
 })(globalThis.FT);

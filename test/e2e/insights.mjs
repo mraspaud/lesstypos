@@ -50,7 +50,7 @@ export default async function insights() {
     await openAllSequences(page);
     await page.locator('tr[data-key]').first().click();
     await page.locator('#why h2').waitFor();
-    assert.match(await page.locator('#why').textContent(), /observations across \d+ sessions?\./);
+    assert.match(await page.locator('#why').textContent(), /\d+ occurrences (across \d+ sessions|in 1 session), the recent ones counting most\./);
     if (shots) await page.screenshot({ path: shots + '/sequences.png', fullPage: true });
   });
 
@@ -739,7 +739,7 @@ async function sequenceTable() {
     assert.equal(await explained(page), few);
     const { has, needed } = await evidenceNeeded(page, few);
     assert.ok(Number(has) < needed, has);
-    assert.equal(await evidenceLine(page), has + ' of the ' + needed + ' recency-weighted observations needed (typed ' + fewTimes + ' times; older typing counts less).');
+    assert.equal(await evidenceLine(page), has + ' of the ' + needed + ' recency-weighted occurrences needed (typed ' + fewTimes + ' times; older typing counts less).');
     assert.match(await page.locator('#why').textContent(), /too few yet: not enough evidence yet to judge it\./);
     await page.keyboard.press('p');
     await page.locator('.w').first().waitFor();

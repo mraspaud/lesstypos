@@ -19,7 +19,7 @@
 // deficits are reported as 'emerging', for each measure apart (unconfirmed:
 // 'days').
 // Enough typing (user decision, 24 Dec 2026): errors on a long context
-// (LONG_ORDER characters or more) are confirmed only on cfg.minErrNLong
+// (cfg.minErrOrder characters or more) are confirmed only on cfg.minErrNLong
 // keystrokes or more, recency-weighted; with fewer, a replicated deficit is
 // 'emerging' (unconfirmed: 'typing'). A split-half check of a typist's
 // exercises found such error flags made on little typing kept little of
@@ -44,7 +44,7 @@
   var S = FT.stats, E = FT.evidence;
   // Design choice: a parent's error rate is bounded to [MIN_RATE, MAX_RATE]
   // before it centres a prior (so a context is never judged against 0).
-  var MIN_RATE = 1e-4, MAX_RATE = 0.5, FDR_Q = 0.05, LONG_ORDER = 3;
+  var MIN_RATE = 1e-4, MAX_RATE = 0.5, FDR_Q = 0.05;
   // Design choices for the hyperparameters' estimation: which contexts inform
   // it, the defaults when too few do, and the bounds the estimates keep to.
   var HYPER = {
@@ -269,7 +269,7 @@
       if (c.weak && typedTooLittleForErrors(c.order, c.n, cfg)) { c.weak = false; unconfirmed(c, ERRORS, 'typing'); }
     });
   }
-  function typedTooLittleForErrors(order, n, cfg) { return order >= LONG_ORDER && n < cfg.minErrNLong; }
+  function typedTooLittleForErrors(order, n, cfg) { return order >= cfg.minErrOrder && n < cfg.minErrNLong; }
 
   // The contexts outside the posterior FDR set of a kind are not flagged for
   // it; credible on their own, they are emerging unless flagged for the
@@ -342,7 +342,7 @@
       latency: { n: c.latN, ratio: Math.exp(c.mu), parentRatio: Math.exp(c.parentMu), relative: c.latRel, pSlower: c.pSlower, pSlowerMatters: c.pSlowerMatters },
       explainedBy: c.explainedBy || null, redundant: !!c.redundant, lateKey: !!c.lateKey,
       flagged: { errors: !!c.weak, time: !!c.hesitant }, unconfirmed: pending, outsideFdrSet: pending.errors === 'set' || pending.time === 'set',
-      errorDays: c.errDays, latencyDays: c.latDays, minDays: cfg.minDays, minDayN: cfg.minDayN, minErrNLong: cfg.minErrNLong,
+      errorDays: c.errDays, latencyDays: c.latDays, minDays: cfg.minDays, minDayN: cfg.minDayN, minErrNLong: cfg.minErrNLong, minErrOrder: cfg.minErrOrder,
       examples: ctx.examples.slice().reverse(),
       sessions: ctx.buckets.reduce(function (n, b) { return n + E.sessionsIn(b); }, 0),
     };
